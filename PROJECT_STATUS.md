@@ -87,7 +87,7 @@ Other evidence:
 | Mode 2 (Rules) | Working |
 | Mode 3 (Model 1 AI) | Working; better than rules on real traffic |
 | Mode 4 (Model 1 + Model 2) | Not started (Round 2) |
-| Git | Local only, **nothing committed** for this work yet, no public remote |
+| Git | Pushed to the team repository `github.com/mystio1/wifi-wala` (private) on 3 December 2026 |
 | Deployment | **Not done, by decision.** Deploy only after the whole project is complete. |
 
 ---
@@ -100,7 +100,7 @@ Other evidence:
 |---|---|---|---|
 | 1 | **Watchdog fault-injection tests** | The gate requires tested watchdog recovery. The watchdog is tested only on its own, not against a real failure. | Not started |
 | 2 | **Replay mode** | The public site cannot reach the private lab, so judges need a clearly labelled `REPLAY` of real recorded runs. | Not started |
-| 3 | **Public GitHub repository** | The gate requires public source code with setup steps. | Not started (needs the user's go-ahead to commit and push) |
+| 3 | **Public GitHub repository** | The gate requires public source code with setup steps. | Repository exists (`mystio1/wifi-wala`) but is private; make it public before submission |
 | 4 | **Public dashboard URL** | The gate requires a link that opens from another network. | Parked until the project is complete |
 | 5 | **Demo steps in the README** | A short, repeatable demo script for judges. | Partly done |
 
@@ -116,7 +116,22 @@ Other evidence:
 | 6 | CAKE queue benchmark | Blocked: CAKE is not available on this WSL kernel |
 | 7 | Hardening: API-to-agent encryption, rate limits, IPv6, deployment guide | Not started |
 
-### 4.3 Known weaknesses to keep in mind
+### 4.3 Additions from the Round 2 Technical Recommendation PDF
+
+The PDF (`QoSense_Round2_Technical_Recommendation_Rev2.pdf`) agrees with our roadmap. It adds detail and one bug we had missed. Its packet-capture task is **not needed**: Model 1 already works on flow windows. Full text in `ROUND_MAPPING.md`.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | **Hidden-measurement bug:** in LIVE mode the controller sees the hidden lab queue, and "offered" is copied from "served" (`backend/app/lab/source.py`). Fix first. | Not started; confirmed in code on 3 December 2026 |
+| 2 | Exact labelling recipe: congestion starts at the first bad second; everything after it is excluded | Not started |
+| 3 | Two separate data tables: what the controller sees (inputs) and hidden lab measurements (labels only) | Not started |
+| 4 | Simple rule-based early warning as the baseline Model 2 must beat | Not started |
+| 5 | Choose the warning time from our measured reaction time (alarm → verified `APPLIED`) | Not started |
+| 6 | Comparison rules: at least 10 seeds per scenario; drop Model 2 if Mode 4 does not beat Mode 3 | Not started |
+| 7 | Two extra Safety Guard checks: `prediction_valid` and `preemptive_budget` | Not started |
+| 8 | Align the Round 1 poster, docs and config values | Not started |
+
+### 4.4 Known weaknesses to keep in mind
 - Model 1 is trained only on simulation. Streaming is still often mistaken for bulk while a large download is running (recall 0.444).
 - Policy weights are reasonable but not yet tuned on held-out data.
 - QoS trades some bulk download volume for low delay.
@@ -129,7 +144,9 @@ Full list: "Known limitations and risks" in `docs/IMPLEMENTATION_STATUS.md`.
 
 ## 5. Suggested order for next work
 
-1. Watchdog fault-injection tests (closes a Round 1 gate item).
-2. Replay mode (needed before any public link).
-3. Model 2 and Mode 4 (Round 2).
-4. When the project is complete: commit, push to a public repository and deploy.
+1. Fix the hidden-measurement bug (PDF item 1); everything for Model 2 depends on it.
+2. Watchdog fault-injection tests (closes a Round 1 gate item).
+3. Align poster, docs and config (PDF item 8).
+4. Replay mode (needed before any public link).
+5. Model 2 and Mode 4 (Round 2), following PDF items 2–7.
+6. When the project is complete: make the repository public and deploy.

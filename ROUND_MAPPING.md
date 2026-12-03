@@ -136,6 +136,19 @@ A hosted web UI alone does not satisfy this acceptance gate. If the public backe
 - CAKE benchmark results are included if benchmarked; otherwise state it as future work.
 - Complete architecture and results report distinguish measured outcomes from targets.
 
+### Additions from the Round 2 Technical Recommendation (Rev. 2)
+
+Source: `QoSense_Round2_Technical_Recommendation_Rev2.pdf`, which audited commit `c86387d` (1 November 2026). The plan above already covered the general direction. These items add detail, plus one bug we had missed. Its packet-capture item (P0-5) is not adopted: Model 1 now works on flow windows and runs in Mode 3.
+
+1. **Hidden-measurement bug (fix first).** In LIVE mode the controller-visible download queue is `max(gateway, hidden bottleneck)`, and `offered` is set equal to `served` (`backend/app/lab/source.py`, `_direction_sample`). The controller, Model 2 and the dashboard must see gateway-side measurements only. Hidden lab values go to a separate privileged record.
+2. **Exact labelling recipe.** A congestion episode starts at its first qualifying second (added delay above a threshold plus saturation evidence). It is confirmed afterwards by persistence. Every window from that start onward is excluded, so the model is credited only for early warnings.
+3. **Two separate data tables.** One table holds what the controller sees (the model's inputs); the other holds hidden lab measurements (labels only). A test fails the build if any hidden column reaches the model's inputs.
+4. **Rule-based early-warning baseline.** For example: alarm if the added-delay slope and utilisation are high, or a new bulk flow starts on a busy link. Model 2 must beat it, not only chance.
+5. **Warning time from measured reaction time.** Measure the time from an alarm to a verified `APPLIED` read-back, and choose the prediction horizon so warnings arrive early enough to act on.
+6. **Clear comparison rules.** At least 10 paired seeds per scenario, median with a 95% bootstrap interval of the paired difference. Model 2 is kept only if Mode 4 beats Mode 3 on interactive p95 added delay, with the interval excluding zero; otherwise we ship Mode 3 and report it.
+7. **Two extra Safety Guard checks.** `prediction_valid`: ignore a stale or mismatched prediction. `preemptive_budget`: limit changes made because of a prediction, with a cooldown after a rollback.
+8. **Poster and code consistency.** Align the Round 1 poster, the docs and the configuration values (checks, step limits, hold time, watchdog timeout), and do not describe eBPF or CAKE as built.
+
 ## Mapping implementation phases to competition rounds
 
 | Existing implementation phase | Main contents | Round allocation |
