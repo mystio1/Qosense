@@ -147,6 +147,7 @@ interface QoSenseState {
     reason: string;
   }) => Promise<void>;
   cancelIntent: (intentId: string) => Promise<void>;
+  correctFlow: (flowId: string, trafficClass: TrafficClass | null) => Promise<void>;
 
   attachTo: (experimentId: string) => void;
   disconnect: () => void;
@@ -436,6 +437,25 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     try {
       await api.cancelIntent(intentId, id);
       await get().refreshPolicy();
+    } catch (error) {
+      set({ actionError: errorMessage(error) });
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  correctFlow: async (flowId, trafficClass) => {
+    const id = get().experiment?.config.experiment_id ?? null;
+    if (!id) return;
+    set({ busy: true, actionError: null });
+    try {
+      if (trafficClass === null) {
+        await api.cancelCorrection(id, flowId);
+      } else {
+        await api.correctFlow(id, flowId, trafficClass, 'Corrected from the flow table');
+      }
+      const flows = await api.flows(id);
+      set({ flows: Object.fromEntries(flows.map((f) => [f.flow_id, f])) });
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {

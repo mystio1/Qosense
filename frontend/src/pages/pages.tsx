@@ -47,6 +47,7 @@ import { useShallow } from 'zustand/react/shallow';
 // ---------------------------------------------------------------------------
 
 export function LiveTraffic() {
+  const correctFlow = useQoSenseStore((s) => s.correctFlow);
   const flows = useQoSenseStore(useShallow(selectFlowList));
   const classifications = useQoSenseStore((s) => s.classifications);
   const selectedFlowId = useQoSenseStore((s) => s.selectedFlowId);
@@ -69,6 +70,7 @@ export function LiveTraffic() {
             selectedFlowId={selectedFlowId}
             onSelect={selectFlow}
             showFilters
+            onCorrect={(flowId, trafficClass) => void correctFlow(flowId, trafficClass)}
           />
         </div>
       </Panel>

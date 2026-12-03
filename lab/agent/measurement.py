@@ -23,6 +23,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,8 @@ from typing import Any
 
 from .commands import executable, in_namespace
 from .safety import (
+    BURST_KBYTES,
+    BURST_PERIOD_SECONDS,
     DURATION_SECONDS,
     IF_GW_WAN,
     IF_IFB,
@@ -40,6 +43,7 @@ from .safety import (
     NS_ISP,
     NS_WAN,
     RATE_MBPS,
+    WRITE_BYTES,
     ValidationError,
     validate_port,
     validate_protocol,
@@ -64,12 +68,30 @@ class Generator:
     protocol: str
     traffic_class: str
     direction: str
-    process: subprocess.Popen[bytes]
+    process: subprocess.Popen[bytes] | None
     log_path: Path
+    # Set for a patterned flow: a loop of short transfers rather than one
+    # continuous process. ``process`` is then the transfer currently running.
+    supervisor: threading.Thread | None = None
+    stop_event: threading.Event | None = None
 
     @property
     def running(self) -> bool:
-        return self.process.poll() is None
+        if self.supervisor is not None:
+            return self.supervisor.is_alive()
+        return self.process is not None and self.process.poll() is None
+
+    def stop(self) -> bool:
+        """Stop this flow, including a patterned flow's loop. True if anything stopped."""
+        stopped = False
+        if self.stop_event is not None:
+            self.stop_event.set()
+        if self.process is not None and _terminate(self.process):
+            stopped = True
+        if self.supervisor is not None:
+            self.supervisor.join(timeout=5)
+            stopped = True
+        return stopped
 
 
 @dataclass
@@ -82,7 +104,7 @@ class GeneratorPool:
     def stop_all(self) -> int:
         stopped = 0
         for generator in self.flows:
-            if _terminate(generator.process):
+            if generator.stop():
                 stopped += 1
         self.flows.clear()
         for process in self.servers.values():
@@ -208,6 +230,98 @@ def start_flow(
     )
     POOL.flows.append(generator)
     logger.info("started generator %s on port %d (%s)", name, checked_port, direction)
+    return generator
+
+
+def start_patterned_flow(
+    *,
+    name: str,
+    port: int,
+    traffic_class: str,
+    direction: str,
+    duration_seconds: float,
+    period_seconds: float,
+    burst_kbytes: float,
+    write_bytes: int | None = None,
+    no_delay: bool = False,
+) -> Generator:
+    """Start a flow made of one bounded TCP transfer every period.
+
+    This is how an adaptive video player and a web page actually behave: a
+    chunk or an object fetched at whatever rate the path allows, then nothing
+    until the next one is due. A continuous ``iperf3`` at a fixed rate looks
+    exactly like a bulk transfer, which made streaming and web impossible to
+    tell apart from bulk on this testbed.
+
+    ``write_bytes`` with ``no_delay`` sends each write as its own segment, so
+    a web-like flow carries smaller packets than a bulk transfer, as real
+    short web transactions do. Every parameter is bounded; the command is an
+    argument list, never a shell string.
+    """
+    checked_port = validate_port(port)
+    duration = DURATION_SECONDS.validate(duration_seconds, "flow duration")
+    period = BURST_PERIOD_SECONDS.validate(period_seconds, "burst period")
+    burst = BURST_KBYTES.validate(burst_kbytes, "burst size")
+    write = WRITE_BYTES.validate(write_bytes, "write size") if write_bytes else None
+    if direction not in ("DOWNLOAD", "UPLOAD"):
+        raise ValidationError("Flow direction must be DOWNLOAD or UPLOAD.")
+    if len(POOL.flows) >= MAX_GENERATORS:
+        raise ValidationError(f"At most {MAX_GENERATORS} generators may run at once.")
+
+    ensure_server(checked_port)
+    LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIRECTORY / f"{name}-{checked_port}.log"
+    log_path.unlink(missing_ok=True)
+
+    argv: list[str] = [
+        "iperf3", "--client", IP_WAN, "--port", checked_port,
+        "--bytes", f"{int(burst)}K", "--interval", "1", "--forceflush",
+        "--logfile", str(log_path),
+    ]
+    if direction == "DOWNLOAD":
+        argv.append("--reverse")
+    if write:
+        # The maximum segment size is the one setting iperf3 also applies on the
+        # server's socket in a reverse (download) test; write size and no-delay
+        # alone were merged back into full-size segments on the wire.
+        argv += ["--length", str(int(write)), "--set-mss", str(int(write))]
+    if no_delay:
+        argv.append("--no-delay")
+
+    stop_event = threading.Event()
+    generator = Generator(
+        name=name,
+        port=checked_port,
+        protocol="TCP",
+        traffic_class=traffic_class,
+        direction=direction,
+        process=None,
+        log_path=log_path,
+        stop_event=stop_event,
+    )
+
+    def loop() -> None:
+        deadline = time.monotonic() + duration
+        while not stop_event.is_set() and time.monotonic() < deadline:
+            started = time.monotonic()
+            generator.process = _spawn(NS_HOME, argv)
+            remaining = max(0.0, deadline - time.monotonic())
+            try:
+                generator.process.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                _terminate(generator.process)
+                break
+            idle = period - (time.monotonic() - started)
+            if idle > 0:
+                stop_event.wait(min(idle, max(0.0, deadline - time.monotonic())))
+
+    generator.supervisor = threading.Thread(target=loop, name=f"generator-{name}", daemon=True)
+    POOL.flows.append(generator)
+    generator.supervisor.start()
+    logger.info(
+        "started patterned generator %s on port %d: %d KB every %.1f s",
+        name, checked_port, int(burst), period,
+    )
     return generator
 
 

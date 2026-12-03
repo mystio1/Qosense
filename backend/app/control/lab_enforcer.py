@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.config import Settings
+from app.control.enforcement import UPLOAD_UNSHAPED_TOTAL_MBPS
 from app.domain.enums import DataMode, EnforcementStatus, TrafficClass
 from app.domain.policy import (
     ClassAllocation,
@@ -146,7 +147,7 @@ class LabAgentEnforcer:
             a.ceiling_mbps for a in proposal.class_allocations
         )
         upload_allocations = proposal.upload_class_allocations or proposal.class_allocations
-        upload_total = sum(a.ceiling_mbps for a in upload_allocations)
+        upload_total = UPLOAD_UNSHAPED_TOTAL_MBPS
 
         payload = {
             "policy_id": proposal.policy_id,

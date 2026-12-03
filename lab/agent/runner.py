@@ -223,16 +223,29 @@ class LabRunner:
                     continue
                 remaining = max(2.0, run.duration_seconds - elapsed)
                 try:
-                    m.start_flow(
-                        name=flow.name,
-                        port=flow.port,
-                        protocol=flow.protocol,
-                        traffic_class=flow.traffic_class,
-                        direction=flow.direction,
-                        duration_seconds=remaining,
-                        rate_mbps=flow.rate_mbps,
-                        packet_bytes=flow.packet_bytes,
-                    )
+                    if flow.burst_kbytes is not None:
+                        m.start_patterned_flow(
+                            name=flow.name,
+                            port=flow.port,
+                            traffic_class=flow.traffic_class,
+                            direction=flow.direction,
+                            duration_seconds=remaining,
+                            period_seconds=flow.period_seconds or 0.0,
+                            burst_kbytes=flow.burst_kbytes,
+                            write_bytes=flow.write_bytes,
+                            no_delay=flow.write_bytes is not None,
+                        )
+                    else:
+                        m.start_flow(
+                            name=flow.name,
+                            port=flow.port,
+                            protocol=flow.protocol,
+                            traffic_class=flow.traffic_class,
+                            direction=flow.direction,
+                            duration_seconds=remaining,
+                            rate_mbps=flow.rate_mbps,
+                            packet_bytes=flow.packet_bytes,
+                        )
                 except Exception:  # pragma: no cover - a generator failing is not fatal
                     logger.exception("could not start generator %s", flow.name)
                 run.started_flows.add(flow.name)

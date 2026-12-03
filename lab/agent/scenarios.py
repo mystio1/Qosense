@@ -34,6 +34,17 @@ PORT_WEB = 5208
 PORT_BULK = 5209
 
 
+# Real behaviour, not a constant rate. An adaptive video player fetches one
+# segment at whatever rate the path allows and then waits for the next; a web
+# page is short transfers of smaller segments with idle gaps. Continuous iperf3
+# at a fixed rate made both indistinguishable from a bulk transfer, so no
+# classifier could tell them apart on this testbed. Planned rates are kept as
+# the average over a period, so delivered/planned still means the same thing.
+STREAM_SEGMENT_SECONDS = 4.0
+WEB_BURST_SECONDS = 6.0
+WEB_WRITE_BYTES = 700
+
+
 @dataclass(frozen=True)
 class FlowPlan:
     """One generated flow and when it runs."""
@@ -47,6 +58,16 @@ class FlowPlan:
     start_seconds: float
     rate_mbps: float | None = None
     packet_bytes: int | None = None
+    # Set for an on/off flow: one transfer of rate x period every period.
+    period_seconds: float | None = None
+    # Set with ``period_seconds`` for small-segment, web-like transfers.
+    write_bytes: int | None = None
+
+    @property
+    def burst_kbytes(self) -> float | None:
+        if self.period_seconds is None or self.rate_mbps is None:
+            return None
+        return self.rate_mbps * self.period_seconds * 125.0
 
 
 @dataclass(frozen=True)
@@ -103,6 +124,7 @@ class LabScenario:
                     "traffic_class": f.traffic_class,
                     "start_seconds": f.start_seconds,
                     "rate_mbps": f.rate_mbps,
+                    "period_seconds": f.period_seconds,
                 }
                 for f in self.flows
             ],
@@ -176,9 +198,11 @@ ISO_DURING_CALL = LabScenario(
         *_call_flows(0.0),
         *_game_flows(0.0),
         FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 4.0, rate_mbps=8.5),
+                 "STREAMING_LIKE", 4.0, rate_mbps=8.5,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("web-phone", "phone", PORT_WEB, "TCP", "DOWNLOAD",
-                 "WEB_VOICE", 2.0, rate_mbps=1.1),
+                 "WEB_VOICE", 2.0, rate_mbps=1.1,
+                 period_seconds=WEB_BURST_SECONDS, write_bytes=WEB_WRITE_BYTES),
         FlowPlan("iso-download", "desktop", PORT_BULK, "TCP", "DOWNLOAD", "BULK", 20.0),
     ),
     parameters=(
@@ -205,9 +229,11 @@ BOTTLENECK_DROP = LabScenario(
     flows=(
         *_call_flows(0.0),
         FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 0.0, rate_mbps=9.0),
+                 "STREAMING_LIKE", 0.0, rate_mbps=9.0,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("tv2-stream", "tv2", PORT_STREAM_2, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 3.0, rate_mbps=8.0),
+                 "STREAMING_LIKE", 3.0, rate_mbps=8.0,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("bulk-sync", "desktop", PORT_BULK, "TCP", "DOWNLOAD", "BULK", 6.0),
     ),
     impairments=(
@@ -241,13 +267,17 @@ THREE_STREAMS_GAMING = LabScenario(
     flows=(
         *_game_flows(0.0),
         FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 0.0, rate_mbps=16.0),
+                 "STREAMING_LIKE", 0.0, rate_mbps=16.0,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("tv2-stream", "tv2", PORT_STREAM_2, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 5.0, rate_mbps=16.0),
+                 "STREAMING_LIKE", 5.0, rate_mbps=16.0,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("tv3-stream", "tv3", PORT_STREAM_3, "TCP", "DOWNLOAD",
-                 "STREAMING_LIKE", 10.0, rate_mbps=16.0),
+                 "STREAMING_LIKE", 10.0, rate_mbps=16.0,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
         FlowPlan("web-phone", "phone", PORT_WEB, "TCP", "DOWNLOAD",
-                 "WEB_VOICE", 2.0, rate_mbps=1.1),
+                 "WEB_VOICE", 2.0, rate_mbps=1.1,
+                 period_seconds=WEB_BURST_SECONDS, write_bytes=WEB_WRITE_BYTES),
     ),
     parameters=_common_parameters(45.0, 12.0, 90.0),
 )

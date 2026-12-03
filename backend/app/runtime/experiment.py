@@ -38,10 +38,12 @@ from app.control.congestion import CongestionPredictor
 from app.control.enforcement import LabAgentEnforcer, SimulatedEnforcer
 from app.control.intent import IntentManager
 from app.control.observer import FlowObserver
-from app.control.policy_engine import PolicyEngine, PolicyInputs
+from app.control.policy_engine import DELAY_SENSITIVE_CLASSES, PolicyEngine, PolicyInputs
 from app.control.safety_guard import SafetyGuard, apply_safety_result
 from app.control.verification import MeasurementWindow, Verifier, Watchdog
 from app.domain.enums import (
+    CalibrationStatus,
+    ClassificationDecision,
     ClassificationSource,
     DataMode,
     Direction,
@@ -62,6 +64,7 @@ from app.domain.experiment import (
     ExperimentState,
     MetricSummary,
     ModeAvailability,
+    ScenarioDefinition,
 )
 from app.domain.metrics import (
     FEATURE_SCHEMA_VERSION,
@@ -85,6 +88,8 @@ _experiment_counter = itertools.count(1)
 # metric tick on purpose: the policy engine reacts to a trend, not to one
 # sample.
 POLICY_EVALUATION_INTERVAL_SECONDS = 1.0
+# Consecutive UNKNOWN windows a confidently classified flow is held through.
+CLASS_HOLD_WINDOWS = 5
 # How often an unavailable-model congestion prediction record is republished,
 # so the user interface keeps an accurate, current picture of Model 2's state.
 CONGESTION_PREDICTION_INTERVAL_SECONDS = 2.0
@@ -94,6 +99,43 @@ LAB_HEALTH_CACHE_SECONDS = 5.0
 
 class LiveModeUnavailable(RuntimeError):
     """A LIVE run was requested without a usable laboratory agent."""
+
+
+# A resize is material when the shaped total moves by more than this fraction,
+# or a class ceiling or floor moves by more than this fraction of the usable
+# rate (and at least the absolute amount below). Smaller moves are noise in the
+# capacity estimate and re-applying them would only churn the shaper.
+MATERIAL_TOTAL_FRACTION = 0.10
+MATERIAL_CLASS_FRACTION = 0.10
+MATERIAL_CLASS_MIN_MBPS = 0.5
+
+
+def _materially_different(
+    proposal: Any,
+    installed: list[Any],
+    installed_total_mbps: float | None,
+    usable_mbps: float | None,
+) -> bool:
+    """Whether a same-profile proposal differs enough from what is installed."""
+    total = proposal.based_on_capacity_mbps
+    if (
+        total
+        and installed_total_mbps
+        and abs(total - installed_total_mbps) > MATERIAL_TOTAL_FRACTION * installed_total_mbps
+    ):
+        return True
+    before = {a.traffic_class: a for a in installed}
+    after = {a.traffic_class: a for a in proposal.class_allocations}
+    if set(before) != set(after):
+        return True
+    threshold = max(MATERIAL_CLASS_MIN_MBPS, MATERIAL_CLASS_FRACTION * (usable_mbps or 0.0))
+    for cls, alloc in after.items():
+        old = before[cls]
+        if abs(alloc.ceiling_mbps - old.ceiling_mbps) > threshold:
+            return True
+        if abs(alloc.guaranteed_floor_mbps - old.guaranteed_floor_mbps) > threshold:
+            return True
+    return False
 
 
 def _mode_availability(mode: ExperimentMode, registry: ModelRegistry) -> ModeAvailability:
@@ -125,7 +167,9 @@ def _mode_availability(mode: ExperimentMode, registry: ModelRegistry) -> ModeAva
             degraded=not ready,
             requires=["Model 1 traffic classifier"],
             detail=(
-                "Model 1 is loaded and classifying."
+                "Model 1 is loaded and classifying. It was trained on simulated "
+                "households, not on real traffic; docs/MODEL_1_REPORT.md gives its "
+                "measured accuracy, including on LIVE laboratory windows it never saw."
                 if ready
                 else (
                     "Model 1 is not trained in this build, so every flow takes the safe "
@@ -162,8 +206,16 @@ class ExperimentRuntime:
         settings: Settings,
         registry: ModelRegistry,
         bus: EventBus,
+        *,
+        scenario: ScenarioDefinition | None = None,
     ) -> None:
-        scenario = get_scenario(request.scenario_id)
+        # ``scenario`` lets offline evaluation tooling run a generated household
+        # through the full controller. The public API never passes it: clients
+        # can only name a predefined scenario. It is refused for LIVE, so a
+        # generated definition can never reach real traffic control.
+        if scenario is not None and request.data_mode is not DataMode.SIMULATION:
+            raise ValueError("A supplied scenario definition can only run in SIMULATION.")
+        scenario = scenario or get_scenario(request.scenario_id)
         parameters, notes = clamp_parameters(scenario, request.parameters)
 
         duration = request.duration_seconds or parameters.get(
@@ -274,6 +326,10 @@ class ExperimentRuntime:
         self.rollbacks = 0
         self.policy_changes = 0
         self.zero_progress_windows = 0
+        self.corrections: dict[str, dict[str, Any]] = {}
+        self._class_holds: dict[str, int] = {}
+        self._installed_marks: dict[str, TrafficClass] = {}
+        self._pending_marks: dict[str, TrafficClass] = {}
 
         self._started_at: datetime | None = None
         self._stopped_at: datetime | None = None
@@ -312,6 +368,116 @@ class ExperimentRuntime:
             last_sequence=self.bus.peek_sequence(self.experiment_id),
             notes=self.notes,
         )
+
+    def intent_classes(self, now: datetime) -> tuple[TrafficClass, ...]:
+        """Delay-sensitive classes the targets of active leases are using.
+
+        A device lease lifts the classes that device's flows are in now; a
+        flow lease lifts that flow's class. Only delay-sensitive classes are
+        lifted: boosting "bulk" because a call was misclassified as bulk would
+        lift every bulk transfer, so a misclassified flow is fixed with a
+        correction instead. Queues are per class, so lifting a class lifts
+        every flow in it, not only the named device's.
+        """
+        classes: list[TrafficClass] = []
+        for lease in self.intents.active(now):
+            for flow_id, state in self.flow_states.items():
+                targeted = (
+                    state.device_id == lease.target_id
+                    if lease.target_type == "DEVICE"
+                    else flow_id == lease.target_id
+                )
+                cls = state.traffic_class
+                if targeted and cls in DELAY_SENSITIVE_CLASSES and cls not in classes:
+                    classes.append(cls)
+        return tuple(classes)
+
+    def correct_flow(
+        self, flow_id: str, traffic_class: TrafficClass, reason: str
+    ) -> dict[str, Any]:
+        """Apply a person's correction of a flow's class, at once."""
+        if flow_id not in self.flow_states:
+            raise KeyError(flow_id)
+        previous = self.classifications.get(flow_id)
+        correction: dict[str, Any] = {
+            "flow_id": flow_id,
+            "corrected_class": traffic_class.value,
+            "reason": reason,
+            "corrected_at": datetime.now(UTC).isoformat(),
+            "previous_class": previous.predicted_class.value if previous else None,
+            "previous_source": previous.source.value if previous else None,
+            "classifier_views": [],
+        }
+        self.corrections[flow_id] = correction
+        self.classifications[flow_id] = self._corrected(flow_id, correction)
+        self._publish(
+            EventType.FLOW_CORRECTED,
+            {k: v for k, v in correction.items() if k != "classifier_views"},
+            f"{flow_id} corrected to {traffic_class.value} by a user. Recorded as a review "
+            f"label; the model is not changed.",
+        )
+        return correction
+
+    def cancel_correction(self, flow_id: str) -> dict[str, Any]:
+        correction = self.corrections.pop(flow_id)
+        self._publish(
+            EventType.FLOW_CORRECTED,
+            {"flow_id": flow_id, "corrected_class": None, "cancelled": True},
+            f"Correction for {flow_id} cancelled; the classifier decides again.",
+        )
+        return correction
+
+    def _with_hysteresis(
+        self, flow_id: str, result: ClassificationResult
+    ) -> ClassificationResult:
+        """Hold a confident class through a few uncertain windows.
+
+        Throttling a flow changes its rate, which can make a rule set or a
+        model stop recognising it: a call squeezed to its guaranteed share no
+        longer looks like a call, falls to UNKNOWN, loses its protected tier
+        and is squeezed further. A flow therefore keeps its last accepted
+        class through up to ``CLASS_HOLD_WINDOWS`` consecutive UNKNOWN
+        results before it is demoted. The published event still carries the
+        classifier's own answer; only the queue class is held.
+        """
+        previous = self.classifications.get(flow_id)
+        if result.predicted_class is not TrafficClass.UNKNOWN:
+            self._class_holds.pop(flow_id, None)
+            return result
+        if (
+            previous is None
+            or previous.predicted_class is TrafficClass.UNKNOWN
+            or previous.source is ClassificationSource.USER_CORRECTION
+        ):
+            return result
+        held = self._class_holds.get(flow_id, 0) + 1
+        if held > CLASS_HOLD_WINDOWS:
+            self._class_holds.pop(flow_id, None)
+            return result
+        self._class_holds[flow_id] = held
+        return previous.model_copy(
+            update={
+                "reason": f"HELD_AFTER_UNKNOWN_{held}_OF_{CLASS_HOLD_WINDOWS}",
+                "inference_ms": result.inference_ms,
+            }
+        )
+
+    def _corrected(self, flow_id: str, correction: dict[str, Any]) -> ClassificationResult:
+        return ClassificationResult(
+            flow_id=flow_id,
+            model_version="user-correction",
+            source=ClassificationSource.USER_CORRECTION,
+            predicted_class=TrafficClass(correction["corrected_class"]),
+            probabilities={},
+            calibrated_confidence=None,
+            calibration_status=CalibrationStatus.UNAVAILABLE,
+            decision=ClassificationDecision.ACCEPTED,
+            reason="USER_CORRECTION",
+            inference_ms=None,
+        )
+
+    def _current_marks(self) -> dict[str, TrafficClass]:
+        return {flow_id: state.traffic_class for flow_id, state in self.flow_states.items()}
 
     def known_targets(self) -> set[str]:
         return {d.device_id for d in self.topology.devices} | set(self.flow_states)
@@ -357,6 +523,8 @@ class ExperimentRuntime:
                 )
                 return
         self._started_at = self._started_at or datetime.now(UTC)
+        if not self.live:
+            self.engine.anchor_clock(datetime.now(UTC))
         self.status = ExperimentStatus.RUNNING
         self.watchdog.heartbeat()
         self._publish(
@@ -379,6 +547,8 @@ class ExperimentRuntime:
     def resume(self) -> None:
         if self.status is not ExperimentStatus.PAUSED:
             return
+        if not self.live:
+            self.engine.anchor_clock(datetime.now(UTC))
         self.status = ExperimentStatus.RUNNING
         self.watchdog.heartbeat()
         self._publish(
@@ -435,6 +605,21 @@ class ExperimentRuntime:
                 self.experiment_id, now, result.elapsed_seconds
             ):
                 classification = self.classifier.classify_flow(window, self.config.mode)
+                correction = self.corrections.get(window.flow_id)
+                if correction is not None:
+                    # Keep what the classifier said, as a review label, then
+                    # let the person's correction decide the queue class.
+                    correction.setdefault("classifier_views", []).append(
+                        {
+                            "at": now.isoformat(),
+                            "predicted_class": classification.predicted_class.value,
+                            "source": classification.source.value,
+                            "confidence": classification.calibrated_confidence,
+                        }
+                    )
+                    classification = self._corrected(window.flow_id, correction)
+                else:
+                    classification = self._with_hysteresis(window.flow_id, classification)
                 self.classifications[window.flow_id] = classification
                 if classification.source is ClassificationSource.MODEL_1:
                     self.registry.record_inference(MODEL_1.key, now.isoformat())
@@ -795,16 +980,64 @@ class ExperimentRuntime:
             current_profile=self.current_profile,
             current_allocations=self.enforcer.installed_allocations,
             seconds_since_policy_change=seconds_since_change,
-            active_intent_classes=self.intents.boosted_classes(now),
+            active_intent_classes=self.intent_classes(now),
             intent_valid=bool(active_leases),
+            current_shaped_total_mbps=self.shaped_total_mbps or None,
             source_event_ids=[evaluating_event],
         )
 
         proposal = self.policy_engine.evaluate(inputs)
-        is_change = (
+        profile_change = (
             proposal.profile is not PolicyProfile.KEEP_CURRENT
             and proposal.profile is not self.current_profile
         )
+        # The same profile with materially different numbers is also a change.
+        # Without this the controller could never resize a profile once it was
+        # installed: in the laboratory a link that fell from 100 to 20 Mbps
+        # stayed shaped at 53.6 Mbps because every later proposal kept the
+        # same profile name. A resize waits for the normal minimum hold, and is
+        # simply deferred until then rather than sent to the Safety Guard to be
+        # rejected every second.
+        tightening = (
+            proposal.based_on_capacity_mbps is not None
+            and self.shaped_total_mbps is not None
+            and proposal.based_on_capacity_mbps
+            < self.shaped_total_mbps * (1.0 - MATERIAL_TOTAL_FRACTION)
+        )
+        resize = (
+            not profile_change
+            and proposal.profile is not PolicyProfile.KEEP_CURRENT
+            and self.current_profile is not None
+            and (tightening or seconds_since_change >= self.settings.policy_min_hold_seconds)
+            # A non-urgent resize waits until the previous change has been
+            # verified; otherwise a refresh could land before the verifier's
+            # window closes and the change would never be checked or rolled back.
+            and (tightening or self._pending_verification is None)
+            and self.capacity[Direction.DOWNLOAD].is_usable_for_policy(now)
+            and _materially_different(
+                proposal,
+                self.enforcer.installed_allocations,
+                self.shaped_total_mbps,
+                download_capacity.usable_capacity_mbps,
+            )
+        )
+        # In the laboratory a flow reaches its class through a port filter that
+        # is installed only when a policy is applied. A flow that starts, or is
+        # relabelled, after that stays in the default class: one television
+        # received 0.6 of its 16 Mbps for a whole run that way. A changed
+        # flow-to-class mapping is therefore a reason to re-apply, under the
+        # same hold time as any other change.
+        remark = (
+            self.live
+            and not profile_change
+            and proposal.profile is not PolicyProfile.KEEP_CURRENT
+            and self.current_profile is not None
+            and seconds_since_change >= self.settings.policy_min_hold_seconds
+            and self._pending_verification is None
+            and self._current_marks() != self._installed_marks
+        )
+        resize = resize or remark
+        is_change = profile_change or resize
         safety = self.safety_guard.evaluate(
             proposal,
             capacity=download_capacity,
@@ -817,6 +1050,7 @@ class ExperimentRuntime:
             rollback_available=True,
             is_policy_change=is_change,
             now=now,
+            tightening=resize and tightening,
         )
         proposal = apply_safety_result(proposal, safety)
         self.current_proposal = proposal
@@ -861,16 +1095,16 @@ class ExperimentRuntime:
         if self.live:
             # The data path recognises a flow by its generator port; the class
             # it is put in is the one the controller decided from behaviour.
-            self.enforcer.set_flow_selectors(
-                self.engine.flow_selectors(
-                    {flow_id: state.traffic_class for flow_id, state in self.flow_states.items()}
-                )
-            )
+            marks = self._current_marks()
+            self.enforcer.set_flow_selectors(self.engine.flow_selectors(dict(marks)))
+            self._pending_marks = marks
         enforcement = self.enforcer.apply_policy(proposal)
         entry = PolicyHistoryEntry(proposal=proposal, enforcement=enforcement)
         self.policy_history.append(entry)
 
         if enforcement.status in (EnforcementStatus.SIMULATED, EnforcementStatus.APPLIED):
+            if self.live:
+                self._installed_marks = self._pending_marks
             self.current_profile = proposal.profile
             self.last_policy_change_elapsed = result.elapsed_seconds
             self.policy_changes += 1

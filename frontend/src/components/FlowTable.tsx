@@ -20,6 +20,8 @@ export interface FlowTableProps {
   onSelect: (flowId: string | null) => void;
   compact?: boolean;
   showFilters?: boolean;
+  /** Correct a flow's class, or pass null to cancel a correction. */
+  onCorrect?: (flowId: string, trafficClass: TrafficClass | null) => void;
 }
 
 export function FlowTable({
@@ -29,6 +31,7 @@ export function FlowTable({
   onSelect,
   compact = false,
   showFilters = false,
+  onCorrect,
 }: FlowTableProps) {
   const [classFilter, setClassFilter] = useState<TrafficClass | 'ALL'>('ALL');
   const [directionFilter, setDirectionFilter] = useState<Direction | 'ALL'>('ALL');
@@ -143,6 +146,7 @@ export function FlowTable({
                   </th>
                   <th scope="col">Source</th>
                   <th scope="col">Updated</th>
+                  {onCorrect && <th scope="col">Correct</th>}
                 </>
               )}
             </tr>
@@ -198,9 +202,34 @@ export function FlowTable({
                           ? 'Model 1'
                           : flow.classification_source === 'DETERMINISTIC_RULES'
                             ? 'Rules'
-                            : 'Fallback'}
+                            : flow.classification_source === 'USER_CORRECTION'
+                              ? 'User correction'
+                              : 'Fallback'}
                       </td>
                       <td className="small faint">{clockTime(flow.last_update)}</td>
+                      {onCorrect && (
+                        <td onClick={(event) => event.stopPropagation()}>
+                          <select
+                            aria-label={`Correct the class of ${flow.flow_id}`}
+                            value=""
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              if (value === 'UNDO') onCorrect(flow.flow_id, null);
+                              else if (value) onCorrect(flow.flow_id, value as TrafficClass);
+                            }}
+                          >
+                            <option value="">Set class…</option>
+                            {CLASS_ORDER.filter((c) => c !== 'UNKNOWN').map((c) => (
+                              <option key={c} value={c}>
+                                {CLASS_LABEL[c]}
+                              </option>
+                            ))}
+                            {flow.classification_source === 'USER_CORRECTION' && (
+                              <option value="UNDO">Undo correction</option>
+                            )}
+                          </select>
+                        </td>
+                      )}
                     </>
                   )}
                 </tr>
@@ -208,7 +237,7 @@ export function FlowTable({
             })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={compact ? 8 : 13}>
+                <td colSpan={compact ? 8 : onCorrect ? 14 : 13}>
                   <span className="faint">No flows match the current filters.</span>
                 </td>
               </tr>
@@ -223,6 +252,16 @@ export function FlowTable({
 function ConfidenceCell({ classification }: { classification?: ClassificationResult }) {
   if (!classification) {
     return <span className="faint">{NOT_MEASURED}</span>;
+  }
+  if (classification.source === 'USER_CORRECTION') {
+    return (
+      <Badge
+        tone="success"
+        title="Set by a person. The classifier keeps running; its answers are kept as review labels."
+      >
+        Corrected
+      </Badge>
+    );
   }
   if (classification.source === 'SAFE_FALLBACK') {
     return (

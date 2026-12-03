@@ -97,6 +97,37 @@ ELASTIC_CLASSES = (TrafficClass.STREAMING_LIKE, TrafficClass.BULK)
 # Headroom granted above a delay-sensitive class's measured demand so shaping
 # does not pin it to exactly its current rate.
 PROTECT_HEADROOM = 1.25
+# Absolute headroom floor for the same purpose. A constant-bitrate call
+# measured at 1.6 Mbps would otherwise get 2.0 Mbps; small sources vary by a
+# few percent tick to tick, and a ceiling that sits on the demand makes the
+# class queue at its own limit.
+MIN_HEADROOM_MBPS = 0.5
+# Share of the usable rate that guaranteed floors may commit in total. The
+# rest stays uncommitted so a burst never meets a link that is promised away.
+FLOOR_BUDGET_FRACTION = 0.9
+# Guaranteed share of a streaming class's measured demand when protecting.
+STREAMING_FLOOR_FRACTION = 0.6
+# Largest share of the floor budget the bulk minimum may take.
+BULK_MINIMUM_SHARE = 0.1
+# Largest share of the floor budget a user's intent may claim while other
+# delay-sensitive classes are active. The case study asks for a work call to
+# be prioritised *while retaining fairness*: uncapped, a lease on one device
+# left another device's game 5% of its demand.
+INTENT_MAX_BUDGET_SHARE = 0.75
+# Largest rise of the installed shaped total in one resize. The capacity
+# estimator probes upward every second, but a resize lands only after the hold
+# time, so an unbounded rise let the shaper jump well past the link in one step
+# (35 ms delay p95 in simulation). Above the runtime's 10% material threshold,
+# so a rise can still be applied.
+MAX_TOTAL_RISE_FRACTION = 0.15
+# Most a single delay-sensitive class may be guaranteed: the larger of an
+# absolute allowance and a share of the floor budget. Guarantees are sized from
+# measured demand, so a greedy transfer mislabelled as interactive (or wrongly
+# corrected to it) would otherwise claim nearly the whole protected tier: a
+# 90 Mbps transfer in the interactive class took an 82.7 Mbps guarantee and
+# squeezed the real game's. 10 Mbps is more than a high-definition call needs.
+DELAY_SENSITIVE_CLASS_CAP_MBPS = 10.0
+DELAY_SENSITIVE_CLASS_CAP_SHARE = 0.3
 # How much of the capacity left over after delay-sensitive demand LIMIT_BULK
 # allows bulk traffic to use.
 LIMIT_BULK_RESIDUAL_FRACTION = 0.6
@@ -105,6 +136,11 @@ LIMIT_BULK_RESIDUAL_FRACTION = 0.6
 OVERSUBSCRIPTION_FULL_RISK = 0.25
 
 _policy_counter = itertools.count(1)
+
+
+def _with_headroom(demand_mbps: float) -> float:
+    """Demand plus the larger of proportional and absolute headroom."""
+    return max(demand_mbps * PROTECT_HEADROOM, demand_mbps + MIN_HEADROOM_MBPS)
 
 
 @dataclass
@@ -133,6 +169,8 @@ class PolicyInputs:
     active_intent_classes: tuple[TrafficClass, ...] = ()
     intent_valid: bool = False
     source_event_ids: list[str] = field(default_factory=list)
+    # The shaped total now installed, when one is. Bounds how fast it may rise.
+    current_shaped_total_mbps: float | None = None
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -193,68 +231,96 @@ class PolicyEngine:
             )
 
         if profile is PolicyProfile.REBALANCE_CLASSES:
-            # Max-min fair by class: a class wanting less than an equal share
-            # takes only what it wants and the rest is split among the others.
-            ceilings = self._max_min_by_class(active, usable_mbps)
-            return self._bound_step(
-                [
+            # Max-min fair shares by class, expressed as *guarantees*. A class
+            # asking for less than an equal share is guaranteed what it asks
+            # for and the rest is split among the others. Elastic classes may
+            # still borrow up to the whole rate: when measured demand is the
+            # delivered rate, as it is in the laboratory, a share used as a
+            # ceiling locks every class at whatever it was getting when the
+            # policy was set (a 100 Mbps link held a bulk transfer near
+            # 30 Mbps that way). Delay-sensitive classes keep headroom ceilings.
+            shares = self._max_min_by_class(active, usable_mbps)
+            budget = usable_mbps * FLOOR_BUDGET_FRACTION
+            total_share = sum(shares.values())
+            scale = 1.0 if total_share <= budget or total_share <= 0 else budget / total_share
+            allocations_rb: list[ClassAllocation] = []
+            # Under an active intent the boosted classes are guaranteed their
+            # demand with headroom first, then the fair shares fill what is left.
+            boosted = {
+                c: min(_with_headroom(active[c]), budget)
+                for c in active
+                if c in self._intent_boost
+            }
+            boosted_total = sum(boosted.values())
+            others_protected = any(
+                c in DELAY_SENSITIVE_CLASSES and c not in self._intent_boost for c in active
+            )
+            cap = budget * (INTENT_MAX_BUDGET_SHARE if others_protected else 1.0)
+            if boosted_total > cap and boosted_total > 0:
+                boosted = {c: v * cap / boosted_total for c, v in boosted.items()}
+            rest = max(0.0, budget - sum(boosted.values()))
+            others_share = sum(v for c, v in shares.items() if c not in boosted)
+            if boosted:
+                scale = 1.0 if others_share <= rest or others_share <= 0 else rest / others_share
+            for c in active:
+                floor = boosted[c] if c in boosted else shares[c] * scale
+                if c is TrafficClass.BULK:
+                    floor = max(floor, min(bulk_floor, budget * BULK_MINIMUM_SHARE))
+                if c in DELAY_SENSITIVE_CLASSES:
+                    ceiling = min(usable_mbps, max(_with_headroom(active[c]), floor))
+                else:
+                    ceiling = usable_mbps
+                allocations_rb.append(
                     ClassAllocation(
                         traffic_class=c,
-                        ceiling_mbps=round(ceilings[c], 4),
-                        guaranteed_floor_mbps=round(
-                            bulk_floor
-                            if c is TrafficClass.BULK
-                            else min(active[c], ceilings[c]) * 0.5,
-                            4,
-                        ),
+                        ceiling_mbps=round(ceiling, 4),
+                        guaranteed_floor_mbps=round(min(floor, ceiling), 4),
                         share_of_capacity_percent=(
-                            round(ceilings[c] / usable_mbps * 100.0, 2)
-                            if usable_mbps > 0
-                            else None
+                            round(ceiling / usable_mbps * 100.0, 2) if usable_mbps > 0 else None
                         ),
                     )
-                    for c in active
-                ],
-                current,
-                usable_mbps,
-            )
+                )
+            return self._bound_step(allocations_rb, current, usable_mbps)
 
-        # PROTECT_INTERACTIVE and LIMIT_BULK share a shape: cover delay
-        # sensitive demand with headroom first, then decide what is left for
-        # the elastic classes.
+        # PROTECT_INTERACTIVE and LIMIT_BULK.
+        #
+        # Priority is expressed through guaranteed floors, filled in order and
+        # shrunk to fit the usable rate: delay-sensitive classes first, then
+        # streaming, then the bulk minimum. Ceilings are where spare capacity
+        # may be borrowed, which is how Hierarchical Token Bucket is meant to
+        # be used: an elastic class may use the whole shaped rate when nobody
+        # else needs it, and gives it back the moment a guaranteed class does.
+        # A ceiling sized to an elastic class's demand at one instant would
+        # clip every burst that comes after it and leave the link idle.
+        #
+        # Only LIMIT_BULK caps bulk below the shaped rate; that is its purpose.
+        floors = self._priority_floors(active, usable_mbps)
+        protected = [c for c in active if c in DELAY_SENSITIVE_CLASSES or c in self._intent_boost]
         allocations: dict[TrafficClass, tuple[float, float]] = {}
-        protected_total = 0.0
-        for c in active:
-            if c in DELAY_SENSITIVE_CLASSES or c in self._intent_boost:
-                ceiling = active[c] * PROTECT_HEADROOM
-                allocations[c] = (ceiling, active[c])
-                protected_total += ceiling
+        for c in protected:
+            ceiling = min(usable_mbps, max(_with_headroom(active[c]), floors.get(c, 0.0)))
+            allocations[c] = (ceiling, floors.get(c, 0.0))
 
-        residual = max(0.0, usable_mbps - protected_total)
-
-        streaming_demand = active.get(TrafficClass.STREAMING_LIKE, 0.0)
-        if TrafficClass.STREAMING_LIKE in active:
-            if profile is PolicyProfile.LIMIT_BULK:
-                stream_ceiling = min(streaming_demand, residual)
-            else:
-                stream_ceiling = min(streaming_demand * PROTECT_HEADROOM, residual)
+        if TrafficClass.STREAMING_LIKE in active and TrafficClass.STREAMING_LIKE not in allocations:
             allocations[TrafficClass.STREAMING_LIKE] = (
-                stream_ceiling,
-                min(streaming_demand * 0.6, stream_ceiling),
+                usable_mbps,
+                floors.get(TrafficClass.STREAMING_LIKE, 0.0),
             )
-            residual = max(0.0, residual - stream_ceiling)
 
+        committed = sum(floor for _, floor in allocations.values())
         for c in active:
             if c in allocations:
                 continue
             if c is TrafficClass.BULK or c is TrafficClass.UNKNOWN:
-                if profile is PolicyProfile.LIMIT_BULK:
+                floor = floors.get(c, 0.0)
+                if profile is PolicyProfile.LIMIT_BULK and c is TrafficClass.BULK:
+                    residual = max(0.0, usable_mbps - committed)
                     ceiling = max(bulk_floor, residual * LIMIT_BULK_RESIDUAL_FRACTION)
                 else:
-                    ceiling = max(bulk_floor, residual)
-                allocations[c] = (ceiling, bulk_floor if c is TrafficClass.BULK else 0.0)
+                    ceiling = usable_mbps
+                allocations[c] = (min(ceiling, usable_mbps), floor)
             else:
-                allocations[c] = (min(active[c] * PROTECT_HEADROOM, usable_mbps), 0.0)
+                allocations[c] = (usable_mbps, floors.get(c, 0.0))
 
         return self._bound_step(
             [
@@ -272,6 +338,70 @@ class PolicyEngine:
             usable_mbps,
         )
 
+    def _priority_floors(
+        self, active: dict[TrafficClass, float], usable_mbps: float
+    ) -> dict[TrafficClass, float]:
+        """Guaranteed floors in priority order, shrunk to fit the floor budget.
+
+        Delay-sensitive (and intent-boosted) classes are covered first at
+        their demand plus headroom; streaming next at a share of its demand;
+        bulk keeps its configured minimum so it is never starved. When the
+        wants exceed the budget, the lowest priority is trimmed first, and
+        within a tier every class is scaled by the same factor. The bulk
+        minimum is trimmed last of all, because starvation prevention is a
+        hard requirement rather than a preference.
+        """
+        budget = max(0.0, usable_mbps * FLOOR_BUDGET_FRACTION)
+        bulk_floor = self._settings.bulk_minimum_floor_mbps
+        class_cap = max(DELAY_SENSITIVE_CLASS_CAP_MBPS, budget * DELAY_SENSITIVE_CLASS_CAP_SHARE)
+
+        def protected_want(demand_mbps: float) -> float:
+            return min(_with_headroom(demand_mbps), class_cap)
+
+        tiers: list[dict[TrafficClass, float]] = [
+            # A user's temporary intent ranks above every other class: when
+            # the link cannot cover all delay-sensitive demand, the classes the
+            # named device is actually using are covered first.
+            {c: protected_want(d) for c, d in active.items() if c in self._intent_boost},
+            {
+                c: protected_want(d)
+                for c, d in active.items()
+                if c in DELAY_SENSITIVE_CLASSES and c not in self._intent_boost
+            },
+            {
+                c: d * STREAMING_FLOOR_FRACTION
+                for c, d in active.items()
+                if c is TrafficClass.STREAMING_LIKE
+                and c not in DELAY_SENSITIVE_CLASSES
+                and c not in self._intent_boost
+            },
+        ]
+        # Bulk keeps a guaranteed minimum so it is never starved, but on a
+        # small link its configured floor must not crowd out calls and games:
+        # reserving the full 2 Mbps first on a 3 Mbps link left the call and
+        # the game about 10% of what they needed. The minimum is therefore
+        # capped at a share of the budget.
+        bulk_want = (
+            {TrafficClass.BULK: min(bulk_floor, budget * BULK_MINIMUM_SHARE)}
+            if TrafficClass.BULK in active
+            else {}
+        )
+
+        floors: dict[TrafficClass, float] = {}
+        remaining = max(0.0, budget - sum(bulk_want.values()))
+        others_protected = bool(tiers[1])
+        for index, tier in enumerate(tiers):
+            want = sum(tier.values())
+            room = remaining
+            if index == 0 and others_protected:
+                room = min(remaining, budget * INTENT_MAX_BUDGET_SHARE)
+            scale = 1.0 if want <= room or want <= 0 else room / want
+            for c, w in tier.items():
+                floors[c] = w * scale
+            remaining = max(0.0, remaining - want * scale)
+        floors.update(bulk_want)
+        return floors
+
     def _bound_step(
         self,
         proposed: list[ClassAllocation],
@@ -284,7 +414,8 @@ class PolicyEngine:
         when it builds a candidate rather than proposing something the Safety
         Guard would only reject. The guard still checks it independently; this
         makes a rejection there a genuine anomaly instead of routine churn.
-        A large correction is still reachable, just over several evaluations.
+        The limit applies to *increases* only: loosening reaches a large
+        target over several evaluations, tightening happens at once.
         """
         if not current or usable_mbps <= 0:
             return proposed
@@ -301,7 +432,12 @@ class PolicyEngine:
             if previous is None:
                 bounded.append(alloc)
                 continue
-            ceiling = min(max(alloc.ceiling_mbps, previous - max_step), previous + max_step)
+            # Only loosening is rate-limited. Tightening toward the measured
+            # capacity is the safe direction, and limiting it is what kept a
+            # link that fell from 100 to 20 Mbps shaped at 53.6 Mbps for over
+            # a minute in the laboratory. Tightening stays bounded from below
+            # by the guaranteed floors and the bulk minimum.
+            ceiling = min(alloc.ceiling_mbps, previous + max_step)
             bounded.append(
                 alloc.model_copy(
                     update={
@@ -396,6 +532,10 @@ class PolicyEngine:
 
         if changes_policy and not self._capacity_usable(inputs.download_capacity):
             violations.append("VIOLATION_CAPACITY_ESTIMATE_UNRELIABLE")
+
+        if profile is PolicyProfile.LIMIT_BULK and demand.get(TrafficClass.BULK, 0.0) <= 0:
+            # Limiting bulk when there is none only tightens everything else.
+            violations.append("VIOLATION_NO_BULK_FLOW_TO_LIMIT")
 
         class_specific = profile in (PolicyProfile.PROTECT_INTERACTIVE, PolicyProfile.LIMIT_BULK)
         if class_specific and not inputs.classification_evidence:
@@ -566,7 +706,7 @@ class PolicyEngine:
             before = current_by_class.get(alloc.traffic_class)
             if before is None:
                 continue
-            largest = max(largest, abs(alloc.ceiling_mbps - before) / usable * 100.0)
+            largest = max(largest, (alloc.ceiling_mbps - before) / usable * 100.0)
         return largest
 
     def _capacity_usable(self, estimate: CapacityEstimate) -> bool:
@@ -584,6 +724,11 @@ class PolicyEngine:
         self._intent_boost = inputs.active_intent_classes if inputs.intent_valid else ()
 
         usable_download = inputs.download_capacity.usable_capacity_mbps or 0.0
+        if inputs.current_shaped_total_mbps and usable_download > 0:
+            usable_download = min(
+                usable_download,
+                inputs.current_shaped_total_mbps * (1.0 + MAX_TOTAL_RISE_FRACTION),
+            )
         usable_upload = inputs.upload_capacity.usable_capacity_mbps or 0.0
 
         candidates: list[CandidateCost] = []
@@ -612,6 +757,24 @@ class PolicyEngine:
             chosen_profile = selected.profile
             reason_codes = self._reason_codes(inputs, selected)
             explanation = self._explain(inputs, selected, candidates)
+            # "Keep current" keeps the profile, not stale numbers. When delay is
+            # fine, KEEP_CURRENT scores lowest, and before this it froze the
+            # rates installed at the last change: the laboratory held a 45 Mbps
+            # link at 25 Mbps for a whole run while the estimate rose to 29. The
+            # current profile is rebuilt for today's capacity and demand; the
+            # runtime's material-change rule decides whether that is worth
+            # applying, so estimate noise still causes no churn.
+            if (
+                chosen_profile is PolicyProfile.KEEP_CURRENT
+                and inputs.current_profile is not None
+                and inputs.current_profile is not PolicyProfile.KEEP_CURRENT
+            ):
+                current = next(
+                    (c for c in candidates if c.profile is inputs.current_profile), None
+                )
+                if current is not None and current.eligible:
+                    chosen_profile = inputs.current_profile
+                    reason_codes = [*reason_codes, "CURRENT_PROFILE_REFRESHED_TO_CAPACITY"]
         else:
             chosen_profile = PolicyProfile.KEEP_CURRENT
             reason_codes = ["NO_ELIGIBLE_CANDIDATE", "RETAINING_CURRENT_SAFE_STATE"]
@@ -625,11 +788,18 @@ class PolicyEngine:
             )
 
         chosen_allocations = allocation_by_profile.get(chosen_profile) or []
+        # The upload estimate cannot be attributed to the upload direction with
+        # round-trip probes alone, so it must never cap a class below what that
+        # class is already sending (see UPLOAD_UNSHAPED_TOTAL_MBPS).
+        upload_room = max(
+            usable_upload,
+            sum(_with_headroom(d) for d in inputs.upload_class_demand_mbps.values() if d > 0),
+        )
         upload_allocations = (
             self._build_allocations(
                 chosen_profile,
                 inputs.upload_class_demand_mbps,
-                usable_upload,
+                upload_room,
                 [],
             )
             or []
@@ -654,7 +824,13 @@ class PolicyEngine:
             class_rates_mbps={a.traffic_class: a.ceiling_mbps for a in chosen_allocations},
             candidates=candidates,
             weights_version=POLICY_WEIGHTS_VERSION,
-            based_on_capacity_mbps=inputs.download_capacity.usable_capacity_mbps,
+            # The total actually installed, which may lag a rising estimate.
+            based_on_capacity_mbps=(
+                round(usable_download, 4)
+                if inputs.download_capacity.usable_capacity_mbps is not None
+                else None
+            ),
+            based_on_upload_capacity_mbps=inputs.upload_capacity.usable_capacity_mbps,
             valid_until=valid_until,
             status=PolicyStatus.PROPOSED,
         )

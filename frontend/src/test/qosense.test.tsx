@@ -487,3 +487,62 @@ describe('event timeline', () => {
     expect(screen.queryByText(/flow appeared/)).not.toBeInTheDocument();
   });
 });
+
+// ---------------------------------------------------------------- corrections
+
+describe('a person can correct a misclassified flow', () => {
+  it('offers every real class and reports the choice', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const calls: Array<[string, string | null]> = [];
+    render(
+      <FlowTable
+        flows={[fx.flow()]}
+        classifications={{ 'call-down': fx.classification() }}
+        selectedFlowId={null}
+        onSelect={() => {}}
+        onCorrect={(flowId, cls) => calls.push([flowId, cls])}
+      />,
+    );
+    const select = screen.getByLabelText('Correct the class of call-down');
+    // UNKNOWN is not a correction, and undo only appears once corrected.
+    const values = within(select).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+    expect(values).not.toContain('UNKNOWN');
+    expect(values).not.toContain('UNDO');
+    await userEvent.setup().selectOptions(select, 'GAMING_LIKE');
+    expect(calls).toEqual([['call-down', 'GAMING_LIKE']]);
+  });
+
+  it('labels a corrected flow and offers to undo it', () => {
+    render(
+      <FlowTable
+        flows={[fx.flow({ classification_source: 'USER_CORRECTION' })]}
+        classifications={{
+          'call-down': fx.classification({
+            source: 'USER_CORRECTION',
+            calibrated_confidence: null,
+            reason: 'USER_CORRECTION',
+          }),
+        }}
+        selectedFlowId={null}
+        onSelect={() => {}}
+        onCorrect={() => {}}
+      />,
+    );
+    expect(screen.getByText('Corrected')).toBeInTheDocument();
+    expect(screen.getByText('User correction')).toBeInTheDocument();
+    const select = screen.getByLabelText('Correct the class of call-down');
+    expect(within(select).getByRole('option', { name: 'Undo correction' })).toBeInTheDocument();
+  });
+
+  it('shows no correction control where none is wired', () => {
+    render(
+      <FlowTable
+        flows={[fx.flow()]}
+        classifications={{ 'call-down': fx.classification() }}
+        selectedFlowId={null}
+        onSelect={() => {}}
+      />,
+    );
+    expect(screen.queryByLabelText('Correct the class of call-down')).toBeNull();
+  });
+});

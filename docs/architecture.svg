@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>QoSense architecture</title>
+  <desc>Devices, edge gateway, emulated network, privileged laboratory agent, unprivileged control and analytics service, data stores and the user interface, with the packet path and the control path.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3c5b56"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#a8743a"/>
+    </marker>
+    <style>
+      .layer { fill: #f4f7f6; stroke: #9db3ae; stroke-width: 1.2; }
+      .layerT { font-size: 12px; font-weight: 700; fill: #3c5b56; letter-spacing: 1.2px; }
+      .box { fill: #ffffff; stroke: #3c5b56; stroke-width: 1.3; rx: 6; }
+      .priv { fill: #fff7ec; stroke: #a8743a; stroke-width: 1.6; }
+      .plan { fill: #ffffff; stroke: #8a9a96; stroke-width: 1.2; stroke-dasharray: 5 4; }
+      .hid { fill: #f1f1f1; stroke: #8a9a96; stroke-width: 1.2; }
+      .h { font-weight: 700; fill: #10302d; }
+      .s { fill: #3f514d; font-size: 11.5px; }
+      .pkt { stroke: #3c5b56; stroke-width: 2; fill: none; marker-end: url(#a); }
+      .ctl { stroke: #a8743a; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; marker-end: url(#b); }
+      .lbl { font-size: 11px; fill: #3f514d; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="860" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#10302d">QoSense architecture</text>
+  <text x="24" y="54" class="s">LIVE mode shown. In SIMULATION the simulator stands in for the devices, gateway data path and network, and enforcement is reported SIMULATED, never APPLIED.</text>
+
+  <!-- ===== Packet path layers ===== -->
+  <rect class="layer" x="20" y="74" width="230" height="420" rx="10"/>
+  <text class="layerT" x="34" y="96">DEVICES  ·  qos-home</text>
+  <g>
+    <rect class="box" x="36" y="110" width="198" height="52"/><text class="h" x="48" y="131">Work call (laptop)</text><text class="s" x="48" y="149">UDP, steady medium packets</text>
+    <rect class="box" x="36" y="170" width="198" height="52"/><text class="h" x="48" y="191">Game (console)</text><text class="s" x="48" y="209">UDP, small frequent packets</text>
+    <rect class="box" x="36" y="230" width="198" height="52"/><text class="h" x="48" y="251">TV streams</text><text class="s" x="48" y="269">TCP, buffer-filling</text>
+    <rect class="box" x="36" y="290" width="198" height="52"/><text class="h" x="48" y="311">Disc image / backup</text><text class="s" x="48" y="329">TCP, greedy bulk</text>
+    <rect class="box" x="36" y="350" width="198" height="52"/><text class="h" x="48" y="371">Phone (web, voice)</text><text class="s" x="48" y="389">TCP, short bursts</text>
+    <text class="s" x="36" y="428">Laboratory: iperf3 generators</text>
+    <text class="s" x="36" y="444">with a published class and rate</text>
+    <text class="s" x="36" y="460">plan (ground truth for evaluation</text>
+    <text class="s" x="36" y="476">only, never a controller input).</text>
+  </g>
+
+  <rect class="layer" x="278" y="74" width="330" height="420" rx="10"/>
+  <text class="layerT" x="292" y="96">EDGE  ·  qos-gw (the gateway QoSense controls)</text>
+  <rect class="box" x="294" y="110" width="298" height="86"/>
+  <text class="h" x="306" y="131">Upload shaping (WAN egress)</text>
+  <text class="s" x="306" y="150">HTB classes, FQ-CoDel in each class</text>
+  <text class="s" x="306" y="167">Parent not shaped below the link, because</text>
+  <text class="s" x="306" y="184">ping cannot tell which direction queues</text>
+  <rect class="box" x="294" y="206" width="298" height="86"/>
+  <text class="h" x="306" y="227">Download shaping (ingress → IFB)</text>
+  <text class="s" x="306" y="246">HTB below the estimated link rate, so the</text>
+  <text class="s" x="306" y="263">queue forms here, where FQ-CoDel keeps</text>
+  <text class="s" x="306" y="280">it short, not in the provider's buffer</text>
+  <rect class="box" x="294" y="302" width="298" height="56"/>
+  <text class="h" x="306" y="323">Per-flow counters</text>
+  <text class="s" x="306" y="341">bytes and packets per flow; no payload is read</text>
+  <rect class="priv" x="294" y="368" width="298" height="112" rx="6"/>
+  <text class="h" x="306" y="389" fill="#6b4316">Lab agent (privileged, loopback)</text>
+  <text class="s" x="306" y="408">token authentication · audit log</text>
+  <text class="s" x="306" y="425">allow-listed typed operations; no shell, no</text>
+  <text class="s" x="306" y="442">interface names or tc strings accepted</text>
+  <text class="s" x="306" y="459">snapshot → apply → read back → restore</text>
+  <text class="s" x="306" y="476">known-safe recovery profile for the watchdog</text>
+
+  <rect class="layer" x="636" y="74" width="300" height="420" rx="10"/>
+  <text class="layerT" x="650" y="96">NETWORK</text>
+  <rect class="hid" x="652" y="110" width="268" height="130" rx="6"/>
+  <text class="h" x="664" y="131">qos-isp · emulated broadband link</text>
+  <text class="s" x="664" y="150">netem rate, delay, finite drop-tail buffer</text>
+  <text class="s" x="664" y="168">100/20 Mbps, 18 ms, or a scheduled drop</text>
+  <text class="s" x="664" y="186">to 20 Mbps (laboratory emulation)</text>
+  <text class="s" x="664" y="210" font-weight="700">Hidden from the controller:</text>
+  <text class="s" x="664" y="227">the rate must be discovered from delay</text>
+  <rect class="box" x="652" y="252" width="268" height="72"/>
+  <text class="h" x="664" y="273">qos-wan · "the Internet"</text>
+  <text class="s" x="664" y="292">iperf3 servers and the probe target</text>
+  <text class="s" x="664" y="309">for round-trip time</text>
+  <text class="s" x="652" y="350">Real Linux kernel (Ubuntu 24.04, WSL2,</text>
+  <text class="s" x="652" y="366">kernel 6.6): real tc, real namespaces,</text>
+  <text class="s" x="652" y="382">real veth pairs. What is emulated is</text>
+  <text class="s" x="652" y="398">the provider's link, and it is labelled so.</text>
+
+  <!-- packet path -->
+  <path class="pkt" d="M234 236 L294 236"/>
+  <path class="pkt" d="M592 236 L652 190"/>
+  <path class="pkt" d="M786 240 L786 252"/>
+  <text class="lbl" x="252" y="228">flows</text>
+
+  <!-- ===== Control and analytics ===== -->
+  <rect class="layer" x="20" y="512" width="916" height="236" rx="10"/>
+  <text class="layerT" x="34" y="534">CONTROL AND ANALYTICS  ·  FastAPI service (unprivileged)</text>
+
+  <rect class="box" x="36" y="548" width="168" height="76"/>
+  <text class="h" x="48" y="569">M1 Flow observer</text>
+  <text class="s" x="48" y="587">2 s feature windows</text>
+  <text class="s" x="48" y="603">packet size, gaps,</text>
+  <text class="s" x="48" y="619">rates, activity</text>
+
+  <rect class="box" x="216" y="548" width="182" height="76"/>
+  <text class="h" x="228" y="569">M2 Classifier</text>
+  <text class="s" x="228" y="587">Mode 2: versioned rules</text>
+  <text class="s" x="228" y="603">Mode 3: Model 1 LightGBM</text>
+  <text class="s" x="228" y="619">low confidence → UNKNOWN</text>
+
+  <rect class="box" x="410" y="548" width="200" height="76"/>
+  <text class="h" x="422" y="569">M3A Capacity estimator</text>
+  <text class="s" x="422" y="587">deterministic, delay-driven:</text>
+  <text class="s" x="422" y="603">back off on queueing delay,</text>
+  <text class="s" x="422" y="619">probe up when clean</text>
+
+  <rect class="plan" x="622" y="548" width="140" height="76" rx="6"/>
+  <text class="h" x="634" y="569" fill="#5d6c69">M3B Model 2</text>
+  <text class="s" x="634" y="587">congestion risk</text>
+  <text class="s" x="634" y="603">PLANNED FOR</text>
+  <text class="s" x="634" y="619">ROUND 2</text>
+
+  <rect class="box" x="774" y="548" width="148" height="76"/>
+  <text class="h" x="786" y="569">Intent leases</text>
+  <text class="s" x="786" y="587">temporary, server-side</text>
+  <text class="s" x="786" y="603">expiry, logged</text>
+  <text class="s" x="786" y="619">(effect still open)</text>
+
+  <rect class="box" x="36" y="636" width="250" height="96"/>
+  <text class="h" x="48" y="657">M4 Policy engine</text>
+  <text class="s" x="48" y="675">five named candidates, scored</text>
+  <text class="s" x="48" y="691">guarantees fill in priority order;</text>
+  <text class="s" x="48" y="707">elastic classes borrow spare rate;</text>
+  <text class="s" x="48" y="723">hold time and material-change rule</text>
+
+  <rect class="box" x="298" y="636" width="196" height="96"/>
+  <text class="h" x="310" y="657">Safety Guard</text>
+  <text class="s" x="310" y="675">hard constraints override</text>
+  <text class="s" x="310" y="691">score: floors fit, bulk never</text>
+  <text class="s" x="310" y="707">starved, loosening bounded,</text>
+  <text class="s" x="310" y="723">fresh capacity, rollback ready</text>
+
+  <rect class="box" x="506" y="636" width="196" height="96"/>
+  <text class="h" x="518" y="657">M5 Enforcer</text>
+  <text class="s" x="518" y="675">SIMULATION: SimulatedEnforcer</text>
+  <text class="s" x="518" y="691">LIVE: LabAgentEnforcer</text>
+  <text class="s" x="518" y="707">APPLIED only after kernel</text>
+  <text class="s" x="518" y="723">read-back matches intent</text>
+
+  <rect class="box" x="714" y="636" width="208" height="96"/>
+  <text class="h" x="726" y="657">M6 Verification</text>
+  <text class="s" x="726" y="675">before and after windows;</text>
+  <text class="s" x="726" y="691">roll back if degraded</text>
+  <text class="s" x="726" y="707">Watchdog: heartbeat loss →</text>
+  <text class="s" x="726" y="723">known-safe profile</text>
+
+  <!-- control flow arrows -->
+  <path class="pkt" d="M204 586 L216 586"/>
+  <path class="pkt" d="M307 624 L200 636"/>
+  <path class="pkt" d="M510 624 L240 636"/>
+  <path class="pkt" d="M286 684 L298 684"/>
+  <path class="pkt" d="M494 684 L506 684"/>
+  <path class="pkt" d="M702 684 L714 684"/>
+
+  <!-- measurements up from edge, policy down to agent -->
+  <path class="ctl" d="M443 494 L443 548"/>
+  <text class="lbl" x="452" y="520">measurements: counters, queues, probe RTT</text>
+  <path class="ctl" d="M604 636 C 604 560, 560 520, 520 480"/>
+  <text class="lbl" x="560" y="508">named profile only</text>
+
+  <!-- ===== Data ===== -->
+  <rect class="layer" x="960" y="74" width="300" height="420" rx="10"/>
+  <text class="layerT" x="974" y="96">DATA</text>
+  <rect class="box" x="976" y="110" width="268" height="70"/>
+  <text class="h" x="988" y="131">Event bus</text>
+  <text class="s" x="988" y="150">typed events, sequence numbers,</text>
+  <text class="s" x="988" y="167">bounded queues, all labelled data_mode</text>
+  <rect class="box" x="976" y="190" width="268" height="70"/>
+  <text class="h" x="988" y="211">Experiment state and reports</text>
+  <text class="s" x="988" y="230">configuration, seeds, medians and ranges</text>
+  <text class="s" x="988" y="247">in memory; SQLite planned</text>
+  <rect class="box" x="976" y="270" width="268" height="106"/>
+  <text class="h" x="988" y="291">Offline ML pipeline (backend/ml)</text>
+  <text class="s" x="988" y="310">simulated household dataset, run-based</text>
+  <text class="s" x="988" y="327">splits; LIVE set is evaluation only</text>
+  <text class="s" x="988" y="344">artifact: LightGBM text + meta.json,</text>
+  <text class="s" x="988" y="361">refused if its feature list differs</text>
+  <rect class="box" x="976" y="386" width="268" height="92"/>
+  <text class="h" x="988" y="407">Evaluation (backend/evaluation)</text>
+  <text class="s" x="988" y="426">paired mode comparison, SIMULATION</text>
+  <text class="s" x="988" y="443">repeated LIVE comparison, scored against</text>
+  <text class="s" x="988" y="460">the laboratory plan (ground truth)</text>
+
+  <!-- ===== UI ===== -->
+  <rect class="layer" x="960" y="512" width="300" height="236" rx="10"/>
+  <text class="layerT" x="974" y="534">USER INTERFACE</text>
+  <rect class="box" x="976" y="548" width="268" height="112"/>
+  <text class="h" x="988" y="569">Dashboard (React, Vite)</text>
+  <text class="s" x="988" y="588">3D topology driven by real events</text>
+  <text class="s" x="988" y="605">eight pages: traffic, AI, controller,</text>
+  <text class="s" x="988" y="622">experiments, performance, safety</text>
+  <text class="s" x="988" y="639">SIMULATION / LIVE badge on every value</text>
+  <rect class="box" x="976" y="670" width="268" height="62"/>
+  <text class="h" x="988" y="691">Browser is untrusted</text>
+  <text class="s" x="988" y="710">REST + WebSocket only; no endpoint takes</text>
+  <text class="s" x="988" y="726">a command, interface or tc argument</text>
+
+  <path class="pkt" d="M936 630 L976 610"/>
+  <text class="lbl" x="948" y="506">REST, WebSocket</text>
+  <path class="pkt" d="M936 560 C 950 400, 960 300, 976 225"/>
+
+  <!-- legend -->
+  <rect x="20" y="768" width="1240" height="76" rx="8" fill="#f4f7f6" stroke="#9db3ae"/>
+  <path class="pkt" d="M40 792 L90 792"/><text class="s" x="100" y="796">data and decision flow</text>
+  <path class="ctl" d="M280 792 L330 792"/><text class="s" x="340" y="796">control boundary to the privileged agent</text>
+  <rect class="priv" x="610" y="782" width="28" height="18" rx="3"/><text class="s" x="646" y="796">privileged (network administration)</text>
+  <rect class="plan" x="900" y="782" width="28" height="18" rx="3"/><text class="s" x="936" y="796">planned, not implemented</text>
+  <rect class="hid" x="40" y="812" width="28" height="18" rx="3"/><text class="s" x="76" y="826">emulated, and hidden from the controller</text>
+  <text class="s" x="400" y="826">Abbreviations: HTB Hierarchical Token Bucket · FQ-CoDel Fair Queuing Controlled Delay · IFB Intermediate Functional Block · RTT round-trip time</text>
+</svg>

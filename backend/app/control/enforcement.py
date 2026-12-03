@@ -58,6 +58,35 @@ def _allocations_to_shaping(
     return {a.traffic_class: (a.ceiling_mbps, a.guaranteed_floor_mbps) for a in allocations}
 
 
+# Upload is not shaped below the link. With only round-trip probes the
+# controller cannot tell which direction a delay rise belongs to. In the
+# laboratory on 28 November 2026 the upload estimate became the 1.6 Mbps a call
+# happened to be sending on a 20 Mbps link; shaping upload to that starved the
+# acknowledgements of every download, collapsed download throughput from about
+# 95 to 11 Mbps and raised added delay above 200 ms while the link was
+# healthy. The parent rate is therefore set to the laboratory agent's maximum,
+# so the upload gateway never becomes the bottleneck and its classes only cap
+# individual classes. Shaping upload properly needs one-way delay probes.
+UPLOAD_UNSHAPED_TOTAL_MBPS = 1000.0
+
+
+def shaped_totals_mbps(proposal: PolicyProposal) -> tuple[float, float]:
+    """The gateway's total shaped rate per direction for a proposal.
+
+    This is the Hierarchical Token Bucket parent ``rate = ceil``. It is the
+    same rule ``LabAgentEnforcer`` sends to the laboratory agent, so the
+    simulator's gateway is the bottleneck in exactly the cases the real one
+    is: download uses the capacity estimate the policy was built on, falling
+    back to the sum of class ceilings; upload uses the sum of upload ceilings.
+
+    Upload is not shaped below the link; see ``UPLOAD_UNSHAPED_TOTAL_MBPS``.
+    """
+    download_total = proposal.based_on_capacity_mbps or sum(
+        a.ceiling_mbps for a in proposal.class_allocations
+    )
+    return max(0.1, download_total), UPLOAD_UNSHAPED_TOTAL_MBPS
+
+
 class Enforcer(ABC):
     """Common interface for anything that can install a policy."""
 
@@ -91,8 +120,15 @@ class SimulatedEnforcer(Enforcer):
         self._installed: list[ClassAllocation] = []
         self._installed_upload: list[ClassAllocation] = []
         self._installed_policy_id: str | None = None
+        self._installed_totals: tuple[float, float] | None = None
         self._snapshots: dict[
-            str, tuple[list[ClassAllocation], list[ClassAllocation], str | None]
+            str,
+            tuple[
+                list[ClassAllocation],
+                list[ClassAllocation],
+                str | None,
+                tuple[float, float] | None,
+            ],
         ] = {}
 
     # -- state ---------------------------------------------------------
@@ -111,6 +147,7 @@ class SimulatedEnforcer(Enforcer):
             list(self._installed),
             list(self._installed_upload),
             self._installed_policy_id,
+            self._installed_totals,
         )
         return snapshot_id
 
@@ -163,16 +200,9 @@ class SimulatedEnforcer(Enforcer):
         if not download:
             # An empty allocation means "stop shaping". That is a valid named
             # outcome, not a failure.
-            self._engine.set_shaping(None, None)
-            self._installed = []
-            self._installed_upload = []
+            self._install(None, None, None)
         else:
-            self._engine.set_shaping(
-                _allocations_to_shaping(download),
-                _allocations_to_shaping(upload) if upload else _allocations_to_shaping(download),
-            )
-            self._installed = list(download)
-            self._installed_upload = list(upload)
+            self._install(download, upload, shaped_totals_mbps(proposal))
 
         self._installed_policy_id = proposal.policy_id
 
@@ -212,17 +242,32 @@ class SimulatedEnforcer(Enforcer):
         state.mismatch_detail = "; ".join(mismatches) if mismatches else None
         return state
 
-    def _restore(self, snapshot_id: str) -> None:
-        download, upload, policy_id = self._snapshots[snapshot_id]
-        if download:
-            self._engine.set_shaping(
-                _allocations_to_shaping(download),
-                _allocations_to_shaping(upload) if upload else _allocations_to_shaping(download),
-            )
-        else:
+    def _install(
+        self,
+        download: list[ClassAllocation] | None,
+        upload: list[ClassAllocation] | None,
+        totals: tuple[float, float] | None,
+    ) -> None:
+        if not download:
             self._engine.set_shaping(None, None)
+            self._installed = []
+            self._installed_upload = []
+            self._installed_totals = None
+            return
+        download_total, upload_total = totals if totals else (None, None)
+        self._engine.set_shaping(
+            _allocations_to_shaping(download),
+            _allocations_to_shaping(upload) if upload else _allocations_to_shaping(download),
+            download_total_mbps=download_total,
+            upload_total_mbps=upload_total,
+        )
         self._installed = list(download)
-        self._installed_upload = list(upload)
+        self._installed_upload = list(upload or [])
+        self._installed_totals = totals
+
+    def _restore(self, snapshot_id: str) -> None:
+        download, upload, policy_id, totals = self._snapshots[snapshot_id]
+        self._install(download, upload, totals)
         self._installed_policy_id = policy_id
 
     def restore_snapshot(self, snapshot_id: str) -> EnforcementResult:

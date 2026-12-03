@@ -41,7 +41,11 @@ export type ModelState =
   | 'FAILED'
   | 'DISABLED';
 
-export type ClassificationSource = 'MODEL_1' | 'DETERMINISTIC_RULES' | 'SAFE_FALLBACK';
+export type ClassificationSource =
+  | 'MODEL_1'
+  | 'DETERMINISTIC_RULES'
+  | 'SAFE_FALLBACK'
+  | 'USER_CORRECTION';
 export type CalibrationStatus = 'NOT_CALIBRATED' | 'CALIBRATED' | 'UNAVAILABLE';
 export type ClassificationDecision = 'ACCEPTED' | 'SAFE_FALLBACK';
 export type RiskBand = 'UNAVAILABLE' | 'LOW' | 'ELEVATED' | 'HIGH';
@@ -92,6 +96,7 @@ export type EventType =
   | 'flow.detected'
   | 'flow.updated'
   | 'flow.classified'
+  | 'flow.corrected'
   | 'capacity.updated'
   | 'congestion.predicted'
   | 'policy.evaluating'
@@ -299,6 +304,7 @@ export interface PolicyProposal {
   candidates: CandidateCost[];
   weights_version: string;
   based_on_capacity_mbps: number | null;
+  based_on_upload_capacity_mbps?: number | null;
   valid_until: string | null;
   status: PolicyStatus;
   safety: SafetyCheckResult | null;

@@ -20,35 +20,76 @@ For each direction and each tick of length ``dt``:
      when one does, which is the behaviour that makes a bulk transfer fill a
      buffer.
 
-2. The link allocates capacity.
+2. Each direction is a path of up to two queues in series.
 
-   * With no shaping the link is a single first-in-first-out queue with
-     drop-tail behaviour, so capacity is shared in proportion to demand.
-   * With shaping active the link behaves like Hierarchical Token Bucket
-     classes each holding a Fair Queuing Controlled Delay queue: class ceilings
-     and guaranteed floors are honoured first, spare capacity is lent to classes
-     that can use it, and flows inside a class share their class allocation
-     max-min fairly.
+   * The **provider bottleneck queue** is always present. It is a single
+     first-in-first-out queue with drop-tail behaviour, drained at the link
+     (bottleneck) rate and capped at the configured buffer size. It models the
+     modem or access-network buffer the household cannot manage.
+   * The **gateway queue** exists only while shaping is installed. It models
+     the gateway's Hierarchical Token Bucket tree with one Fair Queuing
+     Controlled Delay queue per class, drained at the *shaped total* for that
+     direction. Class ceilings and guaranteed floors are honoured first, spare
+     capacity is lent to classes that can use it, and flows inside a class
+     share their class allocation max-min fairly. Each flow keeps its own
+     backlog, as Fair Queuing does.
 
-3. The backlog integrates the difference between offered load and link rate::
+   Without shaping, traffic goes straight into the bottleneck queue, so
+   capacity is shared in proportion to demand.
 
-       backlog_bits += (offered_bps - link_bps) * dt
+3. Queue growth is always arrivals minus service, per queue::
 
-   so queue growth is always offered load minus service rate. Nothing else
-   writes to the backlog.
+       gateway_backlog[flow] += (demand[flow] - forwarded[flow]) * dt
+       bottleneck_backlog    += (gateway_output - link_bps) * dt
 
-4. Active queue management trims the backlog.
+   where ``gateway_output`` is the sum of what the gateway forwarded (or the
+   whole offered load when there is no gateway queue).
 
-   * Drop-tail (no shaping): the backlog is capped at the configured buffer
-     size and the overflow is counted as loss. The elastic flows only learn
-     about congestion at this point, which is why delay climbs first and loss
-     follows. This is the bufferbloat behaviour the project is built to show.
-   * Fair Queuing Controlled Delay (shaping active): the backlog is held near a
-     small delay target and the trimmed bits are counted as early marks, so the
-     elastic flows back off before the buffer fills.
+4. Which queue holds the backlog depends on which rate is lower, exactly as
+   on a real gateway.
 
-5. Queueing delay is ``backlog_bits / link_bps``. Probe round-trip time is the
-   idle path round-trip time plus the queueing delay of both directions.
+   * **Shaped total below the link rate**: the gateway is the bottleneck. Its
+     output never exceeds the link rate, so the provider buffer stays empty.
+     The standing queue *moves* to the gateway, where Controlled Delay holds
+     each backlogged flow's sojourn time near ``CODEL_TARGET_MS`` and trims the
+     rest. Trimmed bits are counted as early marks and the flow that owned them
+     receives a congestion signal.
+   * **Shaped total at or above the link rate**: the gateway's queue stays
+     empty because it can forward faster than traffic arrives. Class ceilings
+     still limit what each flow is offered, but the backlog builds in the
+     provider's drop-tail buffer exactly as with no shaping. This is
+     bufferbloat that the shaper cannot fix, because the shaper is not the
+     bottleneck.
+   * Drop-tail overflow in the provider buffer is counted as loss, and every
+     elastic flow crossing that buffer receives a congestion signal. Elastic
+     flows only learn about congestion at that point, which is why delay
+     climbs first and loss follows.
+
+   The *shaped total* for a direction is the explicit total passed to
+   :meth:`SimulationEngine.set_shaping` when one is given (this mirrors the
+   Hierarchical Token Bucket parent class ``rate = ceil = total`` the laboratory
+   agent installs). When no total is given, the sum of the class ceilings is
+   used, which is the same fallback the runtime and the laboratory enforcer use.
+   The simulator never caps the total at the link rate: a real shaper does not
+   know the link rate, and that is exactly the case this model must show.
+
+5. Queueing delay.
+
+   * Bottleneck queue: ``bottleneck_backlog / link_bps``, seen by every packet.
+   * Gateway queue, backlogged flow: ``gateway_backlog[flow] / forwarded[flow]``,
+     held near the Controlled Delay target.
+   * Gateway queue, sparse flow (a probe, a game, a call well below its share):
+     Fair Queuing serves new and sparse flows ahead of backlogged ones, so it
+     waits only for the frame already being transmitted. Token-bucket shaping
+     does not pace single packets at the shaped rate, so that frame goes out at
+     the link rate: ``link_utilisation * mean_frame / link_bps``, about 0.1 ms
+     for full-size frames on a busy 100 Mbps link (the laboratory measured
+     0.1 ms). The unshaped path does not add this term; there the drop-tail
+     backlog already dominates.
+
+   Probe round-trip time is the idle path round-trip time plus the sparse-flow
+   delay of both directions. Each flow's own round-trip time uses its own
+   gateway delay instead.
 
 Determinism
 -----------
@@ -64,13 +105,16 @@ import math
 import random
 import zlib
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.domain.enums import CongestionState, Direction, Protocol, TrafficClass
 from app.domain.experiment import FlowSpec, ScenarioDefinition
 
 # Fair Queuing Controlled Delay holds the standing queue near this delay.
 CODEL_TARGET_MS = 6.0
+# One full-size Ethernet frame, the largest frame a sparse packet can find
+# already on the wire ahead of it.
+MTU_BITS = 1514 * 8.0
 # Elastic flows add this much sending rate per second while no congestion
 # signal arrives, and multiply by the factor below when one does.
 ELASTIC_ADDITIVE_INCREASE_MBPS_PER_S = 28.0
@@ -134,6 +178,18 @@ class DirectionSample:
     dropped_packets: int
     dropped_bits: float
     aqm_marked_bits: float
+    # Where the queue actually is. ``backlog_bits`` above reports the larger of
+    # the two, which is what the laboratory source reports from its kernel
+    # counters, so the controller sees the same quantity in both data modes.
+    gateway_backlog_bits: float = 0.0
+    bottleneck_backlog_bits: float = 0.0
+    # Delay a sparse packet (a probe) sees at the gateway, and the largest
+    # standing delay of any flow backlogged there.
+    gateway_probe_delay_ms: float = 0.0
+    gateway_standing_delay_ms: float = 0.0
+    bottleneck_queue_delay_ms: float = 0.0
+    # The gateway's total shaped rate, or ``None`` when nothing is installed.
+    shaped_total_bps: float | None = None
 
 
 @dataclass
@@ -179,7 +235,11 @@ class _FlowRuntime:
 class _LinkRuntime:
     direction: Direction
     link_mbps: float
+    # Provider bottleneck queue: drop-tail, drained at the link rate.
     backlog_bits: float = 0.0
+    # Gateway Fair Queuing Controlled Delay queues, one backlog per flow. Empty
+    # whenever shaping is not installed for this direction.
+    gateway_backlog_bits: dict[str, float] = field(default_factory=dict)
     dropped_packets_total: int = 0
 
 
@@ -244,6 +304,13 @@ class SimulationEngine:
 
         self.tick_index = 0
         self.elapsed_seconds = 0.0
+        # Ticks are stamped with *simulated* time, anchored at construction.
+        # Every time-based rule in the controller (capacity-sample staleness,
+        # the delivered-rate floor window, lease expiry) reads these stamps.
+        # Wall-clock stamps made those rules see almost no time pass when a
+        # run is evaluated faster than real time, so batch evaluation tested
+        # a different controller from the one that runs on the dashboard.
+        self._epoch = datetime.now(UTC)
         self._previous_rtt_ms: float | None = None
         self._jitter_ms = 0.0
         self._loss_percent = 0.0
@@ -253,6 +320,10 @@ class SimulationEngine:
 
         self._shaping_download: dict[TrafficClass, tuple[float, float]] | None = None
         self._shaping_upload: dict[TrafficClass, tuple[float, float]] | None = None
+        self._shaped_total_mbps: dict[Direction, float | None] = {
+            Direction.DOWNLOAD: None,
+            Direction.UPLOAD: None,
+        }
 
         # Per-tick working state. Demand is drawn once per flow per tick and
         # reused, so the value a flow is reported as offering is exactly the
@@ -260,6 +331,9 @@ class SimulationEngine:
         self._tick_demands: dict[str, float] = {}
         self._tick_allocation: dict[str, float] = {}
         self._tick_packet_bytes: dict[str, float] = {}
+        # Delay each flow saw in the gateway queue this tick. Absent for a flow
+        # means it was sparse and saw only the direction's probe delay.
+        self._tick_gateway_delay_ms: dict[str, float] = {}
 
         # The class each flow is *marked* with, as the controller decided. This
         # is what the shaper acts on, exactly as a connection mark would on a
@@ -299,14 +373,52 @@ class SimulationEngine:
         self,
         download: dict[TrafficClass, tuple[float, float]] | None,
         upload: dict[TrafficClass, tuple[float, float]] | None,
+        *,
+        download_total_mbps: float | None = None,
+        upload_total_mbps: float | None = None,
     ) -> None:
         """Install per-class ``(ceiling_mbps, floor_mbps)`` shaping.
 
-        Passing ``None`` removes shaping and returns the link to a single
-        drop-tail first-in-first-out queue.
+        ``download_total_mbps`` and ``upload_total_mbps`` are the gateway's
+        total shaped rate per direction, the Hierarchical Token Bucket parent
+        ``rate = ceil``. When omitted, the sum of that direction's class
+        ceilings is used. Whether this total is below the link rate decides
+        whether the gateway or the provider buffer holds the queue.
+
+        Passing ``None`` for a direction removes its shaping and returns it to
+        the provider's single drop-tail first-in-first-out queue. Packets that
+        were waiting in a removed gateway queue are discarded with it.
         """
         self._shaping_download = download
         self._shaping_upload = upload
+        self._shaped_total_mbps = {
+            Direction.DOWNLOAD: download_total_mbps if download else None,
+            Direction.UPLOAD: upload_total_mbps if upload else None,
+        }
+        for direction, link in self.links.items():
+            if not self._shaping_for(direction):
+                link.gateway_backlog_bits.clear()
+
+    def shaped_total_mbps(self, direction: Direction) -> float | None:
+        """The effective shaped total for one direction, or ``None`` if unshaped."""
+        shaping = self._shaping_for(direction)
+        if not shaping:
+            return None
+        explicit = self._shaped_total_mbps.get(direction)
+        if explicit is not None:
+            return max(0.0, float(explicit))
+        return sum(max(0.0, ceiling) for ceiling, _floor in shaping.values())
+
+    def anchor_clock(self, now: datetime) -> None:
+        """Make simulated time equal ``now`` at the current elapsed time.
+
+        Called when a run starts or resumes. A paced run on the dashboard then
+        stays in step with the wall clock, which is what leases created
+        through the API use, while a batch evaluation still runs faster than
+        real time. Without it, a run started two minutes after it was created
+        judged a 60 s lease against a clock two minutes behind.
+        """
+        self._epoch = now - timedelta(seconds=self.elapsed_seconds)
 
     def set_flow_marks(self, marks: dict[str, TrafficClass]) -> None:
         """Install the controller's per-flow class marks.
@@ -411,10 +523,12 @@ class SimulationEngine:
     ) -> dict[str, float]:
         """Hierarchical Token Bucket style allocation with class ceilings.
 
-        Guaranteed floors are met first, remaining capacity is lent out up to
-        each class ceiling, and flows inside a class share their class
-        allocation max-min fairly, which is what Fair Queuing Controlled Delay
-        approximates.
+        ``capacity_bps`` is the gateway's shaped total, not the link rate: this
+        decides what the gateway forwards, and the provider buffer downstream
+        decides what is delivered. Guaranteed floors are met first, remaining
+        capacity is lent out up to each class ceiling, and flows inside a class
+        share their class allocation max-min fairly, which is what Fair Queuing
+        Controlled Delay approximates.
         """
         class_demand: dict[TrafficClass, float] = {}
         for flow_id, demand in demands.items():
@@ -427,8 +541,9 @@ class SimulationEngine:
             """Ceiling and floor for a class, with a best-effort default.
 
             A class the policy did not mention falls through to a default class
-            with the full link as its ceiling. A shaping gap must never silently
-            black-hole traffic, which is what a zero ceiling would do.
+            whose ceiling is the whole of ``capacity_bps`` (the shaped total, as
+            the laboratory agent's default class has). A shaping gap must never
+            silently black-hole traffic, which is what a zero ceiling would do.
             """
             return shaping.get(traffic_class, (capacity_bps / MBPS, 0.0))
 
@@ -489,6 +604,7 @@ class SimulationEngine:
         self._tick_demands.clear()
         self._tick_allocation.clear()
         self._tick_packet_bytes.clear()
+        self._tick_gateway_delay_ms.clear()
         impairment_note = self._apply_due_impairments()
 
         self._update_flow_lifecycle()
@@ -535,7 +651,7 @@ class SimulationEngine:
         return TickResult(
             tick_index=self.tick_index,
             elapsed_seconds=self.elapsed_seconds,
-            timestamp=datetime.now(UTC),
+            timestamp=self._epoch + timedelta(seconds=self.elapsed_seconds),
             flows=samples,
             directions=direction_samples,
             rtt_ms=rtt_ms,
@@ -590,85 +706,244 @@ class SimulationEngine:
                 else spec.mean_packet_bytes,
             )
         classes = {r.spec.flow_id: self.mark_for(r.spec.flow_id) for r in active}
-        offered_bps = sum(demands.values())
 
         shaping = self._shaping_for(direction)
         if shaping:
-            allocation = self._allocate_shaped(demands, classes, capacity_bps, shaping)
-        else:
-            allocation = self._allocate_fifo(demands, capacity_bps)
+            return self._step_shaped_direction(
+                direction, link, active, demands, classes, shaping, capacity_bps
+            )
+        return self._step_unshaped_direction(direction, link, active, demands, capacity_bps)
 
-        served_bps = sum(allocation.values())
+    def _step_unshaped_direction(
+        self,
+        direction: Direction,
+        link: _LinkRuntime,
+        active: list[_FlowRuntime],
+        demands: dict[str, float],
+        capacity_bps: float,
+    ) -> DirectionSample:
+        """No gateway queue: everything lands in the provider's drop-tail buffer."""
+        offered_bps = sum(demands.values())
+        allocation = self._allocate_fifo(demands, capacity_bps)
 
         # Queue growth is offered load minus service rate. Nothing else writes
         # to the backlog.
         link.backlog_bits = max(0.0, link.backlog_bits + (offered_bps - capacity_bps) * self.dt)
 
+        # Drop-tail: elastic flows only learn about congestion once the buffer
+        # actually overflows, so delay rises before loss appears.
         dropped_bits = 0.0
-        aqm_marked_bits = 0.0
-        if shaping:
-            # Fair Queuing Controlled Delay holds the standing queue near its
-            # delay target by marking early rather than letting the buffer fill.
-            codel_limit_bits = capacity_bps * (CODEL_TARGET_MS / 1000.0)
-            if link.backlog_bits > codel_limit_bits:
-                aqm_marked_bits = link.backlog_bits - codel_limit_bits
-                link.backlog_bits = codel_limit_bits
-            # A shaped class signals its elastic flows as soon as it cannot
-            # serve their demand, which is what keeps the queue short.
+        if link.backlog_bits > self.backlog_limit_bits:
+            dropped_bits = link.backlog_bits - self.backlog_limit_bits
+            link.backlog_bits = self.backlog_limit_bits
             for runtime in active:
-                if not runtime.is_elastic:
-                    continue
-                if allocation.get(runtime.spec.flow_id, 0.0) < demands[runtime.spec.flow_id] * 0.98:
+                if runtime.is_elastic:
                     runtime.congestion_signal = True
-        else:
-            # Drop-tail: elastic flows only learn about congestion once the
-            # buffer actually overflows, so delay rises before loss appears.
-            if link.backlog_bits > self.backlog_limit_bits:
-                dropped_bits = link.backlog_bits - self.backlog_limit_bits
-                link.backlog_bits = self.backlog_limit_bits
-                for runtime in active:
-                    if runtime.is_elastic:
-                        runtime.congestion_signal = True
 
-        # Attribute drops to flows in proportion to offered load and account
-        # for delivered bytes.
-        dropped_packets_total = 0
-        for runtime in active:
-            flow_id = runtime.spec.flow_id
-            share = (demands[flow_id] / offered_bps) if offered_bps > 0 else 0.0
-            flow_dropped_bits = dropped_bits * share
-            packet_bits = runtime.spec.mean_packet_bytes * 8.0
-            flow_dropped_packets = int(flow_dropped_bits / packet_bits) if packet_bits else 0
-            runtime.dropped_packets = flow_dropped_packets
-            dropped_packets_total += flow_dropped_packets
-            runtime.total_bytes += int(allocation.get(flow_id, 0.0) * self.dt / 8.0)
-
-        link.dropped_packets_total += dropped_packets_total
-
-        queue_delay_ms = (link.backlog_bits / capacity_bps * 1000.0) if capacity_bps > 0 else 0.0
-        queue_packets = int(link.backlog_bits / (self._representative_packet_bytes * 8.0))
-        occupancy = (
-            min(100.0, link.backlog_bits / self.backlog_limit_bits * 100.0)
-            if self.backlog_limit_bits > 0
-            else 0.0
+        dropped_packets_total = self._account_delivery(
+            link, active, allocation, dropped_bits, drop_weights=demands
         )
-
+        bottleneck_delay_ms = self._bottleneck_delay_ms(link, capacity_bps)
         self._tick_allocation.update(allocation)
 
         return DirectionSample(
             direction=direction,
             link_bps=capacity_bps,
             offered_bps=offered_bps,
-            served_bps=served_bps,
+            served_bps=sum(allocation.values()),
             backlog_bits=link.backlog_bits,
             backlog_limit_bits=self.backlog_limit_bits,
-            queue_packets=queue_packets,
-            queue_occupancy_percent=occupancy,
-            queue_delay_ms=queue_delay_ms,
+            queue_packets=self._packets(link.backlog_bits),
+            queue_occupancy_percent=self._occupancy(link.backlog_bits),
+            queue_delay_ms=bottleneck_delay_ms,
+            dropped_packets=dropped_packets_total,
+            dropped_bits=dropped_bits,
+            aqm_marked_bits=0.0,
+            gateway_backlog_bits=0.0,
+            bottleneck_backlog_bits=link.backlog_bits,
+            gateway_probe_delay_ms=0.0,
+            gateway_standing_delay_ms=0.0,
+            bottleneck_queue_delay_ms=bottleneck_delay_ms,
+            shaped_total_bps=None,
+        )
+
+    def _step_shaped_direction(
+        self,
+        direction: Direction,
+        link: _LinkRuntime,
+        active: list[_FlowRuntime],
+        demands: dict[str, float],
+        classes: dict[str, TrafficClass],
+        shaping: dict[TrafficClass, tuple[float, float]],
+        capacity_bps: float,
+    ) -> DirectionSample:
+        """Gateway Fair Queuing Controlled Delay queue feeding the provider buffer.
+
+        The gateway forwards at most the shaped total. Whatever it forwards
+        then enters the provider's drop-tail buffer, which drains at the link
+        rate. Only the lower of the two rates builds a queue.
+        """
+        offered_bps = sum(demands.values())
+        shaped_total_mbps = self.shaped_total_mbps(direction) or 0.0
+        gateway_bps = _mbps_to_bps(shaped_total_mbps)
+
+        # --- Gateway stage -------------------------------------------------
+        queues = link.gateway_backlog_bits
+        for flow_id in list(queues):
+            if flow_id not in demands:
+                # A flow that ended takes its queued packets with it.
+                del queues[flow_id]
+        # Each flow asks for its new arrivals plus whatever it already has
+        # queued, so a backlog drains as soon as the scheduler has room.
+        wants = {
+            flow_id: demand + queues.get(flow_id, 0.0) / self.dt
+            for flow_id, demand in demands.items()
+        }
+        forwarded = self._allocate_shaped(wants, classes, gateway_bps, shaping)
+        # If the gateway would forward more than the provider link can carry,
+        # the provider link is the narrowest point on the path. A window-based
+        # (elastic) sender is clocked by acknowledgements from that narrowest
+        # point, so its packets reach the gateway no faster than the gateway
+        # passes them on: its standing queue forms in the provider buffer and
+        # the gateway never sees an excess to signal. Unresponsive traffic is
+        # not clocked and still queues at the gateway against its ceiling.
+        provider_binding = sum(forwarded.values()) > capacity_bps
+
+        aqm_marked_bits = 0.0
+        flow_gateway_delay_ms: dict[str, float] = {}
+        for runtime in active:
+            flow_id = runtime.spec.flow_id
+            sent = forwarded.get(flow_id, 0.0)
+            arrival = demands[flow_id]
+            if provider_binding and runtime.is_elastic:
+                arrival = min(arrival, sent)
+            backlog = max(0.0, queues.get(flow_id, 0.0) + (arrival - sent) * self.dt)
+            # Controlled Delay: a flow whose sojourn time exceeds the target is
+            # trimmed back to it, and an elastic flow takes that as its
+            # congestion signal. A sparse flow never builds a backlog here.
+            codel_limit_bits = sent * (CODEL_TARGET_MS / 1000.0)
+            if backlog > codel_limit_bits:
+                aqm_marked_bits += backlog - codel_limit_bits
+                backlog = codel_limit_bits
+                if runtime.is_elastic:
+                    runtime.congestion_signal = True
+            queues[flow_id] = backlog
+            if backlog > 0.0 and sent > 0.0:
+                flow_gateway_delay_ms[flow_id] = backlog / sent * 1000.0
+        gateway_output_bps = sum(forwarded.values())
+        gateway_backlog_bits = sum(queues.values())
+
+        # --- Provider bottleneck stage -------------------------------------
+        # Arrivals here are what the gateway forwarded, not what was offered.
+        # A shaped total below the link rate keeps this queue empty; at or
+        # above the link rate it fills exactly as with no shaping at all.
+        link.backlog_bits = max(
+            0.0, link.backlog_bits + (gateway_output_bps - capacity_bps) * self.dt
+        )
+        dropped_bits = 0.0
+        if link.backlog_bits > self.backlog_limit_bits:
+            dropped_bits = link.backlog_bits - self.backlog_limit_bits
+            link.backlog_bits = self.backlog_limit_bits
+            for runtime in active:
+                if runtime.is_elastic and forwarded.get(runtime.spec.flow_id, 0.0) > 0.0:
+                    runtime.congestion_signal = True
+
+        delivered = self._allocate_fifo(forwarded, capacity_bps)
+        dropped_packets_total = self._account_delivery(
+            link, active, delivered, dropped_bits, drop_weights=forwarded
+        )
+
+        # --- Delay ----------------------------------------------------------
+        bottleneck_delay_ms = self._bottleneck_delay_ms(link, capacity_bps)
+        # A sparse packet is served ahead of every backlogged flow, so it waits
+        # only for the frame already on the wire. Token-bucket shaping does not
+        # pace individual packets at the shaped rate; that frame is serialised
+        # at the link rate. Weight by how busy the link is and by the size of
+        # the frames actually being carried.
+        delivered_bps = sum(delivered.values())
+        utilisation = min(1.0, delivered_bps / capacity_bps) if capacity_bps > 0 else 0.0
+        frame_bits = (
+            sum(
+                rate * self._tick_packet_bytes.get(flow_id, 0.0) * 8.0
+                for flow_id, rate in delivered.items()
+            )
+            / delivered_bps
+            if delivered_bps > 0
+            else 0.0
+        )
+        probe_delay_ms = (
+            utilisation * min(frame_bits, MTU_BITS) / capacity_bps * 1000.0
+            if capacity_bps > 0
+            else 0.0
+        )
+        for flow_id in demands:
+            self._tick_gateway_delay_ms[flow_id] = max(
+                probe_delay_ms, flow_gateway_delay_ms.get(flow_id, 0.0)
+            )
+        self._tick_allocation.update(delivered)
+
+        # Report the larger of the two queues, as the laboratory source does,
+        # so occupancy means the same thing in SIMULATION and LIVE.
+        reported_backlog = max(gateway_backlog_bits, link.backlog_bits)
+        return DirectionSample(
+            direction=direction,
+            link_bps=capacity_bps,
+            offered_bps=offered_bps,
+            served_bps=sum(delivered.values()),
+            backlog_bits=reported_backlog,
+            backlog_limit_bits=self.backlog_limit_bits,
+            queue_packets=self._packets(reported_backlog),
+            queue_occupancy_percent=self._occupancy(reported_backlog),
+            queue_delay_ms=bottleneck_delay_ms + probe_delay_ms,
             dropped_packets=dropped_packets_total,
             dropped_bits=dropped_bits,
             aqm_marked_bits=aqm_marked_bits,
+            gateway_backlog_bits=gateway_backlog_bits,
+            bottleneck_backlog_bits=link.backlog_bits,
+            gateway_probe_delay_ms=probe_delay_ms,
+            gateway_standing_delay_ms=max(flow_gateway_delay_ms.values(), default=0.0),
+            bottleneck_queue_delay_ms=bottleneck_delay_ms,
+            shaped_total_bps=gateway_bps,
         )
+
+    def _account_delivery(
+        self,
+        link: _LinkRuntime,
+        active: list[_FlowRuntime],
+        delivered: dict[str, float],
+        dropped_bits: float,
+        drop_weights: dict[str, float],
+    ) -> int:
+        """Attribute bottleneck drops to flows and count delivered bytes.
+
+        Drops are shared in proportion to each flow's arrivals at the
+        bottleneck buffer, which is ``drop_weights``.
+        """
+        total_weight = sum(drop_weights.values())
+        dropped_packets_total = 0
+        for runtime in active:
+            flow_id = runtime.spec.flow_id
+            share = (drop_weights.get(flow_id, 0.0) / total_weight) if total_weight > 0 else 0.0
+            flow_dropped_bits = dropped_bits * share
+            packet_bits = runtime.spec.mean_packet_bytes * 8.0
+            flow_dropped_packets = int(flow_dropped_bits / packet_bits) if packet_bits else 0
+            runtime.dropped_packets = flow_dropped_packets
+            dropped_packets_total += flow_dropped_packets
+            runtime.total_bytes += int(delivered.get(flow_id, 0.0) * self.dt / 8.0)
+        link.dropped_packets_total += dropped_packets_total
+        return dropped_packets_total
+
+    @staticmethod
+    def _bottleneck_delay_ms(link: _LinkRuntime, capacity_bps: float) -> float:
+        return (link.backlog_bits / capacity_bps * 1000.0) if capacity_bps > 0 else 0.0
+
+    def _packets(self, backlog_bits: float) -> int:
+        return int(backlog_bits / (self._representative_packet_bytes * 8.0))
+
+    def _occupancy(self, backlog_bits: float) -> float:
+        if self.backlog_limit_bits <= 0:
+            return 0.0
+        return min(100.0, backlog_bits / self.backlog_limit_bits * 100.0)
 
     def _build_flow_sample(
         self, runtime: _FlowRuntime, directions: dict[Direction, DirectionSample]
@@ -683,7 +958,13 @@ class SimulationEngine:
         packet_bits = packet_bytes * 8.0
         packets_per_second = served_bps / packet_bits if packet_bits else 0.0
 
-        own = directions[spec.direction].queue_delay_ms
+        # Own direction: the provider queue every packet crosses, plus this
+        # flow's own wait at the gateway. A backlogged flow waits behind its own
+        # queue; a sparse one only behind the frame in transmission.
+        own_direction = directions[spec.direction]
+        own = own_direction.bottleneck_queue_delay_ms + self._tick_gateway_delay_ms.get(
+            spec.flow_id, own_direction.gateway_probe_delay_ms
+        )
         other = directions[
             Direction.UPLOAD if spec.direction is Direction.DOWNLOAD else Direction.DOWNLOAD
         ].queue_delay_ms

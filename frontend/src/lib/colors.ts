@@ -16,12 +16,12 @@ import type {
 } from '@/api/types';
 
 export const CLASS_COLOR: Record<TrafficClass, string> = {
-  INTERACTIVE: '#4fcbd0',
-  GAMING_LIKE: '#a78bda',
-  STREAMING_LIKE: '#e79a47',
-  BULK: '#5796c8',
+  INTERACTIVE: '#49c6d1',
+  GAMING_LIKE: '#a58acb',
+  STREAMING_LIKE: '#e59a4d',
+  BULK: '#669fc2',
   WEB_VOICE: '#58b99d',
-  UNKNOWN: '#7b8d87',
+  UNKNOWN: '#748682',
 };
 
 export const CLASS_LABEL: Record<TrafficClass, string> = {
@@ -44,15 +44,15 @@ export const CLASS_ORDER: TrafficClass[] = [
 
 export const THEME = {
   bronze: '#c69a5b',
-  champagne: '#e9e2d5',
+  champagne: '#e7ece7',
   success: '#58b99d',
-  warning: '#e58a45',
-  critical: '#d85b52',
-  info: '#4fcbd0',
-  muted: '#aab9b2',
-  faint: '#7b8d87',
-  grid: '#1f3f3c',
-  surface: '#12302d',
+  warning: '#e59a4d',
+  critical: '#d65c54',
+  info: '#49c6d1',
+  muted: '#9faeaa',
+  faint: '#748682',
+  grid: '#274340',
+  surface: '#102827',
 } as const;
 
 export function congestionColor(state: CongestionState): string {

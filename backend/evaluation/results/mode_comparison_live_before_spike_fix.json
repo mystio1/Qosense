@@ -1,0 +1,1030 @@
+{
+  "data_mode": "LIVE",
+  "generated_at": "2026-11-28T14:19:19+00:00",
+  "repeats_requested": 3,
+  "summary": {
+    "iso_during_call": {
+      "NO_QOS": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 297.5,
+          "min": 289.2,
+          "max": 298.0
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 336.5,
+          "min": 321.2,
+          "max": 344.4
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 50.0,
+          "min": 49.889,
+          "max": 50.889
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 1.04,
+          "min": 1.038,
+          "max": 1.041
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 979.2,
+          "min": 939.1,
+          "max": 984.1
+        },
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": null,
+        "not_recovered_runs": 0
+      },
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1.76,
+          "min": 1.74,
+          "max": 1.96
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 6.244,
+          "min": 3.13,
+          "max": 19.41
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 2.978,
+          "min": 2.533,
+          "max": 3.167
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 1.042,
+          "min": 1.039,
+          "max": 1.042
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 662.9,
+          "min": 606.0,
+          "max": 709.7
+        },
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 2,
+          "min": 2,
+          "max": 5
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.71,
+          "min": 0.706,
+          "max": 0.716
+        },
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1.37,
+          "min": 1.04,
+          "max": 1.83
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 3.322,
+          "min": 2.62,
+          "max": 13.86
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 2.256,
+          "min": 2.022,
+          "max": 2.844
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 1.042,
+          "min": 1.042,
+          "max": 1.042
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 623.1,
+          "min": 414.3,
+          "max": 654.8
+        },
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 2,
+          "min": 2,
+          "max": 4
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.713,
+          "min": 0.68,
+          "max": 0.713
+        },
+        "not_recovered_runs": 0
+      }
+    },
+    "bottleneck_drop": {
+      "NO_QOS": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 485.9,
+          "min": 484.3,
+          "max": 501.8
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 698.122,
+          "min": 684.456,
+          "max": 698.789
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 13.125,
+          "min": 10.667,
+          "max": 15.25
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.734,
+          "min": 0.707,
+          "max": 0.758
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 419.6,
+          "min": 414.4,
+          "max": 428.1
+        },
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": null,
+        "not_recovered_runs": 3
+      },
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1.04,
+          "min": 0.99,
+          "max": 2.5
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 332.0,
+          "min": 286.0,
+          "max": 337.233
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 1.456,
+          "min": 0.967,
+          "max": 2.7
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.723,
+          "min": 0.718,
+          "max": 0.733
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 266.6,
+          "min": 174.1,
+          "max": 272.4
+        },
+        "recovery_seconds_after_drop": {
+          "runs": 3,
+          "median": 17.7,
+          "min": 17.6,
+          "max": 19.3
+        },
+        "policy_changes": {
+          "runs": 3,
+          "median": 9,
+          "min": 7,
+          "max": 13
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.609,
+          "min": 0.605,
+          "max": 0.613
+        },
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 3.06,
+          "min": 0.72,
+          "max": 3.13
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 486.7,
+          "min": 478.789,
+          "max": 506.567
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 3.111,
+          "min": 0.944,
+          "max": 4.256
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.672,
+          "min": 0.65,
+          "max": 0.677
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 359.9,
+          "min": 220.5,
+          "max": 362.9
+        },
+        "recovery_seconds_after_drop": {
+          "runs": 3,
+          "median": 18.8,
+          "min": 18.3,
+          "max": 18.9
+        },
+        "policy_changes": {
+          "runs": 3,
+          "median": 5,
+          "min": 5,
+          "max": 7
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.757,
+          "min": 0.754,
+          "max": 0.763
+        },
+        "not_recovered_runs": 0
+      }
+    },
+    "three_streams_gaming": {
+      "NO_QOS": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 249.3,
+          "min": 248.4,
+          "max": 257.1
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 279.8,
+          "min": 277.5,
+          "max": 282.5
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 6.778,
+          "min": 6.222,
+          "max": 7.0
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.902,
+          "min": 0.899,
+          "max": 0.903
+        },
+        "bulk_transferred_megabytes": null,
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": null,
+        "not_recovered_runs": 0
+      },
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 0.24,
+          "min": 0.2,
+          "max": 0.84
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 9.033,
+          "min": 2.022,
+          "max": 67.07
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 0.244,
+          "min": 0.189,
+          "max": 1.033
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.392,
+          "min": 0.334,
+          "max": 0.794
+        },
+        "bulk_transferred_megabytes": null,
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 3,
+          "min": 2,
+          "max": 11
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.356,
+          "min": 0.354,
+          "max": 0.356
+        },
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 0.62,
+          "min": 0.53,
+          "max": 0.68
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 55.75,
+          "min": 43.13,
+          "max": 64.45
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 0.567,
+          "min": 0.456,
+          "max": 0.722
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.733,
+          "min": 0.717,
+          "max": 0.746
+        },
+        "bulk_transferred_megabytes": null,
+        "recovery_seconds_after_drop": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 11,
+          "min": 10,
+          "max": 11
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.539,
+          "min": 0.538,
+          "max": 0.543
+        },
+        "not_recovered_runs": 0
+      }
+    }
+  },
+  "runs": [
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 298.0,
+      "added_delay_p95_ms": 336.5,
+      "jitter_median_ms": 49.8889,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0404,
+      "bulk_transferred_megabytes": 979.2,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.759999999999998,
+      "added_delay_p95_ms": 19.409999999999997,
+      "jitter_median_ms": 2.5333,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0417,
+      "bulk_transferred_megabytes": 709.7,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 5,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7057
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.0399999999999991,
+      "added_delay_p95_ms": 2.6199999999999974,
+      "jitter_median_ms": 2.0222,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0424,
+      "bulk_transferred_megabytes": 414.3,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 2,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7131
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 485.9,
+      "added_delay_p95_ms": 698.1222,
+      "jitter_median_ms": 10.6667,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7579,
+      "bulk_transferred_megabytes": 414.4,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.0399999999999991,
+      "added_delay_p95_ms": 337.2333,
+      "jitter_median_ms": 1.4556,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7231,
+      "bulk_transferred_megabytes": 174.1,
+      "recovery_seconds_after_drop": 17.6,
+      "policy_changes": 9,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.613
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.7199999999999989,
+      "added_delay_p95_ms": 478.78889999999996,
+      "jitter_median_ms": 0.9444,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.6721,
+      "bulk_transferred_megabytes": 220.5,
+      "recovery_seconds_after_drop": 18.8,
+      "policy_changes": 7,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7632
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "NO_QOS",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 257.09999999999997,
+      "added_delay_p95_ms": 282.5,
+      "jitter_median_ms": 6.7778,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.9023,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.8399999999999999,
+      "added_delay_p95_ms": 67.07,
+      "jitter_median_ms": 1.0333,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.794,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 11,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.3544
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.5299999999999976,
+      "added_delay_p95_ms": 43.129999999999995,
+      "jitter_median_ms": 0.4556,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.733,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 10,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.5426
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 289.2,
+      "added_delay_p95_ms": 344.4,
+      "jitter_median_ms": 50.0,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0376,
+      "bulk_transferred_megabytes": 984.1,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.9599999999999973,
+      "added_delay_p95_ms": 6.244399999999999,
+      "jitter_median_ms": 3.1667,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0419,
+      "bulk_transferred_megabytes": 606.0,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 2,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7163
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.3699999999999974,
+      "added_delay_p95_ms": 13.86,
+      "jitter_median_ms": 2.2556,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0419,
+      "bulk_transferred_megabytes": 623.1,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 4,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6797
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 484.29999999999995,
+      "added_delay_p95_ms": 684.4556,
+      "jitter_median_ms": 15.25,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.734,
+      "bulk_transferred_megabytes": 419.6,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.9899999999999984,
+      "added_delay_p95_ms": 332.0,
+      "jitter_median_ms": 0.9667,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7177,
+      "bulk_transferred_megabytes": 266.6,
+      "recovery_seconds_after_drop": 19.3,
+      "policy_changes": 7,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6052
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 3.129999999999999,
+      "added_delay_p95_ms": 506.56669999999997,
+      "jitter_median_ms": 4.2556,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.6775,
+      "bulk_transferred_megabytes": 362.9,
+      "recovery_seconds_after_drop": 18.3,
+      "policy_changes": 5,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7572
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "NO_QOS",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 249.29999999999998,
+      "added_delay_p95_ms": 279.79999999999995,
+      "jitter_median_ms": 6.2222,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.9027,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.23999999999999844,
+      "added_delay_p95_ms": 2.022199999999998,
+      "jitter_median_ms": 0.2444,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.3336,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 3,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.3565
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2001,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.6199999999999974,
+      "added_delay_p95_ms": 64.44999999999999,
+      "jitter_median_ms": 0.5667,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7174,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 11,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.5387
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 297.5,
+      "added_delay_p95_ms": 321.2,
+      "jitter_median_ms": 50.8889,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0411,
+      "bulk_transferred_megabytes": 939.1,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.7399999999999984,
+      "added_delay_p95_ms": 3.129999999999999,
+      "jitter_median_ms": 2.9778,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0394,
+      "bulk_transferred_megabytes": 662.9,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 2,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7104
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 1.8299999999999983,
+      "added_delay_p95_ms": 3.3221999999999987,
+      "jitter_median_ms": 2.8444,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0423,
+      "bulk_transferred_megabytes": 654.8,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 2,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7131
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 501.79999999999995,
+      "added_delay_p95_ms": 698.7889,
+      "jitter_median_ms": 13.125,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7074,
+      "bulk_transferred_megabytes": 428.1,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 2.5,
+      "added_delay_p95_ms": 286.0,
+      "jitter_median_ms": 2.7,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7327,
+      "bulk_transferred_megabytes": 272.4,
+      "recovery_seconds_after_drop": 17.7,
+      "policy_changes": 13,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6085
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 3.0599999999999987,
+      "added_delay_p95_ms": 486.7,
+      "jitter_median_ms": 3.1111,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.6497,
+      "bulk_transferred_megabytes": 359.9,
+      "recovery_seconds_after_drop": 18.9,
+      "policy_changes": 5,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7544
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "NO_QOS",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 248.4,
+      "added_delay_p95_ms": 277.5,
+      "jitter_median_ms": 7.0,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.8987,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.1999999999999993,
+      "added_delay_p95_ms": 9.033299999999997,
+      "jitter_median_ms": 0.1889,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.3922,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 2,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.3556
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2002,
+      "status": "COMPLETED",
+      "added_delay_median_ms": 0.6799999999999997,
+      "added_delay_p95_ms": 55.74999999999999,
+      "jitter_median_ms": 0.7222,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7462,
+      "bulk_transferred_megabytes": null,
+      "recovery_seconds_after_drop": null,
+      "policy_changes": 11,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.538
+    }
+  ]
+}

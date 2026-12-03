@@ -7,11 +7,10 @@ artifact exists.
 
 Phase status at the time of writing:
 
-* Model 1 (traffic classifier)  - trained artifact loaded. Reused from
-  AQoSE, the team's own earlier prototype (see
-  ``docs/COMPETITOR_STUDY.md``), with a documented feature-vector and
-  class-taxonomy adaptation in ``app.models.aqose_features``. Phase 4 /
-  Round 1.
+* Model 1 (traffic classifier) - trained by ``ml/train_model1.py`` on the
+  observer's own window schema (``app.models.window_features``), so it runs in
+  both SIMULATION and LIVE. Stored as LightGBM plain text, which loading
+  cannot turn into code execution the way unpickling can. Phase 4 / Round 1.
 * Model 2 (congestion predictor) - designed, not trained. Phase 5 / Round 2.
 """
 
@@ -34,15 +33,16 @@ NOT_TRAINED_VERSION = "not-trained"
 
 @dataclass
 class LoadedTrafficClassifier:
-    """An actually-loaded Model 1 artifact: the estimator plus its metadata.
+    """An actually-loaded Model 1 artifact: the booster plus its metadata.
 
-    ``feature_names`` is checked against ``aqose_features.FEATURE_NAMES`` at
-    load time, the same guard AQoSE's own ``model.load`` makes: a model
-    trained on a different feature list would silently misread every row.
+    The recorded feature list, class list and format are checked against the
+    code at load time. A model trained on a different column order would
+    silently misread every row, so a mismatch refuses to load.
     """
 
-    estimator: Any
+    booster: Any
     meta: dict[str, Any]
+    temperature: float
 
 
 @dataclass(frozen=True)
@@ -141,19 +141,18 @@ class ModelRegistry:
                 )
 
     def _attempt_load_traffic_classifier(self, path: str) -> None:
-        from app.models import aqose_features
+        from app.models import window_features
 
         try:
-            import joblib
+            import lightgbm
         except ImportError as exc:  # pragma: no cover - dependency missing
-            self._load_errors[MODEL_1.key] = f"joblib is not installed: {exc}"
+            self._load_errors[MODEL_1.key] = f"lightgbm is not installed: {exc}"
             return
 
         meta_path = os.path.join(os.path.dirname(path), "meta.json")
         if not os.path.isfile(meta_path):
             self._load_errors[MODEL_1.key] = f"Artifact metadata not found at '{meta_path}'."
             return
-
         try:
             with open(meta_path, encoding="utf-8") as handle:
                 meta = json.load(handle)
@@ -161,33 +160,43 @@ class ModelRegistry:
             self._load_errors[MODEL_1.key] = f"Could not read artifact metadata: {exc}"
             return
 
-        # Refuse a model trained on a different feature list. Its numbers
-        # would mean something else; loading it anyway would be a silent
-        # correctness bug, not a working model.
-        if meta.get("features") != aqose_features.FEATURE_NAMES:
+        expected_classes = [c.value for c in window_features.MODEL_CLASSES]
+        problems = []
+        if meta.get("format") != "lightgbm-text":
+            problems.append(f"format is {meta.get('format')!r}, expected 'lightgbm-text'")
+        if meta.get("features") != window_features.FEATURE_NAMES:
+            problems.append("feature list differs from app.models.window_features.FEATURE_NAMES")
+        if meta.get("classes") != expected_classes:
+            problems.append("class list differs from app.models.window_features.MODEL_CLASSES")
+        temperature = (meta.get("calibration") or {}).get("temperature")
+        if not isinstance(temperature, int | float) or temperature <= 0:
+            problems.append("calibration temperature is missing or not positive")
+        if problems:
             self._load_errors[MODEL_1.key] = (
-                "Artifact was trained on a different feature list than "
-                "app.models.aqose_features.FEATURE_NAMES expects; refusing to load it."
+                "Refusing to load Model 1: " + "; ".join(problems) + "."
             )
             return
 
         try:
-            estimator = joblib.load(path)
+            booster = lightgbm.Booster(model_file=path)
         except Exception as exc:  # noqa: BLE001 - any load failure is reported, not raised
             self._load_errors[MODEL_1.key] = f"Could not load artifact: {exc}"
             return
 
-        if not hasattr(estimator, "predict_proba") or not hasattr(estimator, "classes_"):
+        if booster.num_feature() != len(window_features.FEATURE_NAMES):
             self._load_errors[MODEL_1.key] = (
-                "Loaded object has no predict_proba/classes_; not a usable classifier."
+                f"Artifact expects {booster.num_feature()} features, the code builds "
+                f"{len(window_features.FEATURE_NAMES)}; refusing to load it."
             )
             return
 
-        self._loaded[MODEL_1.key] = LoadedTrafficClassifier(estimator=estimator, meta=meta)
+        self._loaded[MODEL_1.key] = LoadedTrafficClassifier(
+            booster=booster, meta=meta, temperature=float(temperature)
+        )
         logger.info(
             "Model 1 traffic classifier loaded: version=%s classes=%s",
             meta.get("model_version"),
-            list(estimator.classes_),
+            expected_classes,
         )
 
     def state(self, key: str) -> ModelState:
@@ -223,16 +232,27 @@ class ModelRegistry:
         self._inference_counts[key] = self._inference_counts.get(key, 0) + 1
         self._last_inference[key] = timestamp
 
+    def _ready_detail(self, slot: ModelSlot) -> str:
+        loaded = self.traffic_classifier() if slot.key == MODEL_1.key else None
+        if loaded is None:
+            return "Artifact loaded and able to run inference."
+        meta = loaded.meta
+        dataset = meta.get("dataset", {})
+        calibration = meta.get("calibration", {})
+        headline = meta.get("headline", {}).get("test", {})
+        return (
+            "Artifact loaded and running on the observer's window features, in both "
+            f"SIMULATION and LIVE. Trained on {dataset.get('source', 'unknown')} data "
+            f"({dataset.get('generator', 'unknown generator')}); held-out test macro-F1 "
+            f"{headline.get('model_macro_f1', 'n/a')} against "
+            f"{headline.get('rules_macro_f1', 'n/a')} for the deterministic rules on the "
+            f"same windows. Calibration: {calibration.get('method', 'unknown')}, held-out "
+            f"ECE {calibration.get('validation_ece_uncalibrated', 'n/a')}. "
+            "See docs/MODEL_1_REPORT.md."
+        )
+
     def status(self, slot: ModelSlot) -> ModelStatus:
         state = self.state(slot.key)
-        ready_detail = (
-            "Artifact loaded and able to run inference. Reused from AQoSE (the team's own "
-            "earlier prototype) with a documented feature-vector and class-taxonomy "
-            "adaptation; see app.models.aqose_features. Only runs on LIVE packet captures; "
-            "SIMULATION has no per-packet data to feed it."
-            if slot.key == MODEL_1.key
-            else "Artifact loaded and able to run inference."
-        )
         detail = {
             ModelState.NOT_CONFIGURED: (
                 f"No artifact configured. Designed in docs/ML_SPEC.md and scheduled for "
@@ -240,12 +260,12 @@ class ModelRegistry:
                 f"This model is not producing any prediction."
             ),
             ModelState.FAILED: self._load_errors.get(slot.key, "Artifact could not be loaded."),
-            ModelState.READY: ready_detail,
+            ModelState.READY: self._ready_detail(slot) if state is ModelState.READY else "",
             ModelState.TRAINING: "Training in progress.",
             ModelState.DISABLED: "Disabled by configuration.",
         }[state]
 
-        traffic_classifier_ready = slot.key == MODEL_1.key and state is ModelState.READY
+        loaded = self.traffic_classifier() if slot.key == MODEL_1.key else None
         return ModelStatus(
             key=slot.key,
             model_name=slot.model_name,
@@ -257,14 +277,15 @@ class ModelRegistry:
             version=self.version(slot.key),
             artifact_path=self._paths.get(slot.key) or None,
             feature_schema_version=(
-                "aqose-packet-features-v1"
-                if traffic_classifier_ready
+                str(loaded.meta.get("features_version"))
+                if loaded is not None
                 else (FEATURE_SCHEMA_VERSION if slot.key == MODEL_1.key else None)
             ),
-            # Calibration is baked into the saved estimator (temperature
-            # scaling, chosen during AQoSE's own training); predict_proba
-            # already reflects it, so this is true once the artifact loads.
-            calibration_available=traffic_classifier_ready,
+            # Calibration was measured on held-out data that neither the model
+            # nor the temperature fit saw. That measurement is what makes the
+            # probabilities usable as confidence, whether or not scaling was
+            # applied.
+            calibration_available=loaded is not None,
             last_inference_at=self._last_inference.get(slot.key),
             inference_count=self._inference_counts.get(slot.key, 0),
             implementation_phase=slot.implementation_phase,

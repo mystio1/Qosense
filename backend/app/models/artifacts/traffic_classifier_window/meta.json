@@ -1,0 +1,94 @@
+{
+  "model_version": "model1-window-lgbm-v1-8d5c441a",
+  "model_name": "traffic_classifier",
+  "algorithm": "LightGBM multiclass",
+  "format": "lightgbm-text",
+  "features_version": "model1-window-features-v1",
+  "features": [
+    "mean_packet_bytes",
+    "std_packet_bytes",
+    "min_packet_bytes",
+    "max_packet_bytes",
+    "mean_interarrival_ms",
+    "std_interarrival_ms",
+    "packets_per_second",
+    "bytes_per_second",
+    "burst_count",
+    "active_time_ratio",
+    "is_upload",
+    "is_udp"
+  ],
+  "classes": [
+    "INTERACTIVE",
+    "GAMING_LIKE",
+    "STREAMING_LIKE",
+    "BULK",
+    "WEB_VOICE"
+  ],
+  "unknown_policy": "UNKNOWN when calibrated top-class probability < 0.45",
+  "calibration": {
+    "method": "none (identity retained)",
+    "temperature": 1.0,
+    "fitted_temperature": 0.932865,
+    "fitted_on": "calibration",
+    "reported_on": "validation",
+    "validation_ece_uncalibrated": 0.0031,
+    "validation_ece_with_fitted_temperature": 0.0052,
+    "validation_nll_uncalibrated": 0.049,
+    "validation_nll_with_fitted_temperature": 0.0491,
+    "decision": "Fitted temperature did not improve held-out NLL and ECE together; the uncalibrated probabilities were already better calibrated, so T = 1.0 is used."
+  },
+  "dataset": {
+    "path": "ml/data/model1_sim_v1.csv",
+    "sha256": "8d5c441aeafc60b35543f5c59e02166f75875553a1a0346a8b47753938256c2d",
+    "generator": "sim-household-v1",
+    "source": "SIMULATION",
+    "windows": {
+      "train": 40428,
+      "calibration": 7329,
+      "validation": 8951,
+      "test": 10458,
+      "test_unseen_link": 8952
+    },
+    "runs": {
+      "train": 220,
+      "calibration": 40,
+      "validation": 50,
+      "test": 60,
+      "test_unseen_link": 50
+    }
+  },
+  "params": {
+    "objective": "multiclass",
+    "num_class": 5,
+    "learning_rate": 0.05,
+    "lambda_l2": 1.0,
+    "bagging_fraction": 1.0,
+    "verbosity": -1,
+    "seed": 7,
+    "deterministic": true,
+    "force_row_wise": true,
+    "num_threads": 1,
+    "num_leaves": 31,
+    "min_child_samples": 20,
+    "feature_fraction": 0.8,
+    "trees": 85
+  },
+  "headline": {
+    "test": {
+      "model_macro_f1": 0.979,
+      "rules_macro_f1": 0.7527
+    },
+    "test_unseen_link": {
+      "model_macro_f1": 0.9687,
+      "rules_macro_f1": 0.7046
+    }
+  },
+  "trained_at": "2026-11-27T17:43:43+00:00",
+  "libraries": {
+    "python": "3.12.2",
+    "lightgbm": "4.7.0",
+    "numpy": "2.5.4",
+    "scikit-learn": "1.9.1"
+  }
+}

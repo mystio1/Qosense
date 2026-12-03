@@ -16,9 +16,21 @@
     "lint:api": "cd backend && .\\.venv\\Scripts\\python -m ruff check .",
     "lint:web": "npm --prefix frontend run lint",
     "typecheck": "npm --prefix frontend run typecheck",
-    "check": "npm run lint && npm run typecheck && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "lab:reset": "wsl -d Ubuntu-24.04 -u root -- bash lab/scripts/lab-reset.sh",
+    "lab:demo:iso": "wsl -d Ubuntu-24.04 -u root -- lab/.venv/bin/python lab/scripts/demo_before_after.py",
+    "model1:data": "cd backend && .\\.venv\\Scripts\\python -m ml.sim_dataset",
+    "model1:train": "cd backend && .\\.venv\\Scripts\\python -m ml.train_model1",
+    "model1:evaluate-live": "cd backend && .\\.venv\\Scripts\\python -m ml.evaluate_live",
+    "model1:report": "cd backend && .\\.venv\\Scripts\\python -m ml.report_model1",
+    "compare:sim": "cd backend && .\\.venv\\Scripts\\python -m evaluation.compare_modes",
+    "report": "npm run model1:report && npm run results",
+    "compare:live": "cd backend && .\\.venv\\Scripts\\python -m evaluation.compare_live --repeats 3",
+    "cpu": "cd backend && .\\.venv\\Scripts\\python -m evaluation.cpu_overhead",
+    "results": "cd backend && .\\.venv\\Scripts\\python -m evaluation.report_results"
   },
   "devDependencies": {
     "concurrently": "9.1.0"
-  }
+  },
+  "license": "MIT"
 }

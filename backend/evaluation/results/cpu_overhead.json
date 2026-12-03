@@ -1,0 +1,91 @@
+{
+  "machine": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+  "python": "3.12.2",
+  "note": "CPU time of the control process, simulator excluded. Measured on the development laptop, not on router hardware; a home router CPU is several times slower.",
+  "runs": [
+    {
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "scenario": "iso_during_call",
+      "simulated_seconds": 120.0,
+      "ticks": 600,
+      "controller_cpu_ms_total": 320.8,
+      "controller_cpu_ms_per_simulated_second": 2.674,
+      "controller_cpu_percent_of_one_core": 0.267,
+      "components": {
+        "observer_drain": {
+          "calls": 60,
+          "median_us": 907.3,
+          "p95_us": 1688.1,
+          "total_ms": 61.67
+        },
+        "classify_window": {
+          "calls": 383,
+          "median_us": 8.5,
+          "p95_us": 23.6,
+          "total_ms": 4.25
+        },
+        "capacity_observe": {
+          "calls": 1200,
+          "median_us": 16.0,
+          "p95_us": 30.1,
+          "total_ms": 21.85
+        },
+        "policy_evaluate": {
+          "calls": 120,
+          "median_us": 372.9,
+          "p95_us": 575.6,
+          "total_ms": 48.48
+        },
+        "safety_guard": {
+          "calls": 120,
+          "median_us": 49.9,
+          "p95_us": 80.6,
+          "total_ms": 6.72
+        }
+      },
+      "simulator_cpu_ms_excluded": 95.3
+    },
+    {
+      "mode": "CLASSIFIER_ONLY",
+      "scenario": "iso_during_call",
+      "simulated_seconds": 120.0,
+      "ticks": 600,
+      "controller_cpu_ms_total": 618.8,
+      "controller_cpu_ms_per_simulated_second": 5.157,
+      "controller_cpu_percent_of_one_core": 0.516,
+      "components": {
+        "observer_drain": {
+          "calls": 60,
+          "median_us": 1567.7,
+          "p95_us": 2212.8,
+          "total_ms": 98.08
+        },
+        "classify_window": {
+          "calls": 383,
+          "median_us": 249.6,
+          "p95_us": 485.1,
+          "total_ms": 110.78
+        },
+        "capacity_observe": {
+          "calls": 1200,
+          "median_us": 26.8,
+          "p95_us": 50.8,
+          "total_ms": 35.84
+        },
+        "policy_evaluate": {
+          "calls": 120,
+          "median_us": 661.9,
+          "p95_us": 906.7,
+          "total_ms": 77.92
+        },
+        "safety_guard": {
+          "calls": 120,
+          "median_us": 82.5,
+          "p95_us": 101.3,
+          "total_ms": 10.25
+        }
+      },
+      "simulator_cpu_ms_excluded": 158.7
+    }
+  ]
+}

@@ -136,6 +136,10 @@ DELAY_MS = Bound(0.0, 2000.0, "ms")
 LOSS_PERCENT = Bound(0.0, 50.0, "%")
 DURATION_SECONDS = Bound(1.0, 900.0, "s")
 QUEUE_PACKETS = Bound(4, 20_000, "packets")
+# Patterned generators: one burst every period, of a bounded size.
+BURST_PERIOD_SECONDS = Bound(0.5, 60.0, "s")
+BURST_KBYTES = Bound(16, 200_000, "KB")
+WRITE_BYTES = Bound(64, 65_536, "bytes")
 
 # Identifiers accepted from a caller: scenario ids, experiment ids, profile
 # ids and snapshot ids. Deliberately narrow.

@@ -86,6 +86,7 @@ class PolicyProposal(StrictModel):
     candidates: list[CandidateCost] = Field(default_factory=list)
     weights_version: str = POLICY_WEIGHTS_VERSION
     based_on_capacity_mbps: float | None = None
+    based_on_upload_capacity_mbps: float | None = None
     valid_until: datetime | None = None
     status: PolicyStatus = PolicyStatus.PROPOSED
     safety: SafetyCheckResult | None = None

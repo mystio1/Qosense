@@ -15,13 +15,15 @@ process. `LIVE` runs the same controller against an isolated Linux testbed of
 network namespaces, applying **real traffic control** and confirming every
 change by reading the kernel's own state back.
 
-**Model 1 status.** The AQoSE LightGBM artifact (the team's own prior
-prototype) is loaded and runs real inference. It needs per-packet positional
-features that the current lab capture pipeline does not yet produce, so
-SIMULATION mode and LIVE runs without packet capture both take a safe
-`NO_PACKET_RECORD` fallback. Once the capture pipeline is wired in, Mode 3
-will produce real model predictions. Model 2 is not trained (Phase 5,
-Round 2). See [Honest status](#honest-status).
+**Model 1 status.** A LightGBM classifier trained on QoSense's own window
+features (simulated households only) runs in Modes 3 and 4, in SIMULATION and
+LIVE alike. It beats the deterministic rules on held-out simulated data
+(macro-F1 0.979 against 0.753) and on real laboratory windows it never saw
+(0.823 against 0.587, on laboratory generators that behave like real
+streaming and web traffic). Better
+labels do not yet give uniformly better QoS: see `docs/RESULTS.md`. Model 2 is
+not trained (Phase 5, Round 2). See [Honest status](#honest-status) and
+`docs/MODEL_1_REPORT.md`.
 
 ---
 
@@ -87,7 +89,7 @@ backend/                FastAPI service, simulator and control plane
                         M6 verification and watchdog, intent leases
   app/runtime/          Event bus and experiment orchestration
   app/api/              REST and WebSocket surface
-  tests/                142 tests
+  tests/                unit, integration and contract tests
 frontend/               React, TypeScript and Vite dashboard
   src/scene/            Three-dimensional topology and its 2D fallback
   src/panels/           The engineering panels of the decision pipeline
@@ -106,6 +108,12 @@ including how to run it and the safety boundary it enforces.
 ---
 
 ## How it works
+
+![QoSense architecture: devices, edge gateway, emulated network, privileged laboratory agent, control and analytics, data and user interface](docs/architecture.svg)
+
+QoSense is released under the [MIT licence](LICENSE). Third-party licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**Measured results** (real laboratory, repeated, and simulation) are in [docs/RESULTS.md](docs/RESULTS.md), generated from the result files.
 
 ### The decision path
 
@@ -172,7 +180,7 @@ anyone.
 | Deterministic simulator | Implemented and tested | `backend/tests/test_simulation_engine.py` |
 | M1 flow observer and feature windows | Implemented (simulation) | `app/control/observer.py` |
 | M2 classification, deterministic rules | Implemented and tested | `tests/test_control_plane.py::TestRuleClassifier` |
-| M2 classification, **Model 1** | **Integrated, needs packet capture** | AQoSE artifact loaded; real inference runs when a `PacketLevelRecord` is available; SIMULATION uses safe fallback |
+| M2 classification, **Model 1** | Implemented and tested, trained on simulation only | `tests/test_model1.py`, `docs/MODEL_1_REPORT.md` |
 | M3A usable-capacity estimator | Implemented and tested | `tests/test_control_plane.py::TestCapacityEstimator` |
 | M3B **Model 2** congestion predictor | **Not trained.** Designed only | `docs/ML_SPEC.md`, Phase 5, Round 2 |
 | M4 policy engine with scored candidates | Implemented and tested | `tests/test_control_plane.py::TestPolicyEngine` |
@@ -195,9 +203,13 @@ The rules the code actually enforces, not just documents:
   test asserts the simulator never produces it.
 - `LIVE` is refused with an explanation unless a laboratory agent is
   configured, reachable and enabled. `REPLAY` is refused outright.
-- Both models report `NOT_CONFIGURED`. Modes 3 and 4 are selectable but are
-  marked degraded, every flow takes the safe `UNKNOWN` fallback, and the
-  interface says those runs must not be presented as working results.
+- Model 1 reports calibrated probabilities; below a 0.45 top-class
+  probability its decision is `UNKNOWN` and the flow is treated
+  conservatively. Model 2 reports `NOT_CONFIGURED` and Mode 4 is marked
+  degraded.
+- A person can correct a flow's class. The correction is labelled
+  `USER_CORRECTION`, the classifier's own answers are kept beside it as review
+  labels, and the model is never changed by it.
 - A deterministic rule set produces a class, not a probability. The confidence
   column reads "rule-based" rather than showing a number nothing computed.
 - An unmeasured value renders as an em dash, never as zero.
@@ -222,14 +234,18 @@ gateway cannot manage, into the gateway's own Fair Queuing Controlled Delay
 queue, which it can. Reproduce with
 `sudo .venv/bin/python lab/scripts/demo_before_after.py`.
 
-**Simulation.** Mode 1 against Mode 2, same scenario, same seed, 70 seconds:
-
-| | No QoS | Traditional adaptive |
-|---|---|---|
-| Added delay over baseline, median | 54.2 ms | 0.40 ms |
-| Jitter, median | 14.1 ms | 0.47 ms |
-| Packet loss, median | 0.47 % | 0.00 % |
-| Bulk transferred | 713 MB | 633 MB |
+**Repeated, all three case-study scenarios.** 27 real laboratory runs and 135
+paired simulation runs, with medians and ranges, are in
+[docs/RESULTS.md](docs/RESULTS.md), generated from the result files. In every
+scenario both QoS modes cut median added delay by 97% to over 99% against no
+QoS, and the 100 to 20 Mbps drop recovered in every QoS run and in no run
+without QoS. On the laboratory's realistic traffic, Model 1 measurably beats
+the rule baseline: median added delay 0.17 against 0.51 ms with a disc image
+downloading during a call (95th percentile 4.4 against 12.6 ms), recovery from
+the drop in 17.6 against 21.0 s, and 0.40 against 2.6 ms with three television
+streams. The rules keep more bulk throughput, and give the streams a larger
+share in that scenario. The laboratory runs were measured on the current controller;
+`docs/RESULTS.md` also compares them with the earlier one.
 
 Delay-sensitive traffic is protected and the bulk transfer still makes
 progress. These are laboratory emulations, not measurements of a real Internet
@@ -264,11 +280,11 @@ The browser is untrusted and the API is not a privileged shell. There is no
 endpoint that accepts a shell command, a queue discipline string or an
 interface name, and a test asserts the published API surface contains none.
 
-Privileged Linux networking will live behind a separate agent on a dedicated
-Ubuntu host, reachable only through authenticated, allow-listed, typed
-operations. The `LabAgentEnforcer` in `app/control/enforcement.py` is that
-boundary; it currently refuses every request because no agent exists yet.
-`docs/SAFETY_SECURITY.md` has the full model.
+Privileged Linux networking lives behind a separate agent, reachable only
+through authenticated, allow-listed, typed operations. The `LabAgentEnforcer`
+in `app/control/lab_enforcer.py` is that boundary. It refuses every request
+unless an agent URL, a token and the live-enforcement flag are all configured
+and the agent answers. `docs/SAFETY_SECURITY.md` has the full model.
 
 ---
 
@@ -276,8 +292,8 @@ boundary; it currently refuses every request because no agent exists yet.
 
 ```bash
 npm run check          # everything
-npm run test:api       # 150 backend tests
-npm run test:web       # 37 frontend tests
+npm run test:api       # backend tests
+npm run test:web       # frontend tests
 ```
 
 The laboratory has its own suite, on a Linux host:
@@ -305,6 +321,7 @@ and Round 2 split is in `docs/ROUND_BOUNDARY.md`. In short:
 2. **Phase 3** — real traffic control enforcement, snapshot, read-back and
    rollback. **Done**, apart from watchdog fault injection.
 3. **Phase 4** — train and integrate Model 1, then compare Mode 2 with Mode 3.
+   **Done** in simulation and on the laboratory; see `docs/RESULTS.md`.
 4. **Phase 5** — define the congestion event and horizon, train Model 2, then
    compare Mode 3 with Mode 4.
 5. **Phases 6 and 7** — the full experiment matrix, replay mode and deployment.

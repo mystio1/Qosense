@@ -254,3 +254,50 @@ class TestScenarios:
         for scenario in scenarios.SCENARIOS.values():
             for parameter in scenario.parameters:
                 assert parameter.minimum <= parameter.default <= parameter.maximum
+
+
+class TestPatternedGenerators:
+    """On/off and small-segment generators are bounded like every other input."""
+
+    def _start(self, **overrides):  # type: ignore[no-untyped-def]
+        from agent import measurement
+
+        params = dict(
+            name="probe", port=5205, traffic_class="STREAMING_LIKE", direction="DOWNLOAD",
+            duration_seconds=10.0, period_seconds=4.0, burst_kbytes=1000.0,
+        )
+        params.update(overrides)
+        return measurement.start_patterned_flow(**params)
+
+    def test_every_out_of_bounds_parameter_is_refused_before_anything_runs(self) -> None:
+        import pytest
+
+        from agent.safety import ValidationError
+
+        for bad in (
+            {"period_seconds": 0.1},
+            {"period_seconds": 600.0},
+            {"burst_kbytes": 1.0},
+            {"burst_kbytes": 10_000_000.0},
+            {"write_bytes": 8},
+            {"write_bytes": 1_000_000},
+            {"direction": "SIDEWAYS"},
+            {"duration_seconds": 10_000.0},
+            {"port": 22},
+        ):
+            with pytest.raises(ValidationError):
+                self._start(**bad)
+
+    def test_streams_and_web_flows_are_patterned_in_every_scenario(self) -> None:
+        from agent.scenarios import SCENARIOS
+
+        for scenario in SCENARIOS.values():
+            for flow in scenario.flows:
+                if flow.traffic_class in ("STREAMING_LIKE", "WEB_VOICE"):
+                    assert flow.burst_kbytes is not None, flow.name
+                    # The average over a period is still the planned rate.
+                    assert flow.burst_kbytes == flow.rate_mbps * flow.period_seconds * 125.0
+                if flow.traffic_class == "WEB_VOICE":
+                    assert flow.write_bytes is not None and flow.write_bytes < 1460
+                if flow.traffic_class == "BULK":
+                    assert flow.burst_kbytes is None

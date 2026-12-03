@@ -90,6 +90,9 @@ class ClassificationSource(StrEnum):
     MODEL_1 = "MODEL_1"
     DETERMINISTIC_RULES = "DETERMINISTIC_RULES"
     SAFE_FALLBACK = "SAFE_FALLBACK"
+    # A person corrected the class. Recorded as a review label for a later,
+    # separately evaluated retraining; it never changes a live model.
+    USER_CORRECTION = "USER_CORRECTION"
 
 
 class CalibrationStatus(StrEnum):
@@ -198,6 +201,7 @@ class EventType(StrEnum):
     FLOW_DETECTED = "flow.detected"
     FLOW_UPDATED = "flow.updated"
     FLOW_CLASSIFIED = "flow.classified"
+    FLOW_CORRECTED = "flow.corrected"
     CAPACITY_UPDATED = "capacity.updated"
     CONGESTION_PREDICTED = "congestion.predicted"
     POLICY_EVALUATING = "policy.evaluating"

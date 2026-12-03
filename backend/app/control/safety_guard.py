@@ -46,18 +46,21 @@ class SafetyGuard:
         rollback_available: bool,
         is_policy_change: bool,
         now: datetime | None = None,
+        tightening: bool = False,
     ) -> SafetyCheckResult:
         now = now or datetime.now(UTC)
         checks: list[SafetyCheck] = []
 
         checks.append(self._check_profile_known(proposal))
         checks.append(self._check_measurements_fresh(measurement_age_seconds))
-        checks.append(self._check_capacity_fresh(capacity, proposal))
+        checks.append(self._check_capacity_fresh(capacity, proposal, is_policy_change))
         checks.append(self._check_total_allocation(proposal, capacity))
         checks.append(self._check_floors(proposal))
         checks.append(self._check_bulk_minimum_service(proposal, bulk_demand_mbps))
         checks.append(self._check_rate_change(proposal, current_allocations, capacity))
-        checks.append(self._check_hold_time(is_policy_change, seconds_since_policy_change))
+        checks.append(
+            self._check_hold_time(is_policy_change, seconds_since_policy_change, tightening)
+        )
         checks.append(self._check_intent(intent_present, intent_valid))
         checks.append(self._check_rollback(rollback_available))
 
@@ -96,13 +99,20 @@ class SafetyGuard:
         )
 
     def _check_capacity_fresh(
-        self, capacity: CapacityEstimate, proposal: PolicyProposal
+        self,
+        capacity: CapacityEstimate,
+        proposal: PolicyProposal,
+        is_policy_change: bool = True,
     ) -> SafetyCheck:
-        if proposal.profile is PolicyProfile.KEEP_CURRENT:
+        if proposal.profile is PolicyProfile.KEEP_CURRENT or not is_policy_change:
+            # Nothing is installed by a proposal that does not change the
+            # policy, so it cannot be unsafe to accept on a stale estimate.
+            # Rejecting it only records a refusal of something never applied.
             return SafetyCheck(
                 name="capacity_fresh",
                 passed=True,
-                detail="Keeping the current policy does not depend on the capacity estimate.",
+                detail="This proposal installs nothing new, so it does not depend on the "
+                "capacity estimate.",
             )
         ok = capacity.usable_capacity_mbps is not None and capacity.quality in (
             DataQuality.GOOD,
@@ -219,7 +229,9 @@ class SafetyGuard:
             previous = before.get(alloc.traffic_class)
             if previous is None:
                 continue
-            step = abs(alloc.ceiling_mbps - previous) / usable * 100.0
+            # Only increases are limited; tightening toward capacity is the
+            # safe direction and is bounded below by the floor checks.
+            step = (alloc.ceiling_mbps - previous) / usable * 100.0
             if step > largest:
                 largest, worst_class = step, alloc.traffic_class.value
         limit = self._settings.max_policy_rate_step_percent
@@ -228,13 +240,27 @@ class SafetyGuard:
             name="rate_change_within_limit",
             passed=ok,
             detail=(
-                f"Largest single-class ceiling change is {largest:.1f} percent of the usable rate"
+                f"Largest single-class ceiling increase is {largest:.1f} percent of the usable rate"
                 + (f" ({worst_class})" if worst_class else "")
                 + f", against a {limit:.0f} percent limit."
             ),
         )
 
-    def _check_hold_time(self, is_policy_change: bool, seconds_since: float) -> SafetyCheck:
+    def _check_hold_time(
+        self, is_policy_change: bool, seconds_since: float, tightening: bool = False
+    ) -> SafetyCheck:
+        if is_policy_change and tightening:
+            # The hold prevents flapping between settings. Lowering the shaped
+            # total toward measured capacity is the direction that removes a
+            # queue; holding it back for 4 s kept 100 ms of delay for 4 s.
+            return SafetyCheck(
+                name="minimum_hold_satisfied",
+                passed=True,
+                detail=(
+                    f"{seconds_since:.1f} s since the last change. This change only lowers "
+                    f"the shaped total toward measured capacity, which the hold does not delay."
+                ),
+            )
         if not is_policy_change:
             return SafetyCheck(
                 name="minimum_hold_satisfied",

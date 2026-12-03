@@ -157,6 +157,23 @@ export const api = {
 
   report: (id: string) => request<ExperimentReport>(`/api/v1/experiments/${id}/report`),
 
+  /** Correct a misclassified flow. It never changes the model; it is a review label. */
+  correctFlow: (experimentId: string, flowId: string, trafficClass: string, reason: string) =>
+    request<Record<string, unknown>>(
+      `/api/v1/experiments/${experimentId}/flows/${encodeURIComponent(flowId)}/correction`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ traffic_class: trafficClass, reason }),
+      },
+    ),
+
+  cancelCorrection: (experimentId: string, flowId: string) =>
+    request<Record<string, unknown>>(
+      `/api/v1/experiments/${experimentId}/flows/${encodeURIComponent(flowId)}/correction`,
+      { method: 'DELETE' },
+    ),
+
   createIntent: (body: {
     target_type: string;
     target_id: string;

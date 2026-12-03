@@ -11,8 +11,12 @@ did:
     would make the Mode 2 against Mode 3 comparison meaningless.
 
 ``MODEL_1``
-    The trained LightGBM multiclass artifact. Not available in this build, so
-    every request routes to ``SAFE_FALLBACK`` with reason ``MODEL_NOT_READY``.
+    The trained LightGBM multiclass artifact (``ml/train_model1.py``). It reads
+    the same feature window as the rules, through
+    ``app.models.window_features``, so it runs in SIMULATION and LIVE alike.
+    Its calibrated probabilities are reported as they are; when the top class
+    falls below ``MODEL_CONFIDENCE_THRESHOLD`` the decision is ``UNKNOWN`` and
+    policy treats the flow conservatively.
 
 The rules below are deliberately written against behaviour, not against ports
 or the scenario's ground-truth label. ``FlowSpec.true_class`` is never read
@@ -37,8 +41,6 @@ from __future__ import annotations
 
 import time
 
-import numpy as np
-
 from app.domain.enums import (
     CalibrationStatus,
     ClassificationDecision,
@@ -48,8 +50,13 @@ from app.domain.enums import (
     TrafficClass,
 )
 from app.domain.metrics import ClassificationResult, FlowFeatureWindow
-from app.models.aqose_features import PacketLevelRecord, feature_matrix, remap_probabilities
 from app.models.registry import MODEL_1, ModelRegistry
+from app.models.window_features import (
+    MODEL_CLASSES,
+    FeatureError,
+    feature_matrix,
+    softmax_with_temperature,
+)
 
 # Minimum calibrated probability for the top class to be accepted. Below this
 # the model is not confident enough to act on its prediction, so UNKNOWN is
@@ -133,76 +140,69 @@ class TrafficClassifier:
     def __init__(self, registry: ModelRegistry) -> None:
         self._registry = registry
 
-    def _classify_with_model1(
-        self, window: FlowFeatureWindow, packet_record: PacketLevelRecord
+    def _fallback(
+        self, window: FlowFeatureWindow, reason: str, status: CalibrationStatus
     ) -> ClassificationResult:
-        """Run the AQoSE LightGBM artifact and remap its output to QoSense classes."""
-        started = time.perf_counter()
+        return ClassificationResult(
+            flow_id=window.flow_id,
+            model_version=self._registry.version(MODEL_1.key),
+            source=ClassificationSource.SAFE_FALLBACK,
+            predicted_class=TrafficClass.UNKNOWN,
+            probabilities={},
+            calibrated_confidence=None,
+            calibration_status=status,
+            decision=ClassificationDecision.SAFE_FALLBACK,
+            reason=reason,
+            inference_ms=None,
+        )
+
+    def _classify_with_model1(self, window: FlowFeatureWindow) -> ClassificationResult:
+        """Score one window with the loaded artifact.
+
+        Inference bookkeeping (the registry's count and timestamp) belongs to
+        the experiment runtime, which knows the run's clock; recording it here
+        as well would count every inference twice.
+        """
         loaded = self._registry.traffic_classifier()
-        # Registry guards ensure this is not None when is_ready() is True.
-        assert loaded is not None
+        if loaded is None:
+            return self._fallback(window, "MODEL_NOT_READY", CalibrationStatus.UNAVAILABLE)
 
-        X = feature_matrix([packet_record])
-        raw_probs = loaded.estimator.predict_proba(X)[0]
-        aqose_classes = list(loaded.estimator.classes_)
-        aqose_prob_dict = dict(zip(aqose_classes, raw_probs.tolist(), strict=False))
+        try:
+            X = feature_matrix([window])
+        except FeatureError:
+            return self._fallback(window, "INVALID_FEATURES", CalibrationStatus.UNAVAILABLE)
 
-        qosense_probs = remap_probabilities(aqose_prob_dict)
+        started = time.perf_counter()
+        raw = loaded.booster.predict(X, raw_score=True)
+        probs = softmax_with_temperature(raw, loaded.temperature)[0]
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
 
-        self._registry.record_inference(MODEL_1.key, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-
-        if not qosense_probs:
-            return ClassificationResult(
-                flow_id=window.flow_id,
-                model_version=self._registry.version(MODEL_1.key),
-                source=ClassificationSource.SAFE_FALLBACK,
-                predicted_class=TrafficClass.UNKNOWN,
-                probabilities={},
-                calibrated_confidence=None,
-                calibration_status=CalibrationStatus.CALIBRATED,
-                decision=ClassificationDecision.SAFE_FALLBACK,
-                reason="REMAP_EMPTY",
-                inference_ms=elapsed_ms,
-            )
-
-        best_class = max(qosense_probs, key=lambda c: qosense_probs[c])
-        confidence = qosense_probs[best_class]
-
-        prob_dict = dict(qosense_probs)
-
-        if confidence < MODEL_CONFIDENCE_THRESHOLD:
-            return ClassificationResult(
-                flow_id=window.flow_id,
-                model_version=self._registry.version(MODEL_1.key),
-                source=ClassificationSource.MODEL_1,
-                predicted_class=TrafficClass.UNKNOWN,
-                probabilities=prob_dict,
-                calibrated_confidence=round(confidence, 4),
-                calibration_status=CalibrationStatus.CALIBRATED,
-                decision=ClassificationDecision.SAFE_FALLBACK,
-                reason=f"LOW_CONFIDENCE_{round(confidence, 3)}",
-                inference_ms=elapsed_ms,
-            )
+        probabilities = {
+            cls: round(float(p), 4) for cls, p in zip(MODEL_CLASSES, probs, strict=True)
+        }
+        best = max(probabilities, key=lambda c: probabilities[c])
+        confidence = float(probs.max())
+        accepted = confidence >= MODEL_CONFIDENCE_THRESHOLD
 
         return ClassificationResult(
             flow_id=window.flow_id,
             model_version=self._registry.version(MODEL_1.key),
             source=ClassificationSource.MODEL_1,
-            predicted_class=best_class,
-            probabilities=prob_dict,
+            predicted_class=best if accepted else TrafficClass.UNKNOWN,
+            probabilities=probabilities,
             calibrated_confidence=round(confidence, 4),
             calibration_status=CalibrationStatus.CALIBRATED,
-            decision=ClassificationDecision.ACCEPTED,
-            reason="MODEL_1_ACCEPTED",
+            decision=(
+                ClassificationDecision.ACCEPTED
+                if accepted
+                else ClassificationDecision.SAFE_FALLBACK
+            ),
+            reason=("MODEL_1_ACCEPTED" if accepted else f"LOW_CONFIDENCE_{round(confidence, 3)}"),
             inference_ms=elapsed_ms,
         )
 
     def classify_flow(
-        self,
-        window: FlowFeatureWindow,
-        mode: ExperimentMode,
-        packet_record: PacketLevelRecord | None = None,
+        self, window: FlowFeatureWindow, mode: ExperimentMode
     ) -> ClassificationResult:
         """Classify one feature window.
 
@@ -215,38 +215,7 @@ class TrafficClassifier:
         started = time.perf_counter()
 
         if mode in (ExperimentMode.CLASSIFIER_ONLY, ExperimentMode.FULL_QOSENSE):
-            if not self._registry.is_ready(MODEL_1.key):
-                return ClassificationResult(
-                    flow_id=window.flow_id,
-                    model_version=self._registry.version(MODEL_1.key),
-                    source=ClassificationSource.SAFE_FALLBACK,
-                    predicted_class=TrafficClass.UNKNOWN,
-                    probabilities={},
-                    calibrated_confidence=None,
-                    calibration_status=CalibrationStatus.UNAVAILABLE,
-                    decision=ClassificationDecision.SAFE_FALLBACK,
-                    reason="MODEL_NOT_READY",
-                    inference_ms=None,
-                )
-            if packet_record is None:
-                # Model 1 needs per-packet positional features (first-8
-                # sizes and 7 gaps) that windowed aggregates do not carry.
-                # SIMULATION mode has no packet capture, so this path is
-                # expected there. LIVE mode will supply a PacketLevelRecord
-                # once the capture pipeline is wired in.
-                return ClassificationResult(
-                    flow_id=window.flow_id,
-                    model_version=self._registry.version(MODEL_1.key),
-                    source=ClassificationSource.SAFE_FALLBACK,
-                    predicted_class=TrafficClass.UNKNOWN,
-                    probabilities={},
-                    calibrated_confidence=None,
-                    calibration_status=CalibrationStatus.UNAVAILABLE,
-                    decision=ClassificationDecision.SAFE_FALLBACK,
-                    reason="NO_PACKET_RECORD",
-                    inference_ms=None,
-                )
-            return self._classify_with_model1(window, packet_record)
+            return self._classify_with_model1(window)
 
         traffic_class, rule = classify_with_rules(window)
         elapsed_ms = (time.perf_counter() - started) * 1000.0

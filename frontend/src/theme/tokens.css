@@ -8,34 +8,34 @@
 
 :root {
   /* Surfaces */
-  --bg: #081c1d;
-  --surface: #12302d;
-  --surface-raised: #1c3331;
-  --surface-sunken: #0b2323;
-  --border: #1f3f3c;
-  --border-strong: #2d5450;
+  --bg: #08191a;
+  --surface: #102827;
+  --surface-raised: #18302f;
+  --surface-sunken: #0b2020;
+  --border: #274340;
+  --border-strong: #3c5b56;
 
   /* Brand and text */
   --bronze: #c69a5b;
-  --bronze-dim: #8d6c3e;
-  --champagne: #e9e2d5;
-  --text: #e9e2d5;
-  --text-muted: #aab9b2;
-  --text-faint: #7b8d87;
+  --bronze-dim: #92734b;
+  --champagne: #e7ece7;
+  --text: #e7ece7;
+  --text-muted: #9faeaa;
+  --text-faint: #748682;
 
   /* Status */
   --success: #58b99d;
-  --warning: #e58a45;
-  --critical: #d85b52;
-  --info: #4fcbd0;
+  --warning: #e59a4d;
+  --critical: #d65c54;
+  --info: #49c6d1;
 
   /* Traffic classes. These are semantic and must not be re-themed. */
-  --class-interactive: #4fcbd0;
-  --class-gaming: #a78bda;
-  --class-streaming: #e79a47;
-  --class-bulk: #5796c8;
+  --class-interactive: #49c6d1;
+  --class-gaming: #a58acb;
+  --class-streaming: #e59a4d;
+  --class-bulk: #669fc2;
   --class-web-voice: #58b99d;
-  --class-unknown: #7b8d87;
+  --class-unknown: #748682;
 
   /* Data modes */
   --mode-simulation: #c69a5b;

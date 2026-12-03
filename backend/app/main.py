@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -32,10 +31,13 @@ logger = logging.getLogger("qosense")
 DESCRIPTION = """
 QoSense is an adaptive, intent-aware home Quality of Service engine.
 
-This build serves the `SIMULATION` data mode only. Every response carries a
-`data_mode` field, policy application is reported as `SIMULATED` rather than
-`APPLIED`, and both LightGBM models report their real readiness state rather
-than a placeholder.
+Every response carries a `data_mode` field. `SIMULATION` runs the deterministic
+simulator in process and reports policy application as `SIMULATED`, never as
+`APPLIED`. `LIVE` is offered only when a laboratory agent is configured,
+reachable and enabled; it applies real Linux traffic control and reports
+`APPLIED` only after reading the kernel's own state back. `REPLAY` is not
+implemented and is refused. Both LightGBM models report their real readiness
+state rather than a placeholder.
 """.strip()
 
 

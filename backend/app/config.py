@@ -11,11 +11,14 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# The checked-in traffic classifier artifact (see docs/COMPETITOR_STUDY.md:
-# AQoSE is this team's own earlier prototype, reused here with a documented
-# feature-vector and class-taxonomy adaptation).
+# The checked-in Model 1 artifact, written by ml/train_model1.py. It is trained
+# on the observer's window features, so it runs in SIMULATION and LIVE alike.
 _DEFAULT_TRAFFIC_CLASSIFIER_PATH = str(
-    Path(__file__).resolve().parent / "models" / "artifacts" / "traffic_classifier" / "model.joblib"
+    Path(__file__).resolve().parent
+    / "models"
+    / "artifacts"
+    / "traffic_classifier_window"
+    / "model.txt"
 )
 
 

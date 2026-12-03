@@ -30,6 +30,7 @@ from app.domain.enums import (
     EventType,
     ExperimentMode,
     IntentType,
+    TrafficClass,
 )
 from app.domain.events import EventPage
 from app.domain.experiment import (
@@ -462,3 +463,64 @@ def cancel_intent(
         summary=f"Priority lease {intent_id} cancelled. The ordinary policy is re-evaluated.",
     )
     return lease
+
+
+# ---------------------------------------------------------------------------
+# Corrections
+# ---------------------------------------------------------------------------
+
+
+class FlowCorrectionRequest(StrictModel):
+    """A person's correction of one flow's traffic class."""
+
+    traffic_class: TrafficClass
+    reason: str = Field(default="", max_length=200)
+
+
+@router.post(
+    "/experiments/{experiment_id}/flows/{flow_id}/correction",
+    tags=["intent"],
+    status_code=status.HTTP_201_CREATED,
+)
+def correct_flow(
+    state: StateDep,
+    experiment_id: str,
+    flow_id: str,
+    request: Annotated[FlowCorrectionRequest, Body()],
+) -> dict[str, Any]:
+    """Correct a misclassified flow. It takes effect at once and lasts until cancelled.
+
+    The classifier keeps running and what it says is kept beside the
+    correction as a review label for a later, separately evaluated retraining.
+    A correction never changes the live model.
+    """
+    if request.traffic_class is TrafficClass.UNKNOWN:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A correction must name a class; cancel the correction instead.",
+        )
+    runtime = _resolve(state, experiment_id)
+    try:
+        return runtime.correct_flow(flow_id, request.traffic_class, request.reason)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown flow '{flow_id}'."
+        ) from None
+
+
+@router.delete("/experiments/{experiment_id}/flows/{flow_id}/correction", tags=["intent"])
+def cancel_correction(state: StateDep, experiment_id: str, flow_id: str) -> dict[str, Any]:
+    runtime = _resolve(state, experiment_id)
+    try:
+        return runtime.cancel_correction(flow_id)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No correction is active for '{flow_id}'.",
+        ) from None
+
+
+@router.get("/experiments/{experiment_id}/corrections", tags=["intent"])
+def list_corrections(state: StateDep, experiment_id: str) -> list[dict[str, Any]]:
+    """Active corrections with the classifier's own views: the review labels."""
+    return list(_resolve(state, experiment_id).corrections.values())
