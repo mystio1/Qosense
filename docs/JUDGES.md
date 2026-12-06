@@ -55,7 +55,8 @@ The "Calls and games: Quality of Outcome score" row follows RFC 10084, a 2026 IE
 - It does not identify specific apps from encrypted traffic. It sorts flows into broad kinds (call, game, web, video, download) plus `unknown`.
 - The broadband link in the laboratory is emulated with Linux `netem` on a laptop. The results are not measurements of any internet provider.
 - Recovery after a sudden speed drop takes about 5.5 to 6 seconds. That is close to, but not under, our 5 s target.
-- QoSense is not the best on a steady link. CAKE (Common Applications Kept Enhanced, the queue many home routers ship) and a fixed FQ-CoDel queue both have lower 95th-percentile delay there. QoSense's advantage is the sudden speed drop: there it kept calls and games at 28 ms (95th percentile), against 107 ms for CAKE with the open-source cake-autorate and about 700 ms for fixed CAKE. The Results page shows both sides.
+- The AI classifier (Model 1) sorts traffic far more accurately than fixed rules (98% against 80% on the call scenario), but it does not lower delay: the rule-based mode had equal or lower delay in the lab. The measured gain from AI is accuracy.
+- QoSense is not the best on a steady link. CAKE (Common Applications Kept Enhanced, the queue many home routers ship) and a fixed FQ-CoDel queue both have lower 95th-percentile delay there. QoSense's advantage is the sudden speed drop: there it kept calls and games at 26 ms (95th percentile), against 104 ms for CAKE with the open-source cake-autorate and about 670 ms for fixed CAKE. The Results page shows both sides.
 
 ## Where to find more
 

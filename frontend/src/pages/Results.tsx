@@ -137,10 +137,9 @@ function CakePanel({ cake, scenarioId }: { cake: NonNullable<LiveResults['cake']
         CAKE is the smart queue in many home routers. <strong>Fixed CAKE</strong> runs at 95% of
         the plan rate and never changes. <strong>CAKE + autorate</strong> adds cake-autorate, an
         open-source script that moves CAKE&apos;s rate from its own delay pings, with its default
-        settings. Neither sorts traffic. These were measured in their own batch (
-        {cake.repeats_per_cell ?? '?'} runs per cell), with two modes from above run again
-        alongside, because the lab&apos;s speed varies slightly between sessions: compare the
-        columns in this table with each other, not with the table above.
+        settings. Neither sorts traffic. They were measured in the same batch as the table above (
+        {cake.repeats_per_cell ?? '?'} runs per cell); two modes from that table are repeated
+        here so you can compare them side by side.
       </p>
       <div className="table-wrap">
         <table className="data results-table">

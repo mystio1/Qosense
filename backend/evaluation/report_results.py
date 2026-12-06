@@ -187,24 +187,23 @@ def _qoo_median(runs: list[dict[str, Any]]) -> str:
 
 
 def cake_section(cake: dict[str, Any] | None) -> list[str]:
-    """CAKE baselines, from their own batch with same-session controls."""
+    """CAKE baselines, measured in the same batch as the main comparison."""
     if cake is None or not any(
         r.get("mode") in CAKE_MODES and r.get("status") == "COMPLETED" for r in cake["runs"]
     ):
         return []
     valid = [r for r in cake["runs"] if r.get("status") == "COMPLETED"]
     out = [
-        "## CAKE baselines (`LIVE`, own batch)",
+        "## CAKE baselines (`LIVE`, same batch)",
         "",
         "CAKE (Common Applications Kept Enhanced) is the smart queue many home routers ship. "
         "Two baselines: **fixed CAKE** at 95% of the plan rate, set once; and **CAKE + "
         "cake-autorate**, the widely used open-source script that moves CAKE's rate from its "
         "own delay pings (release v3.2.2, its default settings, installed separately and not "
-        "part of this repository). Neither classifies traffic. They were measured in their own "
-        f"batch ({cake.get('repeats_requested')} seeds per cell, generated "
-        f"{cake.get('generated_at')}), with the fixed FQ-CoDel baseline and Mode 3 run again "
-        "in the same batch, because the laboratory's speed varies a little between sessions: "
-        "compare columns within this table, not with the tables above.",
+        "part of this repository). Neither classifies traffic. They were measured in the same "
+        f"interleaved batch as the tables above ({cake.get('repeats_requested')} seeds per "
+        f"cell, generated {cake.get('generated_at')}); the fixed FQ-CoDel baseline and Mode 3 "
+        "are repeated here from those tables for side-by-side reading.",
         "",
     ]
     for sid, title in SCENARIO_NAMES.items():

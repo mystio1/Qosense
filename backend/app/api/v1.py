@@ -370,7 +370,7 @@ def live_results(state: StateDep) -> dict[str, Any]:
         "model_2_verdict": model2_verdict(data),
         # Run-to-run noise of the testbed, from A/A runs, when the batch has them.
         "aa_noise": data.get("aa_noise"),
-        # The CAKE baselines come from their own batch, with same-session controls.
+        # The CAKE baselines, measured in the same batch as the main comparison.
         "cake": _cake_results(curated),
     }
 

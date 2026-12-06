@@ -268,28 +268,23 @@ gateway cannot manage, into the gateway's own Fair Queuing Controlled Delay
 queue, which it can. Reproduce with
 `sudo .venv/bin/python lab/scripts/demo_before_after.py`.
 
-**Repeated, all three case-study scenarios.** 27 real laboratory runs and 135
-paired simulation runs, with medians and ranges, are in
-[docs/RESULTS.md](docs/RESULTS.md), generated from the result files. In every
-scenario both QoS modes cut median added delay by 97% to over 99% against no
-QoS, and the 100 to 20 Mbps drop recovered in every QoS run and in no run
-without QoS. Model 1 classifies better than the rules in all three scenarios
-(93% / 66% / 67% against 85% / 65% / 38%), but **neither QoS mode wins every
-delay metric**: Model 1 has the lower median delay with three television
-streams (0.40 against 2.35 ms) and the lower 95th percentile after the speed
-drop (18.3 against 22.3 ms), while the rules have the lower median delay
-during the disc-image download (0.12 against 0.19 ms) and after the drop
-(0.84 against 1.05 ms). With three
-repeats, most of these gaps sit inside the run-to-run spread. After the
-speed-drop fix of 4 December 2026, both modes recover from the drop in about
-5–6 s (5.3 s rules, 5.9 s Model 1, previously 17–19 s). The submission's targets
-for call delay (≤ 30 ms), jitter (≤ 10 ms), call packet loss (< 1%), download
-stalls (0 s) and fairness between the TVs (≥ 0.9) are
-met in both QoS modes; re-adapting within 5 s of a speed drop is just missed
-(5.3–5.9 s). Each
-result file records the controller code it measured, and
-[docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md) computes every
-verdict from it.
+**Repeated, all three case-study scenarios.** The final batch (7 December
+2026) is 240 real laboratory runs in one interleaved session on the final code:
+3 scenarios × 7 arms (no QoS, fixed FQ-CoDel, rules, Model 1, Model 1 + 2,
+fixed CAKE, CAKE + cake-autorate) × 10 seeds, plus 30 repeat runs that measure
+the testbed's own noise. Medians and ranges are in
+[docs/RESULTS.md](docs/RESULTS.md), generated from the result files; 135 paired
+simulation runs are there too. Every QoS arm cuts added delay by more than 97%
+against no QoS on a steady link. On a steady link, fixed CAKE and fixed
+FQ-CoDel have the lowest 95th-percentile delay; they never recover from the
+100 to 20 Mbps drop, while QoSense recovers in every run (about 6 s, 95th
+percentile 26 ms, against 104 ms for CAKE + cake-autorate). Model 1 classifies
+far better than the rules (98% / 84% / 64% against 80% / 68% / 38%), but **it
+does not lower delay**: the rules had the lower 95th percentile on the
+disc-image download and after the drop. Re-adapting within 5 s of a speed drop
+is just missed (5.6–6.0 s). Each result file records the controller code it
+measured, and [docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md)
+computes every verdict from it.
 
 **Fault injection.** A LIVE controller process killed mid-run is replaced by a
 verified known-safe profile within 2.5 s by the laboratory agent's watchdog;

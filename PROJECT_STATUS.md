@@ -10,7 +10,7 @@ This page is a plain summary. For details, see `docs/IMPLEMENTATION_STATUS.md` (
 
 ## 1. One-line status
 
-The full QoS (Quality of Service) control loop works end to end, both in simulation and on a real Linux lab. The AI traffic classifier (Model 1) is trained, integrated and measurably beats the rule-based approach on real lab traffic. Watchdog fault injection and replay mode are done. Model 2 (the congestion predictor) is trained on 105 lab runs and passed its offline tests, but in the 10-seed lab comparison Mode 4 did not beat Mode 3, so by our agreed rule QoSense ships Mode 3 and says so on the Results page. A fixed FQ-CoDel baseline beats every adaptive mode on a steady link but never recovers from a speed drop; that trade-off is now measured and shown. CAKE, the queue many home routers ship, is now measured too (fixed, and with the open-source cake-autorate): it also wins on a steady link, but on the speed drop QoSense keeps calls and games far better (95th-percentile delay 28 ms against 107 ms, recovered in 10 of 10 runs against 1 of 10). Still missing: a public link and public repository.
+The full QoS (Quality of Service) control loop works end to end, both in simulation and on a real Linux lab. The AI traffic classifier (Model 1) is trained, integrated and classifies real lab traffic far better than the rule-based approach (98% against 80% on the call scenario); on delay the rules do as well or better, and the Results page says so. Watchdog fault injection and replay mode are done. Model 2 (the congestion predictor) is trained on 105 lab runs and passed its offline tests, but in the 10-seed lab comparison Mode 4 did not beat Mode 3, so by our agreed rule QoSense ships Mode 3 and says so on the Results page. A fixed FQ-CoDel baseline beats every adaptive mode on a steady link but never recovers from a speed drop; that trade-off is now measured and shown. CAKE, the queue many home routers ship, is now measured too (fixed, and with the open-source cake-autorate): it also wins on a steady link, but on the speed drop QoSense keeps calls and games far better (95th-percentile delay 26 ms against 104 ms, recovered in 10 of 10 runs against 3 of 10; final batch of 7 Dec 2026, all modes on the final code). Still missing: a public link and public repository.
 
 ---
 
@@ -53,46 +53,47 @@ The full QoS (Quality of Service) control loop works end to end, both in simulat
 - On real lab traffic it has never seen: **macro-F1 0.823 vs 0.587 for rules**.
 - Calibration was tested; temperature scaling gave no gain, so none is applied.
 
-### 2.6 Measured results (180 real-lab runs: 3 scenarios × 5 arms × 10 seeds, plus 30 A/A noise runs; medians; 5 Dec 2026)
+### 2.6 Measured results (final batch, 7 Dec 2026: 210 real-lab runs = 3 scenarios × 7 arms × 10 seeds, plus 30 A/A noise runs; one interleaved batch on the final code; medians)
 
-| Scenario | No QoS (Mode 1) | Fixed FQ-CoDel (baseline) | Rules (Mode 2) | AI (Mode 3) | AI + Model 2 (Mode 4) |
+| Scenario | No QoS (Mode 1) | Fixed FQ-CoDel (baseline) | Rules (Mode 2) | AI (Mode 3, shipped) | AI + Model 2 (Mode 4) |
 |---|---|---|---|---|---|
-| ISO during call: median added delay | 283 ms | 1.29 ms | **0.19 ms** | 1.07 ms | 0.90 ms |
-| ISO during call: 95th-percentile delay | 380 ms | **2.8 ms** | 3.4 ms | 10.0 ms | 10.2 ms |
-| Bandwidth drop: median added delay | 414 ms | 355 ms | **0.75 ms** | 1.31 ms | 0.96 ms |
-| Bandwidth drop: 95th-percentile delay | 702 ms | 682 ms | **17.9 ms** | 26.0 ms | 28.3 ms |
-| Bandwidth drop: recovery time | never (10 of 10) | never (10 of 10) | 6.2 s | **5.6 s** | 5.6 s |
-| Three TVs + gaming: median added delay | 82 ms | 2.0 ms | 2.5 ms | 0.43 ms | **0.43 ms** |
-| Three TVs + gaming: 95th-percentile delay | 129 ms | **5.2 ms** | 19.3 ms | 18.3 ms | 20.4 ms |
-| Call and game packet loss (drop scenario) | 1.04% | 0.51% | **0.017%** | 0.023% | 0.034% |
-| Classification accuracy (ISO / drop / three TVs) | — | — | 83% / 66% / 38% | **98%** / **76%** / **63%** | 98% / 75% / 64% |
-| ISO bulk download volume | 1,098 MB | 812 MB | 484 MB | 729 MB | 727 MB |
+| ISO during call: median added delay | 279 ms | 1.20 ms | **0.14 ms** | 0.94 ms | 1.48 ms |
+| ISO during call: 95th-percentile delay | 369 ms | **2.8 ms** | 3.0 ms | 10.4 ms | 10.1 ms |
+| Bandwidth drop: median added delay | 423 ms | 351 ms | **0.72 ms** | 0.98 ms | 0.91 ms |
+| Bandwidth drop: 95th-percentile delay | 705 ms | 678 ms | **12.1 ms** | 25.9 ms | 27.3 ms |
+| Bandwidth drop: recovery time | never (10 of 10) | never (10 of 10) | **5.6 s** | 6.0 s | 6.0 s |
+| Three TVs + gaming: median added delay | 82 ms | 2.0 ms | 2.6 ms | **0.42 ms** | 0.53 ms |
+| Three TVs + gaming: 95th-percentile delay | 129 ms | **4.9 ms** | 18.9 ms | 21.5 ms | 21.1 ms |
+| Call and game packet loss (drop scenario) | 1.07% | 0.50% | **0.02%** | **0.02%** | 0.03% |
+| Classification accuracy (ISO / drop / three TVs) | — | — | 80% / 68% / 38% | **98%** / **84%** / **64%** | 98% / 81% / 64% |
+| ISO bulk download volume | 1,082 MB | 802 MB | 481 MB | 621 MB | 735 MB |
 
-**Testbed noise (A/A):** Mode 3 run twice on the same seed differs in 95th-percentile delay by a median of 3.1 ms (ISO), 8.6 ms (drop) and 4.3 ms (three TVs). Gaps smaller than that are noise.
+**Testbed noise (A/A):** Mode 3 run twice on the same seed differs in 95th-percentile delay by a median of 1.4 ms (ISO), 9.6 ms (drop) and 10.1 ms (three TVs); the largest differences were 10.2, 18.7 and 28.5 ms. Gaps smaller than that are noise.
 
 **What this shows, honestly:**
 - Every QoS arm cuts delay by more than 97% against no QoS while the link is steady.
-- **The fixed FQ-CoDel baseline is the one to beat on a steady link.** It has the lowest 95th-percentile delay in both steady scenarios (2.8 ms and 5.2 ms), well beyond the noise. QoSense's adaptive modes pay for probing the link: the capacity estimator probes a little above the real rate, and it changes policy about 9 times a minute.
-- **Only the adaptive modes survive a speed drop.** The fixed baseline keeps shaping at 95 Mbps after the link falls to 20 Mbps and never recovers (682 ms). Modes 2–4 recover in about 5.6–6.2 s.
-- Model 1 classifies far better than the rules (98% against 83% on ISO), and it keeps more bulk download volume (729 MB against 484 MB). On ISO its 95th-percentile delay is worse than rules (10.0 against 3.4 ms, beyond the noise); in the other two scenarios the gap is inside the noise.
-- **Model 2 verdict, now on 10 paired seeds:** Mode 4 does not beat Mode 3 in any scenario, so Model 2 is not kept and QoSense ships Mode 3 (`docs/RESULTS.md`, Results page).
+- **The fixed FQ-CoDel baseline is the one to beat on a steady link.** It has the lowest 95th-percentile delay in both steady scenarios (2.8 ms and 4.9 ms). QoSense's adaptive modes pay for probing the link: the capacity estimator probes a little above the real rate, and Mode 3 changes policy about 8–10 times a minute. A fix that capped probing was tried in its own batch and reverted (section 4.5).
+- **Only the adaptive modes survive a speed drop.** The fixed baseline keeps shaping at 95 Mbps after the link falls to 20 Mbps and never recovers (678 ms). Modes 2–4 recover in every run, in about 5.6–6.0 s.
+- **AI against rules (Model 1 against Mode 2).** Model 1 classifies far better (98% / 84% / 64% against 80% / 68% / 38%). It does not give lower delay: the rules have the lower 95th-percentile delay on ISO (3.0 against 10.4 ms) and after the drop (12.1 against 25.9 ms), both beyond the typical noise; on three TVs the gap is inside the noise. Model 1 keeps more bulk download volume on ISO (621 against 481 MB) and gives streams more after the drop (76% against 70% of plan), but less with three TVs (65% against 74%). So the measured gain from AI is classification accuracy, not delay.
+- **Model 2 verdict, 10 paired seeds:** Mode 4 does not beat Mode 3 in any scenario, so Model 2 is not kept and QoSense ships Mode 3 (`docs/RESULTS.md`, Results page).
 - Quality of Outcome for calls and games (RFC 10084, 0–100): 100 for every QoS arm on the steady scenarios; on the drop, 100 for Modes 2–4 and 0 for the fixed baseline and no QoS.
-- Lab reliability: 3 of 183 runs were marked invalid (the lab agent timed out while other work ran on the laptop) and were measured again. Invalid runs are kept on record and excluded.
+- Lab reliability: 1 of 241 runs was marked invalid (laboratory fault) and was measured again. Invalid runs are kept on record and excluded.
 
-**CAKE baselines (120 real-lab runs, own batch, 6 Dec 2026).** CAKE (Common Applications Kept Enhanced) is the smart queue many home routers ship. It was measured fixed at 95% of plan, and with cake-autorate (an open-source script that moves CAKE's rate from its own delay pings; v3.2.2, default settings, installed separately). Fixed FQ-CoDel and Mode 3 were run again in the same batch, so compare within this table only. 10 seeds per cell; 1 invalid run was measured again.
+**CAKE baselines (same final batch).** CAKE (Common Applications Kept Enhanced) is the smart queue many home routers ship. It was measured fixed at 95% of plan, and with cake-autorate (an open-source script that moves CAKE's rate from its own delay pings; v3.2.2, default settings, installed separately). Because everything ran in one interleaved batch, these columns compare directly with the table above.
 
 | Scenario | Fixed FQ-CoDel | AI (Mode 3) | Fixed CAKE | CAKE + cake-autorate |
 |---|---|---|---|---|
-| ISO during call: 95th-percentile delay | 2.8 ms | 11.1 ms | **1.5 ms** | 59.6 ms |
-| Bandwidth drop: 95th-percentile delay | 705 ms | **27.7 ms** | 701 ms | 107 ms |
-| Bandwidth drop: runs that recovered | 0 of 10 | **10 of 10** (5.7 s) | 0 of 10 | 1 of 10 |
-| Bandwidth drop: call and game loss | 0.46% | **0.03%** | 0.53% | 1.62% |
-| Bandwidth drop: Quality of Outcome (0–100) | 0 | **100** | 0 | 20 |
-| Three TVs + gaming: 95th-percentile delay | 5.5 ms | 16.6 ms | 2.6 ms | **2.5 ms** |
+| ISO during call: 95th-percentile delay | 2.8 ms | 10.4 ms | **1.5 ms** | 58.1 ms |
+| Bandwidth drop: 95th-percentile delay | 678 ms | **25.9 ms** | 673 ms | 104 ms |
+| Bandwidth drop: runs that recovered | 0 of 10 | **10 of 10** (6.0 s) | 0 of 10 | 3 of 10 |
+| Bandwidth drop: call and game loss | 0.50% | **0.02%** | 0.52% | 1.98% |
+| Bandwidth drop: Quality of Outcome (0–100) | 0 | **100** | 0 | 2 |
+| Three TVs + gaming: 95th-percentile delay | 4.9 ms | 21.5 ms | **2.5 ms** | **2.5 ms** |
 
 - On a steady link CAKE is the best queue here, and QoSense's probing costs it 95th-percentile delay (the same gap as with fixed FQ-CoDel).
 - On the speed drop QoSense is clearly better than both: fixed CAKE never adapts, and cake-autorate, with its defaults, settles around its own 30 ms delay target and also cut the upload rate (it measures round trips, so it cannot tell which direction is busy).
 - cake-autorate was not tuned for this lab; tuned thresholds could do better. Full tables: `docs/RESULTS.md`, "CAKE baselines", and the Results page.
+- Earlier batches (5 and 6 December) are kept as `mode_comparison_live_10seed.json` and `mode_comparison_live_cake_6dec.json`; their 95th-percentile medians agree with this batch within the testbed noise (largest change: Mode 2 after the drop, 17.9 then and 12.1 ms now); cake-autorate recovered from the drop in 1 of 10 runs then and 3 of 10 now.
 
 **Fault injection (real processes):** a killed controller is replaced by a verified safe profile in 2.45 s; a restarted agent removes leftover shaping at start-up. Both pass.
 
@@ -101,7 +102,7 @@ Other evidence:
 - CPU (Central Processing Unit) overhead: 0.27% of one core for rules and 0.52% for Model 1.
 
 ### 2.7 Tests and documentation
-- **Tests passing (6 Dec 2026):** 500 backend, 81 frontend, 215 lab (run as root in WSL, including the tests on real Linux traffic control and CAKE).
+- **Tests passing (7 Dec 2026):** 499 backend, 81 frontend; 215 lab (6 Dec 2026, run as root in WSL, including the tests on real Linux traffic control and CAKE; lab code unchanged since).
 - **Documentation:** README, architecture diagram (`docs/architecture.svg`), generated results and Model 1 reports, lab guide, licence (MIT) and third-party notices.
 
 ---
@@ -114,7 +115,7 @@ Other evidence:
 | Live mode on the real lab | Working and tested |
 | Mode 1 (No QoS) | Working |
 | Baseline: fixed FQ-CoDel | Measured 5 Dec 2026 (10 seeds): best 95th-percentile delay on a steady link; never recovers from the speed drop |
-| Baselines: fixed CAKE, CAKE + cake-autorate | Measured 6 Dec 2026 (10 seeds, own batch): best on a steady link; on the speed drop fixed CAKE never recovers and cake-autorate holds about 100 ms at the 95th percentile, against 28 ms for Mode 3 |
+| Baselines: fixed CAKE, CAKE + cake-autorate | Measured again in the final batch, 7 Dec 2026 (10 seeds): best on a steady link; on the speed drop fixed CAKE never recovers and cake-autorate holds about 100 ms at the 95th percentile, against 26 ms for Mode 3 |
 | Mode 2 (Rules) | Working |
 | Watchdog | Working in the lab agent; fault-injection tested |
 | Mode 3 (Model 1 AI) | Working; classifies far better than rules; delay results mixed (see 2.6) |
@@ -172,7 +173,7 @@ Two internal team documents (a reference-link list and a research and audit brie
 |---|---|---|
 | 1 | Fixed-shaping baseline arm (one FQ-CoDel queue at 95% of plan rate, never adapted) | **Done 5 Dec 2026** (`FIXED_SHAPING` mode, `backend/tests/test_fixed_shaping.py`); measured on 10 seeds, see 2.6 |
 | 2 | CAKE arm (`FIXED_CAKE`) | **Done 6 Dec 2026**: agent read-back, 3 real-kernel tests, backend LIVE-only mode; measured on 10 seeds with fixed FQ-CoDel and Mode 3 as same-session controls (120 runs); in `docs/RESULTS.md` and on the Results page. Best steady-link delay; never recovers from the drop |
-| 3 | Adaptive CAKE baseline (`ADAPTIVE_CAKE`, `cake-autorate` installed externally) | **Done 6 Dec 2026**: cake-autorate v3.2.2 installed outside the repository, default settings; same batch. It adapts, but on the drop its 95th-percentile delay is 107 ms against 28 ms for Mode 3, and it recovered in 1 of 10 runs |
+| 3 | Adaptive CAKE baseline (`ADAPTIVE_CAKE`, `cake-autorate` installed externally) | **Done 6 Dec 2026**: cake-autorate v3.2.2 installed outside the repository, default settings; same batch. It adapts, but on the drop its 95th-percentile delay is 104 ms against 26 ms for Mode 3, and it recovered in 3 of 10 runs (final batch, 7 Dec 2026) |
 | 4 | At least 10 paired seeds, bootstrap intervals | **Done 5 Dec 2026**: 10 seeds per scenario; bootstrap intervals in the Model 2 verdict |
 | 5 | A/A noise runs | **Done 5 Dec 2026**: 30 A/A runs; noise shown in `docs/RESULTS.md` and on the Results page |
 | 6 | One command: reset → run → report | **Written 5 Dec 2026** (`./benchmark.sh`); not yet run end to end |
