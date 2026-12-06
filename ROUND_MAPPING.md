@@ -144,10 +144,79 @@ Source: `QoSense_Round2_Technical_Recommendation_Rev2.pdf`, which audited commit
 2. **Exact labelling recipe.** A congestion episode starts at its first qualifying second (added delay above a threshold plus saturation evidence). It is confirmed afterwards by persistence. Every window from that start onward is excluded, so the model is credited only for early warnings.
 3. **Two separate data tables.** One table holds what the controller sees (the model's inputs); the other holds hidden lab measurements (labels only). A test fails the build if any hidden column reaches the model's inputs.
 4. **Rule-based early-warning baseline.** For example: alarm if the added-delay slope and utilisation are high, or a new bulk flow starts on a busy link. Model 2 must beat it, not only chance.
-5. **Warning time from measured reaction time.** Measure the time from an alarm to a verified `APPLIED` read-back, and choose the prediction horizon so warnings arrive early enough to act on.
+5. **Warning time from measured reaction time.** Measure the time from an alarm to a verified `APPLIED` read-back, and choose the prediction horizon so warnings arrive early enough to act on. *Measured 4 December 2026: at least 4.0 s ahead (90th percentile, after the controller was made to decide every 1 s; 4.8 s before), so H = 5 s; see `docs/proposals/CONTROLLER_TIMING.md`.*
 6. **Clear comparison rules.** At least 10 paired seeds per scenario, median with a 95% bootstrap interval of the paired difference. Model 2 is kept only if Mode 4 beats Mode 3 on interactive p95 added delay, with the interval excluding zero; otherwise we ship Mode 3 and report it.
 7. **Two extra Safety Guard checks.** `prediction_valid`: ignore a stale or mismatched prediction. `preemptive_budget`: limit changes made because of a prediction, with a cooldown after a rollback.
 8. **Poster and code consistency.** Align the Round 1 poster, the docs and the configuration values (checks, step limits, hold time, watchdog timeout), and do not describe eBPF or CAKE as built.
+
+### Additions from the research and audit brief (5 December 2026)
+
+Source: two internal team documents, a reference-link list and a research and audit brief. They review other public projects for this case study and recent research, and list what a strong Round 2 entry shows. Ideas from other projects are used as concepts only. No code is copied, and no other project is named in this repository.
+
+Already covered by our plan or already done:
+
+- the hidden-measurement fix;
+- the rule-based early-warning baseline;
+- the Model 2 gate, with an honest negative result;
+- the sealed test set opened once;
+- replay mode;
+- watchdog fault injection;
+- jitter, loss and Jain reporting;
+- the unseen-generator test;
+- drop recovery cut from 17–19 s to about 5–6 s.
+
+**Experiments**
+
+1. **Fixed-shaping baseline arm** ("why not just turn on FQ-CoDel?"): one FQ-CoDel (Fair Queuing with Controlled Delay) queue at 95% of the plan rate. It is set once and never adapted, with no classification. It sits between Mode 1 and Mode 2 in every comparison.
+2. **CAKE (Common Applications Kept Enhanced) arm**: CAKE at a fixed rate, as a second queue benchmark. It needs a kernel with `sch_cake`. The WSL kernel 6.6 used for the lab does not have it, so this needs an Ubuntu VM or a custom WSL kernel. Time-box: 3 hours.
+3. **Adaptive CAKE baseline** using the open-source `cake-autorate` tool. It must be installed as an external tool, not copied into the repository (licence GPL-2.0, the GNU General Public License). It depends on item 2.
+4. **At least 10 paired seeds** per scenario and arm, with medians and 95% bootstrap intervals of the paired difference.
+5. **A/A noise runs**: the shipped mode run twice on the same seed. Their spread is the testbed's own noise, and a gap between modes smaller than it is not evidence.
+6. **One scripted command that resets, runs and reports**: reset the lab, run the batch, regenerate `docs/RESULTS.md`.
+7. **One-hour soak test**: a long LIVE run that checks for memory growth, leftover shaping, stuck leases and watchdog stability.
+8. **IPv6 / dual-stack evidence**: shape and classify IPv6 traffic, and run the independent Flent `rrul46` (Realtime Response Under Load, mixed IPv4/IPv6) test for third-party-style latency-under-load plots.
+9. **One-way delay with `irtt`** (Isochronous Round-Trip Tester), to show upload and download delay separately from round-trip time.
+10. **Field-calibrated broadband profile**: a scenario whose rate, base delay, buffer and evening dips match published measurements of Indian home fibre. It must be labelled as emulation.
+
+**Measurement and reporting**
+
+11. **Capacity-estimator error** against the laboratory's known link rate. This is for scoring only; the controller never sees the known rate.
+12. **Bulk share of delivered traffic** and **policy changes per minute** in every report, next to jitter, loss, queue depth and Jain.
+13. **Quality of Outcome score** (RFC 10084, November 2026). Compare each class's measured delay and loss with what that kind of application needs, and show the score next to p95 delay.
+14. **References section** citing:
+    - the CAKE paper (Høiland-Jørgensen, Täht and Morton, 2018);
+    - RFC 8290 (FQ-CoDel);
+    - the CoDel paper (Nichols and Jacobson, 2012);
+    - Jain et al. 1984 (fairness index);
+    - Guo et al. 2017 (calibration);
+    - Ke et al. 2017 (LightGBM);
+    - the MDPI 2026 early-warning paper;
+    - the NIST (National Institute of Standards and Technology) study of congestion predictors.
+
+    Check each citation against the source before quoting it.
+
+**Classifier credibility**
+
+15. **Shortcut-learning check** for Model 1. Show the model does not lean on accidental cues such as packet-size artefacts of our own generators. Test it on traffic from a generator it has never seen, and by removing its top features one at a time.
+16. **Sanity check on a public dataset** (CESNET-QUIC22): run Model 1's broad classes on real encrypted flows, or say clearly why the feature sets do not match.
+17. **Privacy test**: an automated test that proves no payload bytes are read or stored, only header and timing metadata.
+
+**Control**
+
+18. **CUSUM (cumulative sum) cliff detector** in the capacity estimator, to notice a sudden capacity drop sooner and bring drop recovery under the 5 s target.
+
+**Security**
+
+19. **API-to-agent encryption** (TLS, Transport Layer Security, or an SSH tunnel) for any set-up where the API and the agent are not on the same machine.
+
+**Submission**
+
+20. **`docs/AUDIT_REPORT.md`**: one table per area (enforcement and safety, measurement integrity, classifier, policy and fairness, experiments, requirements from the brief, submission readiness), each with a status.
+21. **`docs/JUDGES.md`**: a five-minute guide for a judge who opens the link alone.
+22. **Three-minute explainer video** and a **written PDF report**.
+23. **Read the portal terms and the intellectual-property clause** before submission.
+24. **Distinguishing subtitle**: another project in this competition is also called "QoSense", so the deck, video and dashboard carry a subtitle that keeps the two apart.
+25. **Date check**: a third-party listing gives 13 December 2026 for the next round. Confirm it on the official portal.
 
 ## Mapping implementation phases to competition rounds
 

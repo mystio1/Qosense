@@ -28,12 +28,40 @@ class DataMode(StrEnum):
 
 
 class ExperimentMode(StrEnum):
-    """The four comparison modes defined in ``docs/EXPERIMENT_PLAN.md``."""
+    """The comparison modes defined in ``docs/EXPERIMENT_PLAN.md``.
+
+    ``FIXED_SHAPING`` is a baseline, not a QoSense mode: one fair queue
+    (FQ-CoDel) at a fixed share of the plan rate, set once, never adapted, with
+    no classification. It answers "why not just turn on FQ-CoDel?".
+
+    ``FIXED_CAKE`` and ``ADAPTIVE_CAKE`` are baselines too, LIVE only: one CAKE
+    (Common Applications Kept Enhanced) queue at a fixed rate, and the same
+    queue with its rate moved by cake-autorate, the widely used open-source
+    adaptive shaper. They answer "why not use what home routers already ship?".
+    """
 
     NO_QOS = "NO_QOS"
+    FIXED_SHAPING = "FIXED_SHAPING"
+    FIXED_CAKE = "FIXED_CAKE"
+    ADAPTIVE_CAKE = "ADAPTIVE_CAKE"
     TRADITIONAL_ADAPTIVE = "TRADITIONAL_ADAPTIVE"
     CLASSIFIER_ONLY = "CLASSIFIER_ONLY"
     FULL_QOSENSE = "FULL_QOSENSE"
+
+
+# The baselines that install one queue once and classify nothing.
+SINGLE_QUEUE_BASELINES = frozenset(
+    {ExperimentMode.FIXED_SHAPING, ExperimentMode.FIXED_CAKE, ExperimentMode.ADAPTIVE_CAKE}
+)
+# The simulator has no CAKE model, so these run only in the laboratory.
+CAKE_MODES = frozenset({ExperimentMode.FIXED_CAKE, ExperimentMode.ADAPTIVE_CAKE})
+
+
+class QueueDiscipline(StrEnum):
+    """The queue layout a policy asks the laboratory agent to install."""
+
+    HTB_FQ_CODEL = "HTB_FQ_CODEL"
+    CAKE = "CAKE"
 
 
 class ExperimentStatus(StrEnum):

@@ -20,7 +20,7 @@ from typing import Any
 
 from app.config import Settings
 from app.control.enforcement import UPLOAD_UNSHAPED_TOTAL_MBPS
-from app.domain.enums import DataMode, EnforcementStatus, TrafficClass
+from app.domain.enums import DataMode, EnforcementStatus, QueueDiscipline, TrafficClass
 from app.domain.policy import (
     ClassAllocation,
     EnforcementResult,
@@ -101,6 +101,12 @@ class LabAgentEnforcer:
     def installed_policy_id(self) -> str | None:
         return self._installed_policy_id
 
+    def forget_installed(self) -> None:
+        """The agent replaced our policy (its watchdog acted): stop assuming it."""
+        self._installed = []
+        self._installed_upload = []
+        self._installed_policy_id = None
+
     def set_flow_selectors(self, selectors: list[dict[str, Any]]) -> None:
         self._flow_selectors = selectors
 
@@ -147,7 +153,14 @@ class LabAgentEnforcer:
             a.ceiling_mbps for a in proposal.class_allocations
         )
         upload_allocations = proposal.upload_class_allocations or proposal.class_allocations
-        upload_total = UPLOAD_UNSHAPED_TOTAL_MBPS
+        cake = proposal.queue is QueueDiscipline.CAKE
+        # CAKE has one rate per direction, so upload's is the real rate; the
+        # class layout keeps upload's parent unshaped (UPLOAD_UNSHAPED_TOTAL_MBPS).
+        upload_total = (
+            sum(a.ceiling_mbps for a in upload_allocations)
+            if cake
+            else UPLOAD_UNSHAPED_TOTAL_MBPS
+        )
 
         payload = {
             "policy_id": proposal.policy_id,
@@ -162,6 +175,12 @@ class LabAgentEnforcer:
             },
             "flows": self._flow_selectors,
         }
+        # Sent only for CAKE, so the class layout's request is unchanged.
+        if cake:
+            payload["queue"] = QueueDiscipline.CAKE.value
+            payload["flows"] = []
+        if proposal.autorate is not None:
+            payload["autorate"] = proposal.autorate.model_dump()
 
         try:
             response = self._client.apply_policy(payload)

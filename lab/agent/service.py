@@ -33,8 +33,11 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from pathlib import Path
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -48,6 +51,7 @@ from .safety import (
     ValidationError,
 )
 from .scenarios import SCENARIOS
+from .watchdog import WATCHDOG
 
 logger = logging.getLogger("qosense.lab.service")
 
@@ -83,6 +87,46 @@ Authenticated = Annotated[None, Depends(require_token)]
 # ---------------------------------------------------------------------------
 # Request bodies. Every field is bounded; none of them names an interface.
 # ---------------------------------------------------------------------------
+
+
+def process_usage() -> dict[str, Any]:
+    """Memory, threads, open files and child processes of this agent.
+
+    Read from ``/proc/self``; every value is None where that does not exist.
+    Child processes include traffic generators and cake-autorate: any still
+    running between experiments were not cleaned up.
+    """
+    proc = Path("/proc/self")
+    rss_kb = threads = open_fds = children = None
+    try:
+        for line in (proc / "status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmRSS:"):
+                rss_kb = int(line.split()[1])
+            elif line.startswith("Threads:"):
+                threads = int(line.split()[1])
+        open_fds = len(list((proc / "fd").iterdir()))
+        me = str(os.getpid())
+        children = 0
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                stat = (entry / "stat").read_text(encoding="utf-8")
+            except OSError:
+                continue
+            # Field 4 is the parent's pid; the name in field 2 may hold spaces.
+            if stat.rsplit(")", 1)[-1].split()[1] == me:
+                children += 1
+    except OSError:
+        pass
+    return {
+        "pid": os.getpid(),
+        "rss_kb": rss_kb,
+        "threads": threads,
+        "open_fds": open_fds,
+        "child_processes": children,
+        "read_at": datetime.now(UTC).isoformat(),
+    }
 
 
 class StrictBody(BaseModel):
@@ -123,12 +167,23 @@ class FlowSelectorBody(StrictBody):
     traffic_class: str = Field(max_length=32)
 
 
+class AutorateBody(StrictBody):
+    min_download_mbps: float = Field(gt=0, le=1000)
+    max_download_mbps: float = Field(gt=0, le=1000)
+    min_upload_mbps: float = Field(gt=0, le=1000)
+    max_upload_mbps: float = Field(gt=0, le=1000)
+
+
 class ApplyPolicyRequest(StrictBody):
     policy_id: str = Field(max_length=64)
     profile: str = Field(max_length=32)
     download: DirectionBody
     upload: DirectionBody
     flows: list[FlowSelectorBody] = Field(default_factory=list, max_length=16)
+    # HTB_FQ_CODEL (QoSense's class layout) or CAKE (the comparison baseline).
+    queue: Literal["HTB_FQ_CODEL", "CAKE"] = "HTB_FQ_CODEL"
+    # Only with queue CAKE: the adaptive CAKE baseline (cake-autorate).
+    autorate: AutorateBody | None = None
 
 
 class RestoreRequest(StrictBody):
@@ -140,8 +195,21 @@ class RestoreRequest(StrictBody):
 # ---------------------------------------------------------------------------
 
 
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """The enforcement watchdog runs for as long as the agent does."""
+    WATCHDOG.reconcile_on_start()
+    WATCHDOG.start()
+    try:
+        yield
+    finally:
+        WATCHDOG.stop()
+        enf.AUTORATE.stop()
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
+        lifespan=_lifespan,
         title="QoSense laboratory agent",
         version=AGENT_VERSION,
         description=(
@@ -203,6 +271,7 @@ def create_app() -> FastAPI:
                 ),
                 queue_limit_packets=request.queue_limit_packets or base.queue_limit_packets,
             )
+        WATCHDOG.disarm("laboratory reset")
         return RUNNER.reset(link)
 
     @app.post("/scenario/start", tags=["scenarios"])
@@ -211,6 +280,7 @@ def create_app() -> FastAPI:
 
     @app.post("/scenario/stop", tags=["scenarios"])
     def stop_scenario(_: Authenticated, body: StopScenarioRequest | None = None) -> dict[str, Any]:
+        WATCHDOG.disarm("scenario stopped")
         return RUNNER.stop((body or StopScenarioRequest()).experiment_id)
 
     @app.get("/scenario/state", tags=["scenarios"])
@@ -222,7 +292,25 @@ def create_app() -> FastAPI:
     @app.get("/metrics", tags=["measurement"])
     def get_metrics(_: Authenticated, window_seconds: float = 2.0) -> dict[str, Any]:
         """Return immediately with the most recent measurement window."""
-        return RUNNER.metrics(window_seconds=max(0.5, min(30.0, window_seconds)))
+        payload = RUNNER.metrics(window_seconds=max(0.5, min(30.0, window_seconds)))
+        payload["watchdog"] = WATCHDOG.describe()
+        return payload
+
+    # -- watchdog ----------------------------------------------------------
+
+    @app.post("/watchdog/heartbeat", tags=["watchdog"])
+    def watchdog_heartbeat(_: Authenticated) -> dict[str, Any]:
+        """The controller is alive and in control. Takes no arguments."""
+        return WATCHDOG.heartbeat()
+
+    @app.get("/watchdog", tags=["watchdog"])
+    def watchdog_state(_: Authenticated) -> dict[str, Any]:
+        return WATCHDOG.describe()
+
+    @app.get("/process", tags=["agent"])
+    def process_state(_: Authenticated) -> dict[str, Any]:
+        """The agent's own resource use, for the soak test: growth means a leak."""
+        return process_usage()
 
     # -- policy ------------------------------------------------------------
 
@@ -248,8 +336,14 @@ def create_app() -> FastAPI:
             flows=tuple(
                 enf.FlowSelector(f.port, f.protocol, f.traffic_class) for f in body.flows
             ),
+            queue=body.queue,
+            autorate=(
+                enf.AutorateLimits(**body.autorate.model_dump()) if body.autorate else None
+            ),
         )
-        return enf.apply_policy(request)
+        result = enf.apply_policy(request)
+        WATCHDOG.policy_applied(result, request)
+        return result
 
     @app.post("/policy/restore", tags=["policy"])
     def restore_snapshot(_: Authenticated, body: RestoreRequest) -> dict[str, Any]:
@@ -257,6 +351,7 @@ def create_app() -> FastAPI:
 
     @app.post("/policy/clear", tags=["policy"])
     def clear_policy(_: Authenticated) -> dict[str, Any]:
+        WATCHDOG.disarm("shaping cleared")
         enf.clear_shaping()
         return {"cleared": True, "state": enf.read_all_state()}
 

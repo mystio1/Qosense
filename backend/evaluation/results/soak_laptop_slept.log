@@ -1,0 +1,25 @@
+     2.2 min  iso_during_call        COMPLETED  backend 171.16 MB  agent 62.6 MB fds 20 children 0 shaping left False leases active 0
+     4.4 min  bottleneck_drop        COMPLETED  backend 180.76 MB  agent 62.72 MB fds 21 children 0 shaping left False leases active 0
+     6.5 min  three_streams_gaming   COMPLETED  backend 188.42 MB  agent 62.98 MB fds 21 children 0 shaping left False leases active 0
+     8.7 min  iso_during_call        COMPLETED  backend 195.6 MB  agent 63.24 MB fds 20 children 0 shaping left False leases active 0
+    10.9 min  bottleneck_drop        COMPLETED  backend 198.93 MB  agent 63.24 MB fds 20 children 0 shaping left False leases active 0
+    13.1 min  three_streams_gaming   COMPLETED  backend 201.93 MB  agent 63.62 MB fds 20 children 0 shaping left False leases active 0
+    15.2 min  iso_during_call        COMPLETED  backend 203.44 MB  agent 63.62 MB fds 20 children 0 shaping left False leases active 0
+    17.4 min  bottleneck_drop        COMPLETED  backend 208.27 MB  agent 64.0 MB fds 20 children 0 shaping left False leases active 0
+    19.6 min  three_streams_gaming   COMPLETED  backend 208.36 MB  agent 64.13 MB fds 21 children 0 shaping left False leases active 0
+    21.8 min  iso_during_call        COMPLETED  backend 208.73 MB  agent 64.26 MB fds 21 children 0 shaping left False leases active 0
+    24.0 min  bottleneck_drop        COMPLETED  backend 208.78 MB  agent 64.39 MB fds 20 children 0 shaping left False leases active 0
+    26.2 min  three_streams_gaming   COMPLETED  backend 208.8 MB  agent 64.52 MB fds 20 children 0 shaping left False leases active 0
+    28.4 min  iso_during_call        COMPLETED  backend 208.86 MB  agent 64.9 MB fds 20 children 0 shaping left False leases active 0
+   401.4 min  bottleneck_drop        COMPLETED  backend 208.86 MB  agent 65.03 MB fds 20 children 0 shaping left False leases active 0
+14 runs in 401.4 min -> evaluation\results\soak.json
+  backend_rss_mb_growth        8.43       pass
+  agent_rss_mb_growth          1.54       pass
+  agent_open_fds_growth        0.0        pass
+  agent_threads_growth         0.0        pass
+  agent_child_processes_growth 0.0        pass
+  leftover_shaping             0          pass
+  stuck_leases                 0          pass
+  watchdog_recoveries          1          FAIL
+  invalid_runs                 0          pass
+SOAK FAILED

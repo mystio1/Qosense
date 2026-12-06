@@ -15,8 +15,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.config import Settings
-from app.domain.enums import DataQuality, PolicyProfile, PolicyStatus, TrafficClass
-from app.domain.metrics import CapacityEstimate
+from app.domain.enums import (
+    DataQuality,
+    PolicyProfile,
+    PolicyStatus,
+    PredictionDecision,
+    RiskBand,
+    TrafficClass,
+)
+from app.domain.metrics import CapacityEstimate, CongestionPrediction
 from app.domain.policy import (
     ClassAllocation,
     PolicyProposal,
@@ -47,6 +54,8 @@ class SafetyGuard:
         is_policy_change: bool,
         now: datetime | None = None,
         tightening: bool = False,
+        prediction: CongestionPrediction | None = None,
+        preemptive_switches_last_minute: int = 0,
     ) -> SafetyCheckResult:
         now = now or datetime.now(UTC)
         checks: list[SafetyCheck] = []
@@ -59,7 +68,22 @@ class SafetyGuard:
         checks.append(self._check_bulk_minimum_service(proposal, bulk_demand_mbps))
         checks.append(self._check_rate_change(proposal, current_allocations, capacity))
         checks.append(
-            self._check_hold_time(is_policy_change, seconds_since_policy_change, tightening)
+            self._check_hold_time(
+                is_policy_change,
+                seconds_since_policy_change,
+                tightening,
+                protective_preemption=(
+                    proposal.preemptive
+                    and proposal.profile in (
+                        PolicyProfile.PROTECT_INTERACTIVE,
+                        PolicyProfile.LIMIT_BULK,
+                    )
+                ),
+            )
+        )
+        checks.append(self._check_prediction_valid(proposal, prediction, now))
+        checks.append(
+            self._check_preemptive_budget(proposal, preemptive_switches_last_minute)
         )
         checks.append(self._check_intent(intent_present, intent_valid))
         checks.append(self._check_rollback(rollback_available))
@@ -247,8 +271,25 @@ class SafetyGuard:
         )
 
     def _check_hold_time(
-        self, is_policy_change: bool, seconds_since: float, tightening: bool = False
+        self,
+        is_policy_change: bool,
+        seconds_since: float,
+        tightening: bool = False,
+        protective_preemption: bool = False,
     ) -> SafetyCheck:
+        if is_policy_change and protective_preemption:
+            # Mode 4: a Model 2 alarm asks for protection before delay rises.
+            # Waiting out the hold would spend most of the warning. Flapping is
+            # bounded instead by the early-switch budget checked below.
+            return SafetyCheck(
+                name="minimum_hold_satisfied",
+                passed=True,
+                detail=(
+                    f"{seconds_since:.1f} s since the last change. An early switch to a "
+                    "protective profile on a Model 2 alarm is not held back; the early-switch "
+                    "budget limits how often it can happen."
+                ),
+            )
         if is_policy_change and tightening:
             # The hold prevents flapping between settings. Lowering the shaped
             # total toward measured capacity is the direction that removes a
@@ -278,6 +319,66 @@ class SafetyGuard:
             detail=(
                 f"{seconds_since:.1f} s since the last policy change, against a "
                 f"{minimum:.1f} s minimum hold that prevents flapping."
+            ),
+        )
+
+    def _check_prediction_valid(
+        self,
+        proposal: PolicyProposal,
+        prediction: CongestionPrediction | None,
+        now: datetime,
+    ) -> SafetyCheck:
+        if not proposal.preemptive:
+            return SafetyCheck(
+                name="prediction_valid",
+                passed=True,
+                detail="No Model 2 prediction drives this proposal.",
+            )
+        problems = []
+        if prediction is None or prediction.risk_band is not RiskBand.HIGH:
+            problems.append("there is no current Model 2 alarm")
+        else:
+            if prediction.decision is not PredictionDecision.USED:
+                problems.append("the prediction is not marked for use")
+            p = prediction.congestion_probability
+            if p is None or not 0.0 <= p <= 1.0:
+                problems.append("the probability is missing or out of range")
+            if prediction.window_end is None:
+                problems.append("the prediction has no timestamp")
+            else:
+                age = (now - prediction.window_end).total_seconds()
+                if age > self._settings.max_prediction_age_seconds:
+                    problems.append(
+                        f"it is {age:.1f} s old, over the "
+                        f"{self._settings.max_prediction_age_seconds:.1f} s limit"
+                    )
+        return SafetyCheck(
+            name="prediction_valid",
+            passed=not problems,
+            detail=(
+                "The Model 2 alarm behind this early switch is current and well-formed."
+                if not problems
+                else "Early switch refused: " + "; ".join(problems) + "."
+            ),
+        )
+
+    def _check_preemptive_budget(
+        self, proposal: PolicyProposal, switches_last_minute: int
+    ) -> SafetyCheck:
+        limit = self._settings.max_preemptive_switches_per_minute
+        if not proposal.preemptive:
+            return SafetyCheck(
+                name="preemptive_budget",
+                passed=True,
+                detail="Not an early switch, so the early-switch budget does not apply.",
+            )
+        ok = switches_last_minute < limit
+        return SafetyCheck(
+            name="preemptive_budget",
+            passed=ok,
+            detail=(
+                f"{switches_last_minute} early switch(es) in the last 60 s against a limit of "
+                f"{limit}."
             ),
         )
 

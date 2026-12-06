@@ -210,10 +210,12 @@ describe('application shell', () => {
     await waitFor(() => expect(screen.getByText('Network Overview')).toBeInTheDocument());
 
     for (const label of [
+      'Start here',
+      'Results',
+      'Run a scenario',
       'Live Traffic',
-      'AI Intelligence',
+      'AI Models',
       'QoS Controller',
-      'Experiments',
       'Performance',
       'Safety & Logs',
       'Settings',
@@ -232,8 +234,8 @@ describe('application shell', () => {
   it('marks the two model-dependent modes as degraded', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await waitFor(() => expect(screen.getByText('AI Intelligence')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /AI Intelligence/i }));
+    await waitFor(() => expect(screen.getByText('AI Models')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /AI Models/i }));
 
     // Each model appears both as its own card and inside the pipeline panel.
     await waitFor(() =>
@@ -242,7 +244,7 @@ describe('application shell', () => {
     expect(
       screen.getAllByText('Model 2 - Congestion-risk predictor').length,
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText('Not configured').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Not trained yet').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/not producing any prediction/).length).toBeGreaterThan(0);
   });
 
@@ -262,11 +264,13 @@ describe('application shell', () => {
   it('never offers a live data mode while no agent is connected', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Settings')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /Settings/i }));
+    // The backend reports SIMULATION only, so that is the only source offered.
+    const source = (await screen.findByLabelText(/Data source/i)) as HTMLSelectElement;
+    expect(Array.from(source.options).map((o) => o.value)).toEqual(['SIMULATION']);
 
+    await user.click(screen.getByRole('button', { name: /Settings/i }));
     await waitFor(() => expect(screen.getByText('API base URL')).toBeInTheDocument());
-    expect(screen.getByText(/Only SIMULATION is available in this build/)).toBeInTheDocument();
+    expect(screen.getByText(/LIVE is offered only while an Ubuntu laboratory/)).toBeInTheDocument();
   });
 
   it('reports a backend it cannot reach instead of showing placeholder data', async () => {

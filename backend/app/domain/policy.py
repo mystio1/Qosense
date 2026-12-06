@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.domain.enums import (
     DataMode,
@@ -13,6 +13,7 @@ from app.domain.enums import (
     IntentType,
     PolicyProfile,
     PolicyStatus,
+    QueueDiscipline,
     TrafficClass,
     VerificationOutcome,
 )
@@ -66,6 +67,15 @@ class SafetyCheckResult(StrictModel):
     evaluated_at: datetime
 
 
+class AutorateRange(StrictModel):
+    """Where cake-autorate may move each direction's CAKE rate (ADAPTIVE_CAKE)."""
+
+    min_download_mbps: float = Field(gt=0, le=1000)
+    max_download_mbps: float = Field(gt=0, le=1000)
+    min_upload_mbps: float = Field(gt=0, le=1000)
+    max_upload_mbps: float = Field(gt=0, le=1000)
+
+
 class PolicyProposal(StrictModel):
     """A candidate policy produced by M4, before the Safety Guard runs."""
 
@@ -90,6 +100,13 @@ class PolicyProposal(StrictModel):
     valid_until: datetime | None = None
     status: PolicyStatus = PolicyStatus.PROPOSED
     safety: SafetyCheckResult | None = None
+    # Mode 4: a profile switch made because Model 2 raised an alarm. The Safety
+    # Guard then also checks the prediction and the early-switch budget.
+    preemptive: bool = False
+    # The CAKE baselines ask for one CAKE queue instead of classes; the
+    # adaptive one also hands its rate to cake-autorate within this range.
+    queue: QueueDiscipline = QueueDiscipline.HTB_FQ_CODEL
+    autorate: AutorateRange | None = None
 
 
 class ReadBackState(StrictModel):
@@ -120,6 +137,14 @@ class EnforcementResult(StrictModel):
     snapshot_id: str | None = None
     read_back: ReadBackState | None = None
     error: str | None = None
+
+    @model_validator(mode="after")
+    def _applied_only_from_a_real_read_back(self) -> EnforcementResult:
+        # APPLIED means a real Linux read-back: taken now (LIVE) or recorded
+        # from one (REPLAY). A simulator can never produce it.
+        if self.status is EnforcementStatus.APPLIED and self.data_mode is DataMode.SIMULATION:
+            raise ValueError("APPLIED is reserved for a real Linux read-back, never SIMULATION.")
+        return self
 
 
 class VerificationResult(StrictModel):

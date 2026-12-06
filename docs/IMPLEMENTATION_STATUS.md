@@ -1,15 +1,16 @@
 # QoSense Implementation Status
 
-Updated 27 November 2026, after re-running every suite and both data modes.
+Updated 3 December 2026, after re-running every suite and both data modes.
 Status values are `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED_SIMULATION`,
 `IMPLEMENTED_LIVE`, `TESTED` and `BLOCKED`.
 
 `IMPLEMENTED_LIVE` means the capability has been exercised against the real
 Ubuntu laboratory agent, not merely that code for it exists.
 
-**Verified on this date:** 150 backend tests, 37 frontend tests, 111
-laboratory tests without root and 18 with root against real Linux traffic
-control — 316 passing. A SIMULATION run and a LIVE run were both driven end to
+**Verified on this date:** 248 backend tests, 40 frontend tests, 141
+laboratory tests without root and 25 with root against real Linux traffic
+control — 454 passing. Both fault-injection runs with real processes passed.
+(The before/after demonstration below was last reproduced on 27 November.) A SIMULATION run and a LIVE run were both driven end to
 end through the public API. `lab/scripts/demo_before_after.py` reproduced
 341.12 ms to 18.54 ms with status `APPLIED` and a matching read-back in
 121 ms.
@@ -46,7 +47,7 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 | M2 **Model 1**, LightGBM multiclass | IMPLEMENTED_LIVE | `app/models/artifacts/traffic_classifier_window/`, `app/models/window_features.py`, `ml/`, `tests/test_model1.py` (22 tests), `docs/MODEL_1_REPORT.md` | Trained on the observer's own window features, so it runs in both modes. **Simulation only** as training data. Held-out simulated macro-F1 0.979 against 0.753 for the rules. On 4,057 real LIVE windows it never saw: 0.569 against 0.472. Interactive and gaming are perfect for both on LIVE; streaming and web fail for both, because the testbed's `iperf3` generators make them indistinguishable from bulk (see the report). The earlier AQoSE artifact moved to `ml/prior_work/`. |
 | M3A usable-capacity estimator | TESTED | `TestCapacityEstimator` (7 tests) | — |
 | Estimator tracks a hidden bottleneck drop | TESTED | `test_tracks_a_real_bottleneck_drop_without_reading_the_configuration` | Never reads the configured rate |
-| M3B **Model 2**, congestion predictor | NOT_STARTED | Designed in `ML_SPEC.md` | **Not trained.** Scheduled for Phase 5 / Round 2. Always returns `UNAVAILABLE` / `IGNORED` |
+| M3B **Model 2**, congestion predictor | TESTED (offline); measured LIVE, **not kept** | `app/models/artifacts/congestion_predictor/`, `ml/model2/final.py`, `docs/MODEL_2_REPORT.md`, `tests/test_model2_integration.py` (22), `tests/test_model2_verdict.py` (6) | Trained on 105 laboratory runs. Passed its three offline tests, but in the 36-run LIVE comparison Mode 4 did not beat Mode 3, so by the agreed rule QoSense ships Mode 3. Predicts only in Mode 4 on LIVE data; otherwise `UNAVAILABLE` |
 
 ### Control
 
@@ -86,7 +87,7 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 |---|---|---|
 | Every response and event carries `data_mode` | TESTED | `test_every_event_and_snapshot_is_labelled_simulation` |
 | `LIVE` is refused while no agent is connected | TESTED | `test_live_mode_is_refused` |
-| `REPLAY` is refused until implemented | TESTED | `test_replay_mode_is_refused` |
+| `REPLAY` plays back a recording, relabelled and read-only | TESTED | `tests/test_replay.py`; a replay without a recording is refused (`test_replay_without_a_recording_is_refused`) |
 | Simulated enforcement never reports `APPLIED` | TESTED | `test_enforcement_is_never_reported_as_applied` |
 | The configured bottleneck is not published as a measurement | TESTED | `test_the_configured_bottleneck_is_not_published_as_a_measurement` |
 | Degraded modes say so and do not claim results | TESTED | `TestModelDegradedModes` |
@@ -119,7 +120,7 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 | No command interface | TESTED | `test_the_published_interface_exposes_no_command_endpoint` | No body accepts an interface or namespace name |
 | `LIVE` data mode end to end | IMPLEMENTED_LIVE | dashboard, API and agent verified together | — |
 | Shaping relieves the queue | TESTED | `test_shaping_below_the_bottleneck_removes_the_standing_queue` | 311 ms to 18.4 ms measured |
-| Independent watchdog against real failure | NOT_STARTED | `Watchdog` is tested in isolation only | Fault injection is outstanding |
+| Independent watchdog against real failure | TESTED | `lab/agent/watchdog.py`; `TestFaultInjection` (real kernel); `evaluation/fault_injection.py` (controller process killed, agent restarted) | 3 s heartbeat timeout; single runs of the process-level faults |
 
 ## Remaining Round 1 work
 
@@ -130,17 +131,17 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 | **Repeated runs with reports** | IMPLEMENTED_LIVE | 27 real runs (3 scenarios × 3 modes × 3 repeats), `evaluation/compare_live.py`; report generated into `docs/RESULTS.md` |
 | **Public dashboard URL** | NOT_STARTED | Deployment not configured |
 | **Public repository** | NOT_STARTED | Local git only; no remote |
-| **Watchdog fault injection** | NOT_STARTED | — |
+| **Watchdog fault injection** | TESTED | Done 3 December 2026. See "Gateway-only measurement, watchdog and fault injection" below and `docs/RESULTS.md` |
 | **CPU overhead** | TESTED | `evaluation/cpu_overhead.py`: 0.27% of one core (rules), 0.52% (Model 1) on the development laptop |
 | **Licences** | IMPLEMENTED | QoSense is MIT (`LICENSE`); third-party licences in `THIRD_PARTY_NOTICES.md`, read from installed metadata |
 | **Architecture diagram** | IMPLEMENTED | `docs/architecture.svg`, embedded in the README |
 
-## Round 2 — NOT_STARTED
+## Round 2 — IN_PROGRESS
 
 | Phase | Contents | Blocker |
 |---|---|---|
-| Phase 5 | Define the congestion event and horizon, train Model 2, compare Mode 3 against Mode 4 | Needs Model 1 first |
-| Phase 6 | Full experiment matrix, replay mode, CAKE benchmark | CAKE is not available on this kernel |
+| Phase 5 | Define the congestion event and horizon, train Model 2, compare Mode 3 against Mode 4 | **Done 5 December 2026** (below): Model 2 passed offline; Mode 4 did not beat Mode 3 in the laboratory, so Mode 3 is the shipped QoSense |
+| Phase 6 | Full experiment matrix, CAKE benchmark (replay mode done 3 December 2026) | CAKE benchmark **done 6 December 2026** (below); more scenarios still planned |
 | Phase 7 | Advanced hardening | — |
 
 ## Controller and simulator fixes, 28 November 2026
@@ -178,12 +179,301 @@ model on the named scenarios, 78.3% against 99.3% on fresh households. Delay p95
 over a whole run is now dominated by the seconds of detection after a drop and
 by probing overshoot (see limitation 16), so per-run p95 is a blunt measure here.
 
+## Model 2 groundwork, 3 December 2026 · IN_PROGRESS
+
+The offline pipeline, written to the Round 2 Technical Recommendation (sections
+5 to 7) and `docs/ML_SPEC.md`. Nothing is trained yet; no Model 2 result exists.
+
+| Piece | Where | What the tests guarantee |
+|---|---|---|
+| Onset labeller | `ml/model2/labels.py` | Event time is the first qualifying tick, never the confirmation tick; every window from the onset is excluded; one spike never makes an episode; a blip does not block a later onset; the end of a recording is censored, not negative; every threshold is part of the dataset key (21 tests, mutation-checked) |
+| Feature builder | `ml/model2/features.py` | Changing every value after `t` changes nothing at `t`; privileged columns in the input change nothing; no feature is named after privileged or label data; a missing probe is `nan`, never zero (13 tests, mutation-checked) |
+| B0 rule baseline | `ml/model2/baseline.py` | Alarm when delay climbs on a busy link or a flow arrives on one; tuned for most events within a false-alarm budget, and returns nothing rather than relaxing the budget |
+| Event metrics | `ml/model2/metrics.py` | Event recall and precision, false alarms per quiet hour, lead time, actionable share, PR-AUC beside prevalence; alarms during congestion never count as predictions (21 tests with B0, mutation-checked) |
+| Dataset join | `ml/model2/dataset.py` | Features from the recording's controller-visible snapshots only; labels from the privileged table; tables that do not line up tick for tick are refused (6 tests) |
+| Training harness | `ml/model2/train.py` | Runs split by collection batch, refusing any shared run, seed or batch; unseen-condition runs kept out of training; B0, B1 (logistic) and LightGBM scored by the same event metrics; every alarm threshold chosen on validation within a false-alarm budget, or refused; test runs scored once; deterministic for a seed. Exercised on synthetic runs only (8 tests): no QoSense result yet |
+
+One clarification of the recommendation is recorded in `labels.py`: the
+refractory period separates episodes, so an unconfirmed blip cannot suppress
+the onset of real congestion that follows it.
+
+### Data path and pilot, 4 December 2026
+
+| Piece | Where | Notes |
+|---|---|---|
+| Privileged sidecar | `app/replay/recording.py` (`PrivilegedRecorder`), written beside each LIVE recording as `<id>.privileged.jsonl.gz` | One line per tick: the provider queues and the configured link in force (`emulator_truth` from the agent). Never served by replay, never read by the controller. A real run gave 122 frames and 122 sidecar ticks, aligned |
+| Missing probe stored as missing | `app/runtime/experiment.py`, `app/lab/source.py` | A tick without a delay measurement now stores delay, jitter and loss as `null`, not 0 ms. The dashboard shows "—" |
+| Link parameters | `app/simulation/scenarios.py`, `lab/agent/scenarios.py` | `base_rtt_ms` (5–200) and `queue_limit_packets` (150–3000) are scenario parameters in both data modes; defaults unchanged. Random loss is not varied: the simulator does not model it |
+| Collector | `ml/model2/collect.py` | Seeded design: scenario, Mode 1–3 (never Model 2 itself), download 10/20/50/100 Mbps, base RTT (round-trip time) 10/18/40/100 ms, buffer 150/900/3000 packets, event timing. Resumable; refuses to resume across a controller-code change; faulted runs are marked invalid and replaced |
+| Pilot report | `ml/model2/pilot_report.py` → `docs/MODEL_2_PILOT.md`, `ml/reports/model2_pilot.json` | Adequacy per split, design coverage, sizing, first B0/B1/LightGBM comparison. Labelled **pilot, not a result** |
+
+Because these changes touch fingerprinted controller code, a fresh 27-run
+LIVE batch was run on 4 December 2026 (0 invalid runs). `docs/RESULTS.md`
+and `docs/ROUND1_CLAIMS_CHECK.md` were regenerated from it, with no stale-code
+warning, and the curated replays were re-chosen from the same batch
+(`curate_replays --since`). The previous batch is kept in the results history.
+
+**Pilot findings (30 valid LIVE runs, 0 laboratory faults, about 2.1 minutes
+per run):**
+
+- The pipeline works end to end on real laboratory recordings.
+- 20 independent onsets in 30 runs (0.67 per run). The proposed bar (100
+  training onsets, 30 validation, 30 test) needs about 250 runs, about 9
+  laboratory hours, at this rate.
+- Onsets come mostly from the bandwidth-drop scenario (12 in 11 runs). The
+  disc-image scenario gave only 3 in 10 runs, because Modes 2 and 3 mostly
+  prevent congestion there, which is the controller working, not a data fault.
+- Positive share is 1–8% depending on the horizon; at 2–3 s it is below the
+  proposed 3% floor.
+- On six validation runs, most models found no threshold within 30 false
+  alarms per hour, so their event metrics are empty. PR-AUC is above
+  prevalence for B1 and LightGBM; with so few runs this means only that the
+  features carry some signal.
+
+**Speed-drop recovery, 4 December 2026 · Implemented.** The capacity
+estimator now moves straight to the delivered rate when a link suddenly gets
+slower (and undoes that if delay does not then fall), and verification judges
+a change against conditions when it was made. Laboratory recovery after the
+100 → 20 Mbps drop fell from 19.3 / 17.2 s to 5.2 / 5.5 s; the drop's
+95th-percentile delay from 160 / 189 ms to 6.8 / 23.5 ms. The 5 s target is
+still just missed. Details, simulation results and the one known cost are in
+`docs/proposals/DROP_RECOVERY.md`; 9 tests in `tests/test_drop_recovery.py`.
+A second 27-run batch was run on this code, and the results, claims check and
+replays were regenerated from it.
+
+**Controller reaction time, 4 December 2026 · Implemented (measurement).**
+`evaluation/reaction_time.py` measures, from the recorded events of LIVE runs,
+how long the controller takes from a decision, or from a warning at a random
+moment, to a verified `APPLIED`; 11 tests in `tests/test_reaction_time.py`.
+On the published batch: decision → verified `APPLIED` 0.15 s median; a warning
+that needs a profile switch, 4.0 s at the 90th percentile. That is the minimum
+lead Model 2 needs (Round 2 recommendation item 5), so the pilot report now
+reports an actionable share per horizon. The remaining wait is mostly the 4 s
+hold, which is proposed for change, not changed:
+`docs/proposals/CONTROLLER_TIMING.md`.
+
+**Decision cadence, 4 December 2026 · Implemented.** In the laboratory the
+controller decided about every 2 s instead of every 1 s, because ticks arrive
+a few milliseconds under 1 s apart. A tick up to half a tick early now counts
+(`policy_evaluation_due` in `app/runtime/experiment.py`; 8 tests in
+`tests/test_policy_cadence.py`). Tested against the old code run again in the
+same laboratory session (27 + 27 runs, none invalid): median gap between
+decisions 1.88 → 0.96 s; minimum warning lead for Model 2 4.8 → 4.0 s;
+recovery after the drop 5.5 / 6.5 → 5.3 / 5.9 s (rules / Model 1). The rules
+mode now changes policy more often, with no rollbacks. The published LIVE
+results, simulation results, reaction time, claims check, Model 2 pilot
+report and replays were regenerated from this code.
+
+**Multi-event scenario for Model 2 data, 4 December 2026 · Implemented;
+collection in progress.** `congestion_events` puts four congestion events in
+one 180 s run (two bulk starts, a drop to a fifth, a drop to half), in both
+the simulator and the laboratory, with one bounded parameter that moves every
+event together. Supporting changes: link changes as a fraction of the
+configured rate, and laboratory flows that stop before the run ends. A
+15-run laboratory re-pilot gave 1.6 independent onsets per run (pilot: 0.67).
+The 105-run collection for Model 2 is running. Tests:
+`tests/test_congestion_events.py` (9) and three laboratory tests.
+Details: `docs/proposals/MODEL_2_COLLECTION.md`.
+
+**Measurement faults found and fixed, 4 December 2026.** (1) The laboratory
+changed link speed by deleting and re-adding its delay emulator. A probe that
+crossed in between measured half the path's round trip, and the controller
+took it as the idle baseline: every later delay in that run was overstated by
+about 9 ms. The emulator is now swapped in one kernel operation
+(`lab/agent/topology.py`), and the LIVE comparison marks such a run invalid and
+measures it again (`evaluation/compare_live.py`). Seen in 2 of 139 runs.
+(2) `iperf3` can print an interval's negative loss count as a huge unsigned
+number. One call was scored at 1.8e16% loss. The laboratory parser now reports
+such an interval's loss as unknown, and the scoring leaves it out. Neither
+figure reaches the controller.
+
+The collection finished with 105 valid runs (5 laboratory faults replaced).
+Training and the Mode 4 measurement follow in the next section.
+
+## Research and audit brief additions, 5 December 2026 · IN_PROGRESS
+
+The list of 25 items and their reasons is in `ROUND_MAPPING.md`; status per item is in `PROJECT_STATUS.md` section 4.4. Built so far:
+
+- **Fixed-shaping baseline (`FIXED_SHAPING`).**
+  - What it does: every flow shares one FQ-CoDel queue at 95% of the plan rate (`fixed_shaping_fraction`). It is installed once, through the same agent validation and kernel read-back as every other profile, and never changes. It does not classify, estimate capacity or verify.
+  - It answers "why not just switch on FQ-CoDel?".
+  - Evidence: `backend/tests/test_fixed_shaping.py` (6 tests) and a LIVE smoke run on the bottleneck drop.
+  - Smoke-run result: it holds delay down until the link drops from 100 to 20 Mbps. Then, still shaping at 95 Mbps, it cannot follow and never recovers. Mode 3 recovered in 5.7 s.
+- **Comparison script (`compare_live`).**
+  - `--aa` runs A/A noise copies: the shipped mode twice per seed. The copies are left out of the medians and summarised as `aa_noise`.
+  - `--mode` runs a subset of modes.
+  - New scores per run: `bulk_share_percent`, `policy_changes_per_minute`, and `capacity_error_median_percent` / `capacity_error_p95_percent`. The capacity error is the estimate against the laboratory's known link rate, for scoring only. For this, the laboratory plan (`GET /scenarios`) now publishes its link-rate changes; the controller reads only flow ports from it.
+- **Quality of Outcome (RFC 10084).**
+  - Code: `backend/evaluation/qoo.py` implements the score as specified: per-percentile linear interpolation between "optimal" and "unusable", clamped, and the worst of latency, loss and throughput.
+  - Tests reproduce the RFC's worked example (score 50).
+  - The call-and-game thresholds are ours and are stated with every score.
+  - Shown in `docs/RESULTS.md` and on the Results page (`qoo_interactive`).
+- **A/A fix in the Model 2 verdict.** An A/A copy of Mode 3 could have replaced the main Mode 3 run for its seed. The verdict now pairs main runs only, with a test.
+- **Privacy test** (`backend/tests/test_privacy.py`):
+  - the classifier's flow features are a pinned list of size, timing and count metadata;
+  - both models' input lists stay inside it;
+  - no code imports a packet-capture tool;
+  - recordings hold no content or address fields.
+- **Documents.**
+  - `docs/JUDGES.md`: the five-minute guide for judges.
+  - `docs/AUDIT_REPORT.md`: a self-audit by area.
+  - `docs/REFERENCES.md`: citations; entries not yet checked are marked *to confirm*.
+  - `./benchmark.sh`: one command for reset, run and report.
+  - README demo steps brought up to date.
+- **CAKE baselines (`FIXED_CAKE`, `ADAPTIVE_CAKE`) · DONE (6 December 2026).**
+  - Laboratory agent: a policy may ask for one CAKE queue per direction (`queue: "CAKE"`), checked by kernel read-back like every other policy; with `autorate` limits the agent also runs cake-autorate, installed separately and never copied into the repository. Tests: `lab/tests/test_cake.py` (23, no kernel needed).
+  - Backend modes `FIXED_CAKE` and `ADAPTIVE_CAKE`, LIVE only (the simulator has no CAKE model, so a simulated request is refused): `backend/tests/test_cake_modes.py` (17). `compare_live --cake` adds them to a batch.
+  - The WSL kernel lacks CAKE; `lab/scripts/build-cake-module-wsl.sh` built the module from Microsoft's source for the running kernel and loaded it (5 December 2026). Three real-kernel tests in `lab/tests/test_laboratory.py` pass. cake-autorate v3.2.2 installed with `lab/scripts/install-cake-autorate.sh`.
+  - Smoke run on the drop: fixed CAKE never recovers (p95 691 ms), like fixed FQ-CoDel; CAKE + autorate adapts (its log shows 95→99 Mbps, then about 12–27 Mbps after the drop to 20 Mbps) and holds delay around its default 30 ms target (p95 107 ms). It also cut upload to about 2 Mbps, because round-trip pings cannot tell which direction is busy.
+  - Measured: 10 seeds × 3 scenarios × (fixed CAKE, CAKE + autorate, fixed FQ-CoDel, Mode 3) = 120 valid runs in `backend/evaluation/results/mode_comparison_live_cake.json`; 1 run was invalid (laboratory fault), kept on record and measured again with `--resume`. Shown in `docs/RESULTS.md` ("CAKE baselines") and on the Results page.
+  - Steady link: fixed CAKE has the lowest 95th-percentile delay on ISO (1.5 ms; fixed FQ-CoDel 2.8, Mode 3 11.1, CAKE + autorate 59.6); on three TVs CAKE fixed and adaptive are tied (2.6 and 2.5 ms; Mode 3 16.6).
+  - Speed drop: Mode 3 recovers in 10 of 10 runs (5.7 s) with 95th-percentile delay 27.7 ms, loss 0.03% and Quality of Outcome 100; CAKE + autorate 107 ms, 1.62%, 20, recovered in 1 of 10; fixed CAKE and fixed FQ-CoDel never recover (about 700 ms).
+  - Full lab suite in WSL after the batch: 212 pass, including the real-kernel CAKE tests.
+- **Soak test (`backend/evaluation/soak.py`) · PASSED (6 December 2026).** An hour of back-to-back LIVE runs of the shipped mode, each opening a 20 s priority lease. After every run: backend and agent memory, agent threads, open files and child processes (authenticated agent endpoint `GET /process`), shaping left in the kernel, leases still active, watchdog recoveries, and whether the computer stayed awake. Growth is judged first quarter against last quarter. Verdict logic tested (`backend/tests/test_soak.py`, 14).
+  - Attempt 1 (`soak_before_retention_fix.json`): **failed on backend memory**, +6.5 MB per run in a straight line (173 → 356 MB over 28 runs). Cause: the experiment manager kept every finished run, with its samples and history, for ever. Fix: `backend/app/runtime/retention.py` keeps the 20 most recent finished runs and 10 unstarted ones; running runs are never forgotten, and LIVE runs stay on disk as recordings (`backend/tests/test_retention.py`, 6). Kept outside the fingerprinted controller files because it does not change any control decision. The soak keeps 3 runs so the window fills early, and leaves the first 4 samples out of the growth checks. The soak's own Windows memory reading was also broken (a 64-bit handle cut to 32 bits) and was fixed.
+  - Attempt 2 (`soak_laptop_slept.json`): memory flat, but the laptop slept from 05:17 to 11:28 (Windows power log); heartbeats stopped and the agent's watchdog installed its verified safe profile, as designed. Long jobs now ask Windows not to sleep (`backend/evaluation/keep_awake.py`, used by the soak and `compare_live`), and the soak checks that the computer stayed awake.
+  - Attempt 3 (`soak.json`): **passed every check**: 30 runs in 61.3 minutes, 0 invalid; backend memory growth −8.8 MB (limit 50), agent +4.6 MB (limit 20), open files, threads and child processes unchanged, no leftover shaping, no stuck leases, no watchdog recoveries, longest gap between runs 2.1 minutes.
+  - The agent's memory still rose slowly (about 0.2 MB per run). Cause: every policy change stored a snapshot of the kernel's read-back text and the applied request, never trimmed. Now the 64 most recent of each are kept (`lab/agent/enforcement.py`, `lab/tests/test_agent_memory.py`, 3); a re-applied policy also becomes the newest again, so a restore rebuilds the right one.
+- **10-seed LIVE comparison · DONE (5 December 2026).** 180 valid runs (3 scenarios × No QoS, fixed baseline, Modes 2–4 × 10 seeds) plus 30 A/A runs, published as `backend/evaluation/results/mode_comparison_live.json`; the earlier 3-seed batch is kept as history. 3 runs were invalid (the agent timed out while other work loaded the laptop) and were measured again with `--resume` on unchanged controller code.
+  - The fixed FQ-CoDel baseline has the lowest 95th-percentile delay on both steady scenarios (2.8 and 5.2 ms against 10.0 and 18.3 ms for Mode 3), beyond the A/A noise (3.1 and 4.3 ms), and never recovers from the drop (682 ms). Modes 2–4 recover in 5.6–6.2 s.
+  - Model 2 verdict on 10 paired seeds: not kept; QoSense ships Mode 3.
+
+## Model 2 trained and measured, 4–5 December 2026 · TESTED
+
+**Offline (`python -m ml.model2.final`, run once).** Splits by collection batch:
+63 runs train, 21 validation, 21 test. Thresholds and calibration were chosen
+on validation; the test runs were scored once. Model 2
+`m2-20261204-803c7f7d` passed all three rules fixed beforehand: within 30
+false alarms per hour it caught more congestion onsets than the rule-based
+early warning (which had no threshold inside that budget), it ranked windows
+better (PR-AUC 0.246 against 0.055), and its calibrated probability beat the
+base rate (Brier 0.032 against 0.036). It is modest: 8 of 20 test onsets
+caught, 6.5 false alarms per hour, a median 2 s ahead, and only 1 in 4 caught
+early enough (4 s) for the controller to act first. Full report:
+`docs/MODEL_2_REPORT.md`. The test split is now spent; the script must not be
+re-run on it.
+
+**Merged into the backend** from the development copy kept apart during the
+collection: congestion predictor (Mode 4 and LIVE only), alarm-driven early
+switch in the policy engine, Safety Guard `prediction_valid` and
+`preemptive_budget` (2 per minute), Mode 4 in the LIVE comparison, build
+`0.2.0-round2`. Laboratory flows now take their device from the scenario plan
+(`app/lab/source.py`), so recorded runs draw on the right devices.
+
+**LIVE comparison, all four modes** (36 runs, 3 per cell, same seeds,
+published in `docs/RESULTS.md`). Model 2 ran in every Mode 4 run: in the disc
+image scenario it raised one high alarm and made one early switch per run; in
+the other two it never alarmed, so Mode 4 behaved as Mode 3 there. Under the
+rule agreed in `ROUND_MAPPING.md` (keep Model 2 only if Mode 4 clearly lowers
+the 95th-percentile delay of calls and games), the paired median favoured
+Mode 3 in all three scenarios (+7.9, +16.1 and +0.7 ms). **Verdict: Model 2 is
+not kept; QoSense ships Mode 3.** Mode 4 stays selectable and replayable,
+labelled with the verdict, on the Results page and in `docs/RESULTS.md`
+(computed by `evaluation/model2_verdict.py`, shared by both). The 10 seeds the
+rule needs to claim a win were not run, because the 3 run already point the
+other way. One observation, not a claim: in the disc image scenario Mode 4 let
+the download move more data (784 MB against 485 MB) while calls still waited
+only about 1 ms.
+
+**Also fixed.** Listing recordings loaded every recording in full: with 351
+laboratory recordings the results page waited over 50 s. Listing now reads
+only each file's summary (same values, tested), the results page reads only
+the curated replays (0.16 s), and only replayed recordings are held in memory.
+
+**Three-dimensional view checked with WebGL, 5 December 2026.** Screenshots
+of a replay with real 3D rendering (software WebGL 2.0): devices, traffic
+types, labels, the download queue and camera rotation all render correctly,
+with no console errors. Fixed from that check: the colour legend covered the
+nearest devices (moved to the empty top-left corner, one line); the Detect
+step counted only flows sending at that instant while Classify counted all
+of them (both now count every flow, with "sending right now" shown apart);
+an inconclusive verification now says why (too few measurements) and that
+the change stays until the next check.
+
+Tests: backend 436, dashboard 74, lab 158 (in WSL); lint and type checks clean.
+
+## Dashboard clarity pass, 4 December 2026 · TESTED
+
+A review of every page as an evaluator would see it. Fixes, all frontend-only unless noted:
+
+| Change | Where | Why |
+|---|---|---|
+| Flow table showed "Unknown" beside a 100 % confidence | `store/useQoSenseStore.ts` | The flow list was stored once at detection and never updated. A classification now updates the flow at once, and the list is re-read from the server every 2 s while snapshots arrive. A user correction is never overwritten |
+| Run clock stayed at 00:00 | `store/useQoSenseStore.ts` | The clock now advances from each snapshot of the current run |
+| Duplicate React keys; events applied twice after a reconnect | `components/primitives.tsx`, store | Path stages keyed by position; an event already held is ignored |
+| Cinematic camera zoomed into nodes; labels grew until they covered the scene | `scene/NetworkTopology3D.tsx`, `scene/nodes.tsx` | One steady overview with bounded drag and zoom (as this table already specified). Labels are fixed-size; rates appear only for the selected device |
+| 2D fallback cut off the Internet node and the nearest devices | `scene/Topology2D.tsx` | Depth axis fitted to the frame |
+| Throughput and latency charts drawn about 20 px tall | `theme/global.css`, `components/charts.tsx` | Side panels keep their height; only the event list absorbs the rest |
+| Truncated or raw mode names ("Classifier o…", "Full qosense") | `lib/modes.ts` | One naming of the four modes, matching `docs/RESULTS.md` |
+| Raw codes (`VIOLATION_MIN_HOLD_NOT_SATISFIED`, `MODEL_NOT_READY`, profile names) | `lib/labels.ts` | Plain names everywhere; the raw code stays as a tooltip; an unknown code is shown as itself, never given an invented meaning |
+| No single place said what the controller is doing | `components/DecisionStory.tsx` | A seven-step strip on the overview (detect, classify, predict, decide, safety check, apply, verify), each line derived from a backend value. A simulated apply never reads as a Linux install |
+| Model 1 probabilities not shown | `panels/observation.tsx` | Per-class probability bars when Model 1 produced them |
+| Outdated "Phase 5 / Round 2" rows and build label | pages; backend dev copy | Rows removed; backend message and build version updated in the Model 2 merge set |
+| Model artifact shown as an absolute Windows path | `pages/pages.tsx`; backend dev copy | Shown relative to `app/`. The API change is in the Model 2 merge set, so the host's folder names are not published |
+| Missing favicon (404), plain loading text | `public/favicon.svg`, `App.tsx` | — |
+
+Tests: `frontend/src/test/clarity.test.tsx` (12 new). Frontend total 55, typecheck and lint clean.
+
+### Unattended evaluation, 4 December 2026 · TESTED
+
+The submitted dashboard is evaluated by someone working alone, with no team member present. It now explains itself:
+
+| Change | Where |
+|---|---|
+| **Start here** page (the default): one-sentence purpose, the measured laboratory result for the main scenario (extra call delay, jitter, classification accuracy, and the download trade-off), two one-click replays of real recorded laboratory runs (the problem, then the fix), how it works in seven steps, and how to read the data-mode badges | `pages/Welcome.tsx` |
+| **Results** page: the published LIVE comparison per scenario, a delay bar per mode, every metric in plain words with its range, a replay button per mode, and an honest reading (rules and Model 1 protect equally; Model 1 classifies better; downloads pay the cost; Mode 4 absent until measured) | `pages/Results.tsx`, `lib/results.ts` |
+| Read-only `GET /api/v1/results/live`: serves the numbers in `evaluation/results/mode_comparison_live.json` unchanged, with a curated recording per cell | `backend/app/api/v1.py`, `tests/test_results_api.py` (3) |
+| **What just happened** captions on the overview, one sentence per event or measured congestion change; a replayed install reads "at recording time", a simulated one "applied to the simulator" | `components/Captions.tsx` |
+| A banner when a run ends (after the problem: "Watch QoSense fix it") so there is no dead end | `components/NextStep.tsx` |
+| Menu grouped: Start here, Network Overview, Results, Run a scenario; the rest under "Engineering detail". Scenario parameters folded under "Advanced settings"; starting a run opens the overview | `components/AppShell.tsx`, `panels/ExperimentRunner.tsx` |
+| Chart axis labels were clipped ("150 ms" drawn as "0ms"); pages now open at their top | `components/charts.tsx`, `components/AppShell.tsx` |
+
+Tests: `frontend/src/test/judge.test.tsx` (11). Frontend total 66; backend API, results and replay tests 51 passed.
+
+## Replay, extra measurements and the Round 1 claims check, 3 December 2026
+
+| Item | Where | Notes |
+|---|---|---|
+| **REPLAY data mode** | `app/replay/`, `GET /api/v1/recordings`, data-source selector in the dashboard | Every LIVE run is recorded (events in order, plus the REST-visible state after each tick). A replay re-publishes them with original timing; every event and value is relabelled `REPLAY`, summaries are marked `[Recorded]`, a recorded `APPLIED` is shown as "Applied (recorded)", and leases and corrections are refused with 409. Recordings are found only by lookup, never by path. 20 tests in `tests/test_replay.py`; mutation-checked |
+| **`APPLIED` can never be `SIMULATION`** | `EnforcementResult` validator | Only a real read-back (LIVE) or the record of one (REPLAY) |
+| **Persistent agent connection** | `app/lab/client.py` | One pooled keep-alive connection per client; a test against a real local server counts 1 connection for 20 requests (the old code: 20) |
+| **Call and game packet loss, bulk stall seconds, fairness between streams** | `evaluation/compare_live.py` | Scored from the generators' own counts and the lab plan; the controller sees neither. Needed to check the submission's targets |
+| **`./demo.sh <scenario>`** | repository root | One command per scenario in Modes 1, 2 and 3 on the laboratory, as the submission described |
+| **Round 1 claims check** | `docs/ROUND1_CLAIMS_CHECK.md`, `evaluation/report_claims.py` | Every claim and target of the submission against the prototype; verdicts computed from measured results, thresholds read from the code |
+| **`app/config.py` in the code fingerprint** | `evaluation/code_fingerprint.py` | A changed default (hold time, step limit) now marks LIVE results stale too |
+
+## Gateway-only measurement, watchdog and fault injection, 3 December 2026
+
+Prompted by the Round 2 Technical Recommendation (Rev. 2). Every item was
+confirmed in the code before it was changed, and every fix has a test that
+fails when the fix is removed.
+
+| Finding | Evidence | Fix |
+|---|---|---|
+| **The controller could see the emulated provider's queue** (Recommendation R13) | `LabSource._direction_sample` reported the download queue as `max(gateway, bottleneck)`; the same merge existed in the simulator | The controller, the capacity estimator, the dashboard and any future model see the gateway's own queue only. The provider's queues (now both directions) are returned separately as `emulator_truth`, for labels and validation. Bufferbloat is judged from delay, as a real gateway must. Tests: `test_lab_source_boundary.py`, `TestEmulatorTruthBoundary` |
+| **Offered rate was a copy of served rate** (R13) | `offered_bps=served_mbps` in LIVE | Offered and served are measured per direction from the gateway's own interface counters (`direction_rates`). Real kernel test: download offered ≥ served under shaping |
+| **The watchdog was never connected** | `Watchdog.check()` had no caller; nothing installed the known-safe profile; the watchdog ran inside the process it was meant to watch | Moved to the laboratory agent (`lab/agent/watchdog.py`): arms on a verified controller policy, installs the known-safe profile after 3 s without a heartbeat and verifies it, or removes shaping and verifies that. Removes shaping left by an earlier agent at start-up. The controller heartbeats after every completed LIVE tick and resynchronises after a recovery |
+| **The measurement-freshness check could never fail** | The runtime passed `measurement_age_seconds=0.0` to the Safety Guard | The real age of the last tick with a usable delay measurement is passed |
+| **A silent probe read as zero delay** | An empty probe window produced `added_delay_ms = 0.0`, which the capacity estimator would treat as headroom | Ticks carry `measurement_valid`; invalid ticks feed neither the capacity estimator nor the decision and verification windows |
+| **A failed rollback was reported as a rollback** | On a `tc` error mid-apply the agent returned `FAILED_ROLLED_BACK` without checking the restore; with a persistent fault the gateway was left half-configured | `FAILED_ROLLED_BACK` only when the restore is verified; otherwise shaping is removed, verified, and `FAILED_SAFE_MODE` returned |
+| **Traffic-control changes were not serialised** | API requests and (now) watchdog recovery run on different threads | One lock (`TC_LOCK`) around apply, restore and clear |
+| **A results file could predate its own code** | The stale-results warning compared file times with the results file's *end*; code edited during a batch went unnoticed | `compare_live` records a hash of every controller source file at the batch's start; the report names every file that differs |
+
+**Fault injection** (`docs/RESULTS.md`): a LIVE controller process killed
+mid-run was replaced by the verified safe profile 2.45 s after the kill (3.09 s
+after its last heartbeat; apply and read-back 84 ms), with probe delay
+unchanged at 18.4 ms. An agent restarted with a policy installed removed it and
+verified the gateway unshaped 22 ms after starting. The root suite repeats
+heartbeat silence, a read-back mismatch, transient and persistent `tc` errors
+and orphaned shaping against the real kernel.
+
 ## Realistic laboratory traffic, 3 December 2026
 
 Streams are now on/off and web flows bursty with small segments (see
-`lab/README.md`). The 27-run LIVE batch on this traffic (`docs/RESULTS.md`) is
-the first in which Model 1 shows a measurable QoS gain over the rules on real
-hardware:
+`lab/README.md`). **Superseded:** this batch ran while the controller could
+still see the emulated provider's queue (limitation 18). On the current code
+the delay comparison is mixed; see `docs/RESULTS.md`. On this traffic, at the
+time, Model 1 showed a QoS gain over the rules:
 
 | Scenario | Rules (Mode 2) | Model 1 (Mode 3) |
 |---|---|---|
@@ -251,8 +541,8 @@ below the link, because its 15% lead exceeds the 10% material threshold.
    macro-F1 0.823 against 0.587 for the rules (it was 0.569 against 0.472);
    web is recognised 100% of the time (was 0.2%). Streaming is still often
    taken for bulk (recall 0.444), mostly while a download competes and the
-   player's bursts stretch into continuous transfer. Model 2 is not trained
-   (Phase 5, Round 2).
+   player's bursts stretch into continuous transfer. Model 2 is trained and
+   measured but not kept: Mode 4 did not beat Mode 3 in the laboratory.
 2. **Policy weights are untuned.** They are documented, versioned and
    defensible, but they have not been validated against held-out experiments.
    That is Round 2 work.
@@ -383,13 +673,20 @@ below the link, because its 15% lead exceeds the 10% material threshold.
 17. **Delay cannot be attributed to a direction.** Only round-trip probes
    exist, so upload is not shaped below the link at all (see the table above).
    One-way delay probes (timestamped UDP) would allow upload shaping.
-18. **The laboratory source feeds the provider's queue depth to the
-   controller.** `app/lab/source.py` reports the larger of the gateway and
-   provider queues, while the agent's own documentation says the provider queue
-   is for the record only. A real gateway cannot see its provider's queue. The
-   capacity estimator no longer uses occupancy as evidence, but the value is
-   still published and used by verification.
+18. ~~**The laboratory source feeds the provider's queue depth to the
+   controller.**~~ Resolved 3 December 2026: the controller sees the gateway's
+   own queue only; the provider's queues are kept as `emulator_truth`.
 19. **The simulator does not model acknowledgement traffic**, which is why it
    missed the upload starvation the laboratory showed.
-20. **Recovery takes about 16 to 20 s on the laboratory** after a large drop,
+20. **Recovery takes about 13 to 18 s on the laboratory** after a large drop,
    and the link's return to a higher rate is found only by gradual probing.
+21. **The controller opens a new connection for every agent request.**
+   `app/lab/client.py` uses one-shot `httpx.request` calls. Over a 55-minute
+   batch on Windows this exhausted local ports once, and one heartbeat failed
+   (`WinError 10048`); far below the watchdog's 3 s threshold, but a
+   persistent connection pool is the fix. Not changed yet, so the current
+   LIVE results still match their recorded controller code.
+22. **Mode 2 against Mode 3 on delay is not settled.** After the measurement
+   fixes, each mode wins some delay metrics and the gaps mostly sit inside the
+   spread of three repeats. Ten or more paired seeds per cell (Recommendation
+   P0-12) are needed before claiming either is better.

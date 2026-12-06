@@ -26,9 +26,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import logging
 import statistics
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.config import Settings
@@ -38,10 +40,17 @@ from app.control.congestion import CongestionPredictor
 from app.control.enforcement import LabAgentEnforcer, SimulatedEnforcer
 from app.control.intent import IntentManager
 from app.control.observer import FlowObserver
-from app.control.policy_engine import DELAY_SENSITIVE_CLASSES, PolicyEngine, PolicyInputs
+from app.control.policy_engine import (
+    DELAY_SENSITIVE_CLASSES,
+    PolicyEngine,
+    PolicyInputs,
+    new_policy_id,
+)
 from app.control.safety_guard import SafetyGuard, apply_safety_result
 from app.control.verification import MeasurementWindow, Verifier, Watchdog
 from app.domain.enums import (
+    CAKE_MODES,
+    SINGLE_QUEUE_BASELINES,
     CalibrationStatus,
     ClassificationDecision,
     ClassificationSource,
@@ -53,6 +62,7 @@ from app.domain.enums import (
     ExperimentMode,
     ExperimentStatus,
     PolicyProfile,
+    QueueDiscipline,
     RiskBand,
     TrafficClass,
     VerificationOutcome,
@@ -73,21 +83,58 @@ from app.domain.metrics import (
     FlowState,
     MetricsSnapshot,
 )
-from app.domain.policy import PolicyHistoryEntry, PolicyProposal
+from app.domain.policy import (
+    AutorateRange,
+    ClassAllocation,
+    PolicyHistoryEntry,
+    PolicyProposal,
+    SafetyCheck,
+    SafetyCheckResult,
+)
 from app.domain.topology import Topology
 from app.lab.client import LabAgentClient, LabAgentError
 from app.lab.source import LabDataSource
 from app.models.registry import MODEL_1, MODEL_2, ModelRegistry
+from app.replay.recording import (
+    PRIVILEGED_SUFFIX,
+    SUFFIX,
+    PrivilegedRecorder,
+    RecordingLibrary,
+    RunRecorder,
+    recording_id_for,
+    runtime_view,
+)
+from app.replay.runtime import ReplayRuntime
 from app.runtime.event_bus import EventBus
 from app.simulation.engine import SimulationEngine, jain_fairness_index
 from app.simulation.scenarios import build_topology, clamp_parameters, get_scenario
 
+logger = logging.getLogger("qosense.runtime")
+
 _experiment_counter = itertools.count(1)
 
 # How often the controller evaluates a policy, in seconds. Slower than the
-# metric tick on purpose: the policy engine reacts to a trend, not to one
-# sample.
+# simulator's 0.2 s tick on purpose: the policy engine reacts to a trend, not
+# to one sample. In the laboratory it is one evaluation per 1 s tick.
 POLICY_EVALUATION_INTERVAL_SECONDS = 1.0
+# A tick may arrive up to this fraction of a tick early and still count. In the
+# laboratory, elapsed time comes from the agent's clock and ticks arrive a few
+# milliseconds under 1 s apart. Without a tolerance every other tick missed
+# the interval, so the controller decided about every 2 s (median gap 1.94 s,
+# 67% of gaps over 1.5 s, 3 December 2026), slowing its reaction to a
+# warning. Half a tick leaves the simulator's evaluations exactly where they
+# were (every fifth 0.2 s tick).
+POLICY_EVALUATION_TOLERANCE_TICKS = 0.5
+
+
+def policy_evaluation_due(
+    elapsed_seconds: float, last_evaluation_seconds: float, tick_seconds: float
+) -> bool:
+    """Whether a policy evaluation is due on a tick at ``elapsed_seconds``."""
+    return (
+        elapsed_seconds - last_evaluation_seconds
+        >= POLICY_EVALUATION_INTERVAL_SECONDS - POLICY_EVALUATION_TOLERANCE_TICKS * tick_seconds
+    )
 # Consecutive UNKNOWN windows a confidently classified flow is held through.
 CLASS_HOLD_WINDOWS = 5
 # How often an unavailable-model congestion prediction record is republished,
@@ -95,6 +142,10 @@ CLASS_HOLD_WINDOWS = 5
 CONGESTION_PREDICTION_INTERVAL_SECONDS = 2.0
 # How long a laboratory agent health answer is reused before asking again.
 LAB_HEALTH_CACHE_SECONDS = 5.0
+# ADAPTIVE_CAKE: cake-autorate may move each rate between this share of the
+# plan rate and the plan rate itself, starting from the fixed baseline's rate.
+# The floor sits well below the laboratory's deepest drop (100 to 20 Mbps).
+AUTORATE_MIN_FRACTION = 0.1
 
 
 class LiveModeUnavailable(RuntimeError):
@@ -148,6 +199,42 @@ def _mode_availability(mode: ExperimentMode, registry: ModelRegistry) -> ModeAva
             requires=[],
             detail="Reference condition. The controller observes but never shapes.",
         )
+    if mode is ExperimentMode.FIXED_SHAPING:
+        return ModeAvailability(
+            mode=mode,
+            available=True,
+            degraded=False,
+            requires=["FQ-CoDel shaper"],
+            detail=(
+                "Baseline. Every flow shares one fair queue (FQ-CoDel) at a fixed share of "
+                "the plan rate, set once and never changed. No classification, no capacity "
+                "estimate, no adaptation."
+            ),
+        )
+    if mode is ExperimentMode.FIXED_CAKE:
+        return ModeAvailability(
+            mode=mode,
+            available=True,
+            degraded=False,
+            requires=["Ubuntu laboratory agent", "CAKE queue (sch_cake)"],
+            detail=(
+                "Baseline, laboratory only. Every flow shares one CAKE queue at a fixed share "
+                "of the plan rate, set once and never changed. This is what a home router "
+                "with smart queueing does. No classification, no capacity estimate."
+            ),
+        )
+    if mode is ExperimentMode.ADAPTIVE_CAKE:
+        return ModeAvailability(
+            mode=mode,
+            available=True,
+            degraded=False,
+            requires=["Ubuntu laboratory agent", "CAKE queue (sch_cake)", "cake-autorate"],
+            detail=(
+                "Baseline, laboratory only. One CAKE queue whose rate the open-source "
+                "cake-autorate script moves up and down from its own delay pings. No "
+                "classification; QoSense's estimator is not used."
+            ),
+        )
     if mode is ExperimentMode.TRADITIONAL_ADAPTIVE:
         return ModeAvailability(
             mode=mode,
@@ -186,12 +273,14 @@ def _mode_availability(mode: ExperimentMode, registry: ModelRegistry) -> ModeAva
         degraded=not (ready_1 and ready_2),
         requires=["Model 1 traffic classifier", "Model 2 congestion predictor"],
         detail=(
-            "Both models are loaded."
+            "Both models are loaded. Model 2 was trained on laboratory runs, so it predicts "
+            "only on LIVE data; in SIMULATION this mode behaves as Mode 3."
             if ready_1 and ready_2
             else (
-                "Model 1 (Phase 4) and Model 2 (Phase 5, Round 2) are not trained in this "
-                "build. Flows take the safe UNKNOWN fallback and no congestion prediction "
-                "is produced. This run must not be presented as a working Mode 4 result."
+                "Model 2 has not passed its offline tests in this build"
+                + ("" if ready_1 else ", and Model 1 is not loaded")
+                + ". No congestion prediction is produced, so this run must not be presented "
+                "as a working Mode 4 result."
             )
         ),
     )
@@ -278,7 +367,9 @@ class ExperimentRuntime:
                 parameters=parameters,
                 duration_seconds=duration,
                 tick_seconds=self.tick_seconds,
-                queue_limit_packets=scenario.queue_limit_packets,
+                queue_limit_packets=int(
+                    parameters.get("queue_limit_packets", scenario.queue_limit_packets)
+                ),
             )
         else:
             self.tick_seconds = settings.tick_seconds
@@ -292,7 +383,12 @@ class ExperimentRuntime:
         self.topology: Topology = build_topology(scenario, request.data_mode)
         self.observer = FlowObserver()
         self.classifier = TrafficClassifier(registry)
-        self.congestion_predictor = CongestionPredictor(registry)
+        self.congestion_predictor = CongestionPredictor(
+            registry, request.mode, request.data_mode
+        )
+        # Elapsed times of applied early switches (Mode 4), for the budget.
+        self._preemptive_applied: list[float] = []
+        self._last_published_band: RiskBand | None = None
         self.capacity = {
             Direction.DOWNLOAD: CapacityEstimator(settings, Direction.DOWNLOAD),
             Direction.UPLOAD: CapacityEstimator(settings, Direction.UPLOAD),
@@ -304,6 +400,15 @@ class ExperimentRuntime:
         )
         self.verifier = Verifier(settings)
         self.watchdog = Watchdog()
+        # Recoveries the agent's watchdog had already made before this run.
+        self._agent_watchdog_recoveries: int | None = None
+        # When the last tick with a usable delay measurement was taken. The
+        # Safety Guard refuses changes once this is too old.
+        self._last_valid_measurement_at: datetime | None = None
+        # Every LIVE run is recorded for REPLAY. Never consulted by the
+        # controller; a recording failure never reaches the run.
+        self._recorder: RunRecorder | None = None
+        self._privileged: PrivilegedRecorder | None = None
         self.intents = IntentManager(settings)
 
         self.flow_states: dict[str, FlowState] = {}
@@ -501,7 +606,51 @@ class ExperimentRuntime:
             summary=summary,
             severity=severity,
         )
+        if self._recorder is not None:
+            self._recorder.event(self.engine.elapsed_seconds, event.model_dump(mode="json"))
         return event.event_id
+
+    def _start_recording(self) -> None:
+        if not (self.live and self.settings.record_live_runs) or self._recorder is not None:
+            return
+        now = datetime.now(UTC)
+        recording_id = recording_id_for(
+            self.experiment_id, self.config.scenario_id, self.config.mode.value, now
+        )
+        try:
+            path = Path(self.settings.recordings_dir) / (recording_id + SUFFIX)
+            self._recorder = RunRecorder(path)
+            # Emulator truth goes to its own file: labels for Model 2, never
+            # served by replay and never read by the controller.
+            self._privileged = PrivilegedRecorder(
+                Path(self.settings.recordings_dir) / (recording_id + PRIVILEGED_SUFFIX)
+            )
+            self._recorder.header(
+                recording_id=recording_id,
+                recorded_at=now.isoformat(),
+                experiment_id=self.experiment_id,
+                data_mode=self.data_mode.value,
+                build_version=self.settings.build_version,
+                config=self.config.model_dump(mode="json"),
+                topology=self.topology.model_dump(mode="json"),
+            )
+        except OSError as exc:
+            logger.warning("could not start recording %s: %s", recording_id, exc)
+            self._recorder = None
+
+    def _record_frame(self, elapsed_seconds: float) -> None:
+        if self._recorder is None:
+            return
+        if self._privileged is not None:
+            self._privileged.tick(
+                elapsed_seconds, getattr(self.engine, "last_emulator_truth", None)
+            )
+        try:
+            self._recorder.frame(elapsed_seconds, runtime_view(self))
+        except Exception:  # noqa: BLE001 - a recording must never break the run
+            logger.exception("recording frame failed; recording stopped")
+            self._recorder.close()
+            self._recorder = None
 
     def start(self) -> None:
         if self.status is ExperimentStatus.RUNNING:
@@ -513,6 +662,7 @@ class ExperimentRuntime:
                 self.engine.start()
                 self._lab_started = True
                 self.notes.extend(self.engine.notes)
+                self._start_recording()
             except LabAgentError as exc:
                 self.status = ExperimentStatus.FAILED
                 self._publish(
@@ -577,6 +727,17 @@ class ExperimentRuntime:
             ),
             EventSeverity.SUCCESS,
         )
+        if self._privileged is not None:
+            self._privileged.close()
+            self._privileged = None
+        if self._recorder is not None:
+            try:
+                self._recorder.close(
+                    state=self.state().model_dump(mode="json"),
+                    report=self.report().model_dump(mode="json"),
+                )
+            finally:
+                self._recorder = None
 
     # ------------------------------------------------------------------
     # Tick
@@ -587,6 +748,8 @@ class ExperimentRuntime:
         result = self.engine.step()
         now = result.timestamp
         self.watchdog.heartbeat(now)
+        if self.live:
+            self._notice_agent_watchdog(result)
 
         # 1. Observe, and classify when a feature window closes.
         self.observer.observe_tick(
@@ -636,8 +799,15 @@ class ExperimentRuntime:
                     ),
                 )
 
-        # 2. Capacity estimation from observed delivery and delay only.
+        if result.measurement_valid:
+            self._last_valid_measurement_at = now
+
+        # 2. Capacity estimation from observed delivery and delay only. A tick
+        # without a delay measurement says nothing about the link: its zero
+        # delay would read as headroom and invite probing upward.
         for direction, sample in result.directions.items():
+            if not result.measurement_valid:
+                break
             self.capacity[direction].observe(
                 served_mbps=sample.served_bps / 1_000_000.0,
                 offered_mbps=sample.offered_bps / 1_000_000.0,
@@ -654,11 +824,17 @@ class ExperimentRuntime:
         # the classes the controller assigned, and they take effect from the
         # next tick, as a connection mark would.
         self._update_flow_states(result, now)
+        # The fixed-shaping baseline marks nothing: every flow shares one queue.
         self.engine.set_flow_marks(
-            {flow_id: state.traffic_class for flow_id, state in self.flow_states.items()}
+            {}
+            if self.config.mode in SINGLE_QUEUE_BASELINES
+            else {flow_id: state.traffic_class for flow_id, state in self.flow_states.items()}
         )
         snapshot = self._build_snapshot(result, now)
         self.latest_snapshot = snapshot
+        # Model 2 sees this tick's snapshot before any decision on it (Mode 4,
+        # LIVE only; otherwise it records that it is unavailable).
+        self.congestion_predictor.observe(self.experiment_id, snapshot)
         self._record_samples(snapshot, result)
         self._publish(
             EventType.METRICS_SNAPSHOT,
@@ -688,11 +864,14 @@ class ExperimentRuntime:
             )
 
         # 4. Model 2 state, republished periodically so the interface stays current.
+        latest_band = self.congestion_predictor.predict_congestion(self.experiment_id).risk_band
         if (
             result.elapsed_seconds - self._last_prediction_publish
             >= CONGESTION_PREDICTION_INTERVAL_SECONDS
+            or latest_band is not self._last_published_band
         ):
             self._last_prediction_publish = result.elapsed_seconds
+            self._last_published_band = latest_band
             prediction = self.congestion_predictor.predict_congestion(self.experiment_id)
             self._publish(
                 EventType.CONGESTION_PREDICTED,
@@ -705,13 +884,22 @@ class ExperimentRuntime:
             )
 
         # 5. Rolling measurement window, then policy evaluation on its cadence.
-        self._accumulate_window(self._rolling_window, result, snapshot)
-        if self._pending_verification is not None:
-            self._accumulate_window(self._pending_verification[2], result, snapshot)
+        # Placeholder zeros from a missing measurement stay out of both the
+        # decision window and any before/after verification window.
+        if result.measurement_valid:
+            self._accumulate_window(self._rolling_window, result, snapshot)
+            if self._pending_verification is not None:
+                self._accumulate_window(self._pending_verification[2], result, snapshot)
 
-        if self.config.mode is not ExperimentMode.NO_QOS and (
-            result.elapsed_seconds - self._last_policy_eval
-            >= POLICY_EVALUATION_INTERVAL_SECONDS
+        if self.config.mode in SINGLE_QUEUE_BASELINES:
+            # Installed once, retried on the normal cadence only if it failed.
+            if self.current_profile is None and policy_evaluation_due(
+                result.elapsed_seconds, self._last_policy_eval, self.tick_seconds
+            ):
+                self._last_policy_eval = result.elapsed_seconds
+                self._install_fixed_shaping(result, now)
+        elif self.config.mode is not ExperimentMode.NO_QOS and policy_evaluation_due(
+            result.elapsed_seconds, self._last_policy_eval, self.tick_seconds
         ):
             self._last_policy_eval = result.elapsed_seconds
             self._evaluate_policy(result, now)
@@ -731,8 +919,59 @@ class ExperimentRuntime:
             )
             self._last_policy_eval = -POLICY_EVALUATION_INTERVAL_SECONDS
 
+        # 8. Tell the agent's watchdog this tick completed. Only after the
+        # whole tick, so a controller that hangs part-way stops the heartbeat.
+        if self.live and self._lab_started:
+            self.engine.heartbeat()
+
+        self._record_frame(result.elapsed_seconds)
+
         if self.engine.is_finished:
             self.stop(completed=True)
+
+    def _measurement_age_seconds(self, now: datetime) -> float:
+        """Age of the newest usable measurement; infinite if there never was one."""
+        if self._last_valid_measurement_at is None:
+            return float("inf")
+        return max(0.0, (now - self._last_valid_measurement_at).total_seconds())
+
+    def _notice_agent_watchdog(self, result) -> None:  # noqa: ANN001
+        """Resynchronise if the agent's watchdog replaced our policy.
+
+        The watchdog installs the known-safe profile on its own when our
+        heartbeats stop. When the controller comes back it must not go on
+        believing its earlier policy is installed: that would make its next
+        decisions, and any claim of what is applied, wrong.
+        """
+        state = getattr(self.engine, "last_watchdog", None)
+        if not state:
+            return
+        count = int(state.get("recovery_count") or 0)
+        if self._agent_watchdog_recoveries is None:
+            self._agent_watchdog_recoveries = count
+            return
+        if count <= self._agent_watchdog_recoveries:
+            return
+        self._agent_watchdog_recoveries = count
+        recovery = state.get("last_recovery") or {}
+        self.watchdog.record_external_recovery()
+        self.enforcer.forget_installed()
+        self.current_profile = None
+        self._installed_marks = {}
+        self._pending_verification = None
+        # Re-evaluate at once rather than on the normal cadence.
+        self._last_policy_eval = -POLICY_EVALUATION_INTERVAL_SECONDS
+        self._publish(
+            EventType.WATCHDOG_ALERT,
+            {"agent_watchdog": state, "recovery": recovery},
+            (
+                "The laboratory agent's watchdog installed the known-safe profile after "
+                f"{recovery.get('heartbeat_silence_seconds', '?')} s without a controller "
+                f"heartbeat ({recovery.get('outcome', 'outcome unknown')}). "
+                "The controller has resynchronised and will re-evaluate."
+            ),
+            EventSeverity.CRITICAL,
+        )
 
     # ------------------------------------------------------------------
 
@@ -794,6 +1033,7 @@ class ExperimentRuntime:
         download = result.directions[Direction.DOWNLOAD]
         upload = result.directions[Direction.UPLOAD]
         capacity = self.capacity[Direction.DOWNLOAD].current(now)
+        valid = result.measurement_valid
 
         per_direction = [
             DirectionMetrics(
@@ -805,10 +1045,13 @@ class ExperimentRuntime:
                 # discover, so publishing it would make the estimator untestable.
                 link_rate_mbps=None,
                 utilization_percent=None,
-                queue_bytes=round(d.backlog_bits / 8.0, 2),
+                # The gateway's own queue only. The simulator's physical
+                # backlog includes the provider's buffer, which a real
+                # gateway, and so this dashboard, cannot see.
+                queue_bytes=round(d.gateway_backlog_bits / 8.0, 2),
                 queue_packets=d.queue_packets,
                 queue_occupancy_percent=round(d.queue_occupancy_percent, 3),
-                queue_delay_ms=round(d.queue_delay_ms, 3),
+                queue_delay_ms=round(d.gateway_probe_delay_ms, 3),
                 dropped_packets=d.dropped_packets,
             )
             for d in (download, upload)
@@ -823,11 +1066,13 @@ class ExperimentRuntime:
             upload_mbps=round(upload.served_bps / 1_000_000.0, 4),
             usable_capacity_mbps=capacity.usable_capacity_mbps,
             capacity_quality=capacity.quality,
-            rtt_ms=round(result.rtt_ms, 3),
+            # A tick without a usable probe reports nothing, not zero: the
+            # dashboard shows a dash and a recording stores it as missing.
+            rtt_ms=round(result.rtt_ms, 3) if valid else None,
             idle_baseline_rtt_ms=round(result.idle_baseline_rtt_ms, 3),
-            added_delay_ms=round(result.added_delay_ms, 3),
-            jitter_ms=round(result.jitter_ms, 3),
-            packet_loss_percent=round(result.packet_loss_percent, 4),
+            added_delay_ms=round(result.added_delay_ms, 3) if valid else None,
+            jitter_ms=round(result.jitter_ms, 3) if valid else None,
+            packet_loss_percent=round(result.packet_loss_percent, 4) if valid else None,
             queue_packets=download.queue_packets,
             queue_occupancy_percent=round(download.queue_occupancy_percent, 3),
             active_flows=len([s for s in result.flows if s.active]),
@@ -906,6 +1151,154 @@ class ExperimentRuntime:
     # ------------------------------------------------------------------
     # Policy
     # ------------------------------------------------------------------
+
+    def fixed_shaping_rates(self) -> tuple[float, float, float, float]:
+        """Plan rates and the fixed shaped rates (download, upload, then shaped).
+
+        The plan rate is the scenario's starting link speed: the number a
+        person would type into a router's settings. It is read once, at the
+        start; a later change in the link (a drop) is never seen, which is
+        exactly what a fixed setting does.
+        """
+        params = self.config.parameters
+        plan_down = float(
+            params.get("bottleneck_download_mbps", self.scenario.default_download_mbps)
+        )
+        plan_up = float(params.get("bottleneck_upload_mbps", self.scenario.default_upload_mbps))
+        fraction = self.settings.fixed_shaping_fraction
+        return plan_down, plan_up, round(plan_down * fraction, 4), round(plan_up * fraction, 4)
+
+    def _install_fixed_shaping(self, result, now: datetime) -> None:  # noqa: ANN001
+        """The fixed-shaping baseline: one FQ-CoDel queue at a fixed rate, once.
+
+        It is the same single-class shape as the watchdog's known-safe profile,
+        so the laboratory agent's own validation applies unchanged. The Safety
+        Guard's adaptive checks (hold time, step size, capacity freshness) do
+        not apply to a setting that never changes and reads no estimate.
+        """
+        plan_down, plan_up, down, up = self.fixed_shaping_rates()
+        fraction = self.settings.fixed_shaping_fraction
+        mode = self.config.mode
+        queue = (
+            QueueDiscipline.CAKE if mode in CAKE_MODES else QueueDiscipline.HTB_FQ_CODEL
+        )
+        autorate = (
+            AutorateRange(
+                min_download_mbps=round(plan_down * AUTORATE_MIN_FRACTION, 4),
+                max_download_mbps=plan_down,
+                min_upload_mbps=round(plan_up * AUTORATE_MIN_FRACTION, 4),
+                max_upload_mbps=plan_up,
+            )
+            if mode is ExperimentMode.ADAPTIVE_CAKE
+            else None
+        )
+        name, explanation = {
+            ExperimentMode.FIXED_SHAPING: (
+                "Fixed shaping",
+                f"Fixed-shaping baseline: every flow shares one fair queue (FQ-CoDel) at "
+                f"{fraction:.0%} of the plan rate ({down:g} of {plan_down:g} Mbps down). "
+                "It is set once and never changed, and nothing is classified.",
+            ),
+            ExperimentMode.FIXED_CAKE: (
+                "Fixed CAKE",
+                f"Fixed CAKE baseline: every flow shares one CAKE queue at {fraction:.0%} "
+                f"of the plan rate ({down:g} of {plan_down:g} Mbps down). It is set once "
+                "and never changed, and nothing is classified.",
+            ),
+            ExperimentMode.ADAPTIVE_CAKE: (
+                "Adaptive CAKE",
+                f"Adaptive CAKE baseline: one CAKE queue starting at {down:g} Mbps down; "
+                f"cake-autorate then moves it between {autorate.min_download_mbps:g} and "
+                f"{plan_down:g} Mbps from its own delay pings. Nothing is classified and "
+                "QoSense's capacity estimate is not used."
+                if autorate is not None
+                else "",
+            ),
+        }[mode]
+
+        def one_queue(rate: float) -> list[ClassAllocation]:
+            return [
+                ClassAllocation(
+                    traffic_class=TrafficClass.UNKNOWN,
+                    ceiling_mbps=rate,
+                    guaranteed_floor_mbps=0.0,
+                    share_of_capacity_percent=100.0,
+                )
+            ]
+
+        proposal = PolicyProposal(
+            policy_id=new_policy_id(),
+            experiment_id=self.experiment_id,
+            profile=PolicyProfile.CONSERVATIVE_SAFE,
+            created_at=now,
+            data_mode=self.data_mode,
+            reason_codes=[mode.value],
+            explanation=explanation,
+            class_allocations=one_queue(down),
+            upload_class_allocations=one_queue(up),
+            based_on_capacity_mbps=down,
+            based_on_upload_capacity_mbps=up,
+            queue=queue,
+            autorate=autorate,
+        )
+        proposal = apply_safety_result(
+            proposal,
+            SafetyCheckResult(
+                accepted=True,
+                checks=[
+                    SafetyCheck(
+                        name="fixed_baseline_profile",
+                        passed=True,
+                        detail=(
+                            "One class at a fixed rate, the same shape as the known-safe "
+                            "profile. Validated again by the laboratory agent in LIVE."
+                        ),
+                    )
+                ],
+                evaluated_at=now,
+            ),
+        )
+        self.current_proposal = proposal
+        self._publish(
+            EventType.POLICY_PROPOSED,
+            proposal.model_dump(mode="json"),
+            f"{name} baseline: one queue, nothing classified.",
+        )
+        if self.live:
+            self.enforcer.set_flow_selectors([])
+        enforcement = self.enforcer.apply_policy(proposal)
+        self.policy_history.append(PolicyHistoryEntry(proposal=proposal, enforcement=enforcement))
+        if enforcement.status not in (EnforcementStatus.SIMULATED, EnforcementStatus.APPLIED):
+            self._publish(
+                EventType.SYSTEM_ERROR,
+                enforcement.model_dump(mode="json"),
+                f"The {name.lower()} baseline could not be installed; it will be retried.",
+                EventSeverity.CRITICAL,
+            )
+            return
+        self.current_profile = proposal.profile
+        self.last_policy_change_elapsed = result.elapsed_seconds
+        self.policy_changes += 1
+        self.shaped_total_mbps = down
+        self._publish(
+            EventType.POLICY_APPLIED,
+            enforcement.model_dump(mode="json"),
+            (
+                f"{name} installed in {enforcement.apply_duration_ms:.2f} ms "
+                + (
+                    "and confirmed by reading real Linux traffic control state back."
+                    if enforcement.status is EnforcementStatus.APPLIED
+                    else "on the simulator. This is a simulated application, not live "
+                    "Linux traffic control."
+                )
+            ),
+            EventSeverity.SUCCESS,
+        )
+        self._publish(
+            EventType.ENFORCEMENT_VERIFIED,
+            (enforcement.read_back.model_dump(mode="json") if enforcement.read_back else {}),
+            "Read-back matches the intended shaping state.",
+        )
 
     def _evaluate_policy(self, result, now: datetime) -> None:
         download_capacity = self.capacity[Direction.DOWNLOAD].current(now)
@@ -1043,7 +1436,7 @@ class ExperimentRuntime:
             capacity=download_capacity,
             current_allocations=self.enforcer.installed_allocations,
             seconds_since_policy_change=seconds_since_change,
-            measurement_age_seconds=0.0,
+            measurement_age_seconds=self._measurement_age_seconds(now),
             bulk_demand_mbps=class_demand.get(TrafficClass.BULK, 0.0),
             intent_valid=bool(active_leases),
             intent_present=bool(active_leases),
@@ -1051,6 +1444,10 @@ class ExperimentRuntime:
             is_policy_change=is_change,
             now=now,
             tightening=resize and tightening,
+            prediction=prediction,
+            preemptive_switches_last_minute=sum(
+                1 for at in self._preemptive_applied if result.elapsed_seconds - at < 60.0
+            ),
         )
         proposal = apply_safety_result(proposal, safety)
         self.current_proposal = proposal
@@ -1108,6 +1505,8 @@ class ExperimentRuntime:
             self.current_profile = proposal.profile
             self.last_policy_change_elapsed = result.elapsed_seconds
             self.policy_changes += 1
+            if proposal.preemptive:
+                self._preemptive_applied.append(result.elapsed_seconds)
             self.shaped_total_mbps = proposal.based_on_capacity_mbps or sum(
                 a.ceiling_mbps for a in proposal.class_allocations
             )
@@ -1351,8 +1750,12 @@ class ExperimentManager:
         self.settings = settings
         self.registry = registry
         self.bus = bus
-        self._runs: dict[str, ExperimentRuntime] = {}
+        self._runs: dict[str, Any] = {}  # ExperimentRuntime or ReplayRuntime
         self._next_tick: dict[str, float] = {}
+        self.library = RecordingLibrary(
+            Path(settings.curated_replays_dir) if settings.curated_replays_dir else None,
+            Path(settings.recordings_dir) if settings.recordings_dir else None,
+        )
         self._lab_health: Any = None
         self._lab_health_at = 0.0
         self._loop_task: asyncio.Task[None] | None = None
@@ -1380,7 +1783,10 @@ class ExperimentManager:
         if self._lab_health is not None and now - self._lab_health_at < LAB_HEALTH_CACHE_SECONDS:
             return self._lab_health
         client = LabAgentClient(self.settings.lab_agent_url, self.settings.lab_agent_token)
-        self._lab_health = client.health()
+        try:
+            self._lab_health = client.health()
+        finally:
+            client.close()
         self._lab_health_at = now
         return self._lab_health
 
@@ -1401,7 +1807,14 @@ class ExperimentManager:
             return False, health.detail
         return True, "A laboratory agent is connected."
 
-    def create(self, request: ExperimentCreateRequest) -> ExperimentRuntime:
+    def create(self, request: ExperimentCreateRequest) -> Any:
+        if request.data_mode is DataMode.REPLAY:
+            # A recording id is only ever resolved by lookup in the library.
+            recording = self.library.get(request.recording_id or "")
+            self._check_capacity()
+            replay = ReplayRuntime(recording, self.bus, speed=request.replay_speed)
+            self._runs[replay.experiment_id] = replay
+            return replay
         if request.data_mode is DataMode.LIVE:
             # LIVE is only offered when an agent is genuinely there. The
             # interface must never present a live badge it cannot back up.
@@ -1409,6 +1822,12 @@ class ExperimentManager:
             if not available:
                 raise LiveModeUnavailable(reason)
 
+        self._check_capacity()
+        runtime = ExperimentRuntime(request, self.settings, self.registry, self.bus)
+        self._runs[runtime.experiment_id] = runtime
+        return runtime
+
+    def _check_capacity(self) -> None:
         active = [
             r
             for r in self._runs.values()
@@ -1419,11 +1838,8 @@ class ExperimentManager:
                 f"At most {self.settings.max_concurrent_experiments} experiments may be "
                 f"active at once. Stop one before creating another."
             )
-        runtime = ExperimentRuntime(request, self.settings, self.registry, self.bus)
-        self._runs[runtime.experiment_id] = runtime
-        return runtime
 
-    def get(self, experiment_id: str) -> ExperimentRuntime:
+    def get(self, experiment_id: str) -> Any:
         return self._runs[experiment_id]
 
     def all(self) -> list[ExperimentRuntime]:
@@ -1440,6 +1856,10 @@ class ExperimentManager:
         existing = self._runs[experiment_id]
         existing.stop()
         self.bus.clear(experiment_id)
+        if isinstance(existing, ReplayRuntime):
+            replay = ReplayRuntime(existing.recording, self.bus, speed=existing.speed)
+            self._runs[replay.experiment_id] = replay
+            return replay
         request = ExperimentCreateRequest(
             scenario_id=existing.config.scenario_id,
             mode=existing.config.mode,

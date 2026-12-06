@@ -10,10 +10,12 @@ import type {
   FlowState,
   MetricsSnapshot,
   ModelStatus,
+  TrafficClass,
 } from '@/api/types';
 import { Gauge, JitterArrivalTimeline } from '@/components/charts';
 import {
   Badge,
+  Bar,
   CheckList,
   EmptyState,
   KeyValue,
@@ -22,6 +24,7 @@ import {
 } from '@/components/primitives';
 import { CLASS_COLOR, CLASS_LABEL, THEME, congestionColor, modelStateTone } from '@/lib/colors';
 import { humanise, num } from '@/lib/format';
+import { modelStateLabel, readable } from '@/lib/labels';
 
 export function NetworkHealthPanel({ snapshot }: { snapshot: MetricsSnapshot | null }) {
   const congestion = snapshot?.congestion_state ?? 'UNKNOWN';
@@ -119,19 +122,27 @@ export function TrafficFlowPanel({
               ['Device', flow.device_label],
               ['Direction', flow.direction === 'DOWNLOAD' ? 'Download' : 'Upload'],
               ['Transport protocol', window.protocol],
-              ['Mean packet size', `${num(window.features.mean_packet_bytes, 0)} B`],
-              ['Packet size spread', `±${num(window.features.std_packet_bytes, 0)} B`],
-              ['Mean gap between packets', `${num(window.features.mean_interarrival_ms, 2)} ms`],
-              ['Gap variation', `±${num(window.features.std_interarrival_ms, 2)} ms`],
-              ['Packets per second', num(window.features.packets_per_second, 0)],
-              ['Active time ratio', num(window.features.active_time_ratio, 2)],
-              ['Bursts in window', String(window.features.burst_count)],
-              ['Flow duration', `${num(window.features.flow_duration_ms / 1000, 1)} s`],
+              ['Rate', `${num((flow.bytes_per_second * 8) / 1e6, 2)} Mbps`],
             ]}
           />
+          <details className="disclosure">
+            <summary>What the classifier sees in this {window.window_ms / 1000} s window</summary>
+            <KeyValue
+              rows={[
+                ['Mean packet size', `${num(window.features.mean_packet_bytes, 0)} B`],
+                ['Packet size spread', `±${num(window.features.std_packet_bytes, 0)} B`],
+                ['Mean gap between packets', `${num(window.features.mean_interarrival_ms, 2)} ms`],
+                ['Gap variation', `±${num(window.features.std_interarrival_ms, 2)} ms`],
+                ['Packets per second', num(window.features.packets_per_second, 0)],
+                ['Active time ratio', num(window.features.active_time_ratio, 2)],
+                ['Bursts in window', String(window.features.burst_count)],
+                ['Flow duration', `${num(window.features.flow_duration_ms / 1000, 1)} s`],
+              ]}
+            />
+          </details>
           <p className="small faint" style={{ margin: 0 }}>
-            Feature schema {window.feature_schema_version}, {window.window_ms} ms window. No
-            application payload is read or stored.
+            Only packet sizes and timing are used. No content is read or stored (schema{' '}
+            {window.feature_schema_version}).
           </p>
         </>
       )}
@@ -156,20 +167,22 @@ export function TrafficClassifierPanel({
       step={2}
       actions={
         <Badge tone={status ? modelStateTone(status.state) : 'muted'} dot>
-          {status ? humanise(status.state) : 'Unknown'}
+          {modelStateLabel(status?.state)}
         </Badge>
       }
     >
-      <KeyValue
-        rows={[
-          ['Model', status?.display_name ?? 'Model 1'],
-          ['Algorithm', status?.algorithm ?? 'LightGBM multiclass'],
-          ['Version', status?.version ?? '—'],
-          ['Feature schema', status?.feature_schema_version ?? '—'],
-          ['Inferences run', String(status?.inference_count ?? 0)],
-          ['Phase', `${status?.implementation_phase ?? '—'} · ${status?.round_allocation ?? '—'}`],
-        ]}
-      />
+      <details className="disclosure">
+        <summary>Model details</summary>
+        <KeyValue
+          rows={[
+            ['Model', status?.display_name ?? 'Model 1'],
+            ['Algorithm', status?.algorithm ?? 'LightGBM multiclass'],
+            ['Version', status?.version ?? '—'],
+            ['Feature schema', status?.feature_schema_version ?? '—'],
+            ['Inferences run', String(status?.inference_count ?? 0)],
+          ]}
+        />
+      </details>
 
       {!ready && (
         <Notice tone="warning">
@@ -208,7 +221,7 @@ export function TrafficClassifierPanel({
                     ? 'Deterministic rule set'
                     : 'Safe fallback',
               ],
-              ['Reason', <span className="small">{classification.reason}</span>],
+              ['Reason', <span className="small" title={classification.reason}>{readable(classification.reason)}</span>],
               ['Decision', humanise(classification.decision)],
               [
                 'Calibrated confidence',
@@ -227,6 +240,21 @@ export function TrafficClassifierPanel({
               ],
             ]}
           />
+          {Object.keys(classification.probabilities).length > 0 && (
+            <div className="rate-stack" aria-label="Model 1 probability for each class">
+              {Object.entries(classification.probabilities)
+                .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
+                .map(([cls, p]) => (
+                  <div className="rate-row" key={cls}>
+                    <span style={{ color: CLASS_COLOR[cls as TrafficClass] ?? 'var(--text)' }}>
+                      {CLASS_LABEL[cls as TrafficClass] ?? cls}
+                    </span>
+                    <Bar value={p ?? 0} max={1} color={CLASS_COLOR[cls as TrafficClass] ?? 'var(--bronze)'} />
+                    <span className="mono num">{Math.round((p ?? 0) * 100)}%</span>
+                  </div>
+                ))}
+            </div>
+          )}
           {Object.keys(classification.probabilities).length === 0 && (
             <p className="small faint" style={{ margin: 0 }}>
               No probability distribution is shown because none was produced. A rule set returns
@@ -259,7 +287,7 @@ export function CongestionPredictorPanel({
       step={3}
       actions={
         <Badge tone={status ? modelStateTone(status.state) : 'muted'} dot>
-          {status ? humanise(status.state) : 'Unknown'}
+          {modelStateLabel(status?.state)}
         </Badge>
       }
     >
@@ -306,14 +334,13 @@ export function CongestionPredictorPanel({
       </div>
 
       <p className="small faint" style={{ margin: 0 }}>
-        Measured congestion and predicted risk are separate quantities and are never derived
-        from one another. A prediction describes a future interval; it is not evidence that a
-        queue is failing now.
+        <strong>Measured</strong> is what the probes see now. <strong>Predicted</strong> is
+        Model 2&apos;s forecast for the next few seconds. The two are never mixed.
       </p>
 
       <Notice tone={unavailable ? 'warning' : 'info'}>
         {status?.detail ??
-          'Model 2 is designed in docs/ML_SPEC.md and scheduled for Phase 5 in Round 2.'}
+          'Model 2 status is not available from the server.'}
       </Notice>
 
       {prediction && (
@@ -321,7 +348,7 @@ export function CongestionPredictorPanel({
           rows={[
             ['Probability', prediction.congestion_probability === null ? 'Not produced' : num(prediction.congestion_probability, 3)],
             ['Controller decision', humanise(prediction.decision)],
-            ['Reason', <span className="small">{prediction.reason}</span>],
+            ['Reason', <span className="small" title={prediction.reason}>{readable(prediction.reason)}</span>],
             ['Version', prediction.model_version],
           ]}
         />

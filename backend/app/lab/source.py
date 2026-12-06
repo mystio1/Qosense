@@ -15,6 +15,12 @@ What is genuinely different here is honesty about gaps. The simulator always
 has a value; the laboratory sometimes does not, because a probe window can be
 empty or a generator may not have reported yet. Those arrive as ``None`` and
 stay ``None``.
+
+The controller sees only what a real home gateway could measure: its own
+queues, the rates on its own two interfaces and the round-trip probe. The
+emulated provider's queues arrive separately as ``emulator_truth`` and are
+kept in :attr:`LabDataSource.last_emulator_truth` for labels and validation.
+They never enter a :class:`TickResult`.
 """
 
 from __future__ import annotations
@@ -29,12 +35,12 @@ from app.simulation.engine import (
     ADDED_DELAY_BUFFERBLOAT_MS,
     ADDED_DELAY_BUILDING_MS,
     ADDED_DELAY_CONGESTED_MS,
-    BUFFERBLOAT_OCCUPANCY_PERCENT,
     BUFFERBLOAT_PERSISTENCE_SECONDS,
     DirectionSample,
     FlowSample,
     TickResult,
 )
+from app.simulation.scenarios import SCENARIOS
 
 logger = logging.getLogger("qosense.lab.source")
 
@@ -85,6 +91,18 @@ class LabDataSource:
         # The port is only how the data path recognises a flow once the
         # classifier has decided its class; it is never a classifier input.
         self._flow_ports: dict[str, tuple[int, str]] = {}
+        # The emulated provider's queues from the latest sample. Recorded for
+        # labels and validation only; nothing in the control loop reads it.
+        self.last_emulator_truth: dict[str, Any] | None = None
+        # The agent's enforcement watchdog, as last reported.
+        self.last_watchdog: dict[str, Any] | None = None
+        # flow name -> device, from the scenario plan the topology is drawn
+        # from. The agent does not report devices, and a flow must land on a
+        # device that exists in the topology the dashboard shows.
+        scenario = SCENARIOS.get(scenario_id)
+        self._planned_devices: dict[str, str] = (
+            {f.flow_id: f.device_id for f in scenario.flows} if scenario else {}
+        )
 
     # -- lifecycle -----------------------------------------------------
 
@@ -207,6 +225,9 @@ class LabDataSource:
 
         probe = payload.get("probe") or {}
         queues = payload.get("queues") or {}
+        rates = payload.get("directions") or {}
+        self.last_emulator_truth = payload.get("emulator_truth")
+        self.last_watchdog = payload.get("watchdog")
         flows = payload.get("flows") or {}
         classes = (payload.get("classes") or {}).get("download") or {}
 
@@ -230,13 +251,14 @@ class LabDataSource:
 
         direction_samples = {
             Direction.DOWNLOAD: self._direction_sample(
-                Direction.DOWNLOAD, queues, classes, flows
+                Direction.DOWNLOAD, queues, classes, flows, rates.get("download") or {}
             ),
             Direction.UPLOAD: self._direction_sample(
                 Direction.UPLOAD,
                 queues,
                 (payload.get("classes") or {}).get("upload") or {},
                 flows,
+                rates.get("upload") or {},
             ),
         }
 
@@ -258,7 +280,22 @@ class LabDataSource:
             shaping_active=self._shaping_installed,
             impairment_note=None,
             loss_observed=bool(loss_percent),
+            measurement_valid=rtt_ms is not None,
         )
+
+    def heartbeat(self) -> bool:
+        """Stamp the agent's watchdog after a completed tick. False if it failed.
+
+        A missed heartbeat is not retried: if the controller cannot reach the
+        agent for longer than the watchdog's timeout, the watchdog installing
+        the safe profile is exactly the intended outcome.
+        """
+        try:
+            self._client.heartbeat()
+        except LabAgentError as exc:
+            logger.warning("watchdog heartbeat failed: %s", exc)
+            return False
+        return True
 
     # -- helpers -------------------------------------------------------
 
@@ -268,37 +305,44 @@ class LabDataSource:
         queues: dict[str, Any],
         classes: dict[str, Any],
         flows: dict[str, Any],
+        rates: dict[str, Any] | None = None,
     ) -> DirectionSample:
         downstream = direction is Direction.DOWNLOAD
         key = "gateway_download" if downstream else "gateway_upload"
-        bottleneck = queues.get("bottleneck_download", {}) if downstream else {}
+        # Only the gateway's own queue. Without shaping the queue forms in the
+        # provider's buffer instead, which a real gateway cannot see; there
+        # the round-trip probe is the evidence, not a queue reading.
         gateway = queues.get(key, {})
+        queue_packets = int(gateway.get("queue_packets", 0) or 0)
+        queue_bytes = float(gateway.get("queue_bytes", 0) or 0)
 
-        # The queue that matters is wherever it actually formed. Unshaped it
-        # sits in the provider's buffer; shaped it moves to the gateway.
-        queue_packets = max(
-            int(gateway.get("queue_packets", 0) or 0),
-            int(bottleneck.get("queue_packets", 0) or 0),
-        )
-        queue_bytes = max(
-            float(gateway.get("queue_bytes", 0) or 0),
-            float(bottleneck.get("queue_bytes", 0) or 0),
-        )
+        # Served and offered from the gateway's interface counters: served is
+        # what left the gateway in this direction, offered is what arrived
+        # at it, before our shaper.
+        rates = rates or {}
+        served_measured = rates.get("served_mbps")
+        offered_measured = rates.get("offered_mbps")
 
-        # Total from the per-flow kernel counters. They exist whether or not
-        # shaping is installed, which the per-class counters do not: a class
-        # only has counters once a policy created it, so totalling classes
-        # reads as near zero on an unshaped link and drags the capacity
-        # estimate down with it.
-        served_mbps = sum(
+        # Fallback, used on the first sample and with an agent that does not
+        # report interface rates: the per-flow kernel counters. They exist
+        # whether or not shaping is installed, which the per-class counters do
+        # not, so totalling classes would read near zero on an unshaped link.
+        flow_total = sum(
             float(flow.get("throughput_mbps") or 0.0)
             for flow in flows.values()
             if flow.get("direction") == direction.value
         )
-        if served_mbps <= 0:
-            served_mbps = sum(
+        if flow_total <= 0:
+            flow_total = sum(
                 float(entry.get("throughput_mbps") or 0.0) for entry in classes.values()
             )
+        served_mbps = float(served_measured) if served_measured is not None else flow_total
+        # Without a separate offered reading, offered is unknown. Reporting it
+        # as equal to served is the conservative stand-in: it never claims
+        # demand that was not delivered.
+        offered_mbps = (
+            max(float(offered_measured), 0.0) if offered_measured is not None else served_mbps
+        )
 
         occupancy = min(
             100.0,
@@ -311,10 +355,11 @@ class LabDataSource:
             # rate is deliberately not available. Reporting zero would be a
             # lie; the estimator works from served rate and delay instead.
             link_bps=0.0,
-            offered_bps=served_mbps * 1e6,
+            offered_bps=offered_mbps * 1e6,
             served_bps=served_mbps * 1e6,
             backlog_bits=queue_bytes * 8.0,
             backlog_limit_bits=self.queue_limit_packets * REPRESENTATIVE_PACKET_BYTES * 8.0,
+            gateway_backlog_bits=queue_bytes * 8.0,
             queue_packets=queue_packets,
             queue_occupancy_percent=occupancy,
             queue_delay_ms=0.0,
@@ -357,7 +402,7 @@ class LabDataSource:
             samples.append(
                 FlowSample(
                     flow_id=name,
-                    device_id=str(entry.get("device") or name.split("-")[0]),
+                    device_id=self._device_for(name, entry),
                     direction=direction,
                     protocol=protocol,
                     # The generator's intended class is recorded for the
@@ -380,14 +425,22 @@ class LabDataSource:
             )
         return samples
 
+    def _device_for(self, name: str, entry: dict[str, Any]) -> str:
+        """The device a laboratory flow belongs to.
+
+        The agent's own report wins, then the scenario plan. Only a flow
+        neither knows about falls back to the prefix of its name.
+        """
+        reported = entry.get("device")
+        if reported:
+            return str(reported)
+        return self._planned_devices.get(name) or name.split("-")[0]
+
     def _classify_congestion(
         self, added_delay_ms: float, directions: dict[Direction, DirectionSample]
     ) -> CongestionState:
-        occupancy = max(d.queue_occupancy_percent for d in directions.values())
-        severe = (
-            added_delay_ms >= ADDED_DELAY_BUFFERBLOAT_MS
-            and occupancy >= BUFFERBLOAT_OCCUPANCY_PERCENT
-        )
+        # Delay only, as in simulation: the provider's queue is not visible.
+        severe = added_delay_ms >= ADDED_DELAY_BUFFERBLOAT_MS
         if severe:
             if self._bufferbloat_since is None:
                 self._bufferbloat_since = self.elapsed_seconds
@@ -436,6 +489,7 @@ class LabDataSource:
             shaping_active=self._shaping_installed,
             impairment_note=None,
             loss_observed=False,
+            measurement_valid=False,
         )
 
 

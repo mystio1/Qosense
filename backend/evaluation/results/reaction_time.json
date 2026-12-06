@@ -1,0 +1,75 @@
+{
+  "generated_at": "2026-12-05T16:44:56+00:00",
+  "data_mode": "LIVE",
+  "selection": {
+    "since": "2026-12-04T20:58:00+00:00",
+    "until": "2026-12-05T16:45:00+00:00",
+    "recordings": 123,
+    "by_scenario_and_mode": {
+      "bottleneck_drop / CLASSIFIER_ONLY": 21,
+      "bottleneck_drop / FULL_QOSENSE": 10,
+      "bottleneck_drop / TRADITIONAL_ADAPTIVE": 11,
+      "iso_during_call / CLASSIFIER_ONLY": 20,
+      "iso_during_call / FULL_QOSENSE": 10,
+      "iso_during_call / TRADITIONAL_ADAPTIVE": 10,
+      "three_streams_gaming / CLASSIFIER_ONLY": 21,
+      "three_streams_gaming / FULL_QOSENSE": 10,
+      "three_streams_gaming / TRADITIONAL_ADAPTIVE": 10
+    }
+  },
+  "hold_seconds": 4.0,
+  "direct_decision_to_applied_s": {
+    "count": 1933,
+    "median": 0.184599,
+    "p90": 0.276601,
+    "max": 7.093481
+  },
+  "kernel_install_and_read_back_s": {
+    "count": 1933,
+    "median": 0.173854,
+    "p90": 0.26410379999999994,
+    "max": 6.3343370000000006
+  },
+  "evaluation_gaps_s": {
+    "count": 14550,
+    "median": 1.0179999999999971,
+    "p90": 1.0509999999999948,
+    "max": 14.364000000000004,
+    "share_longer_than_1_5_s": 0.002061855670103093
+  },
+  "held_by_minimum_hold": {
+    "episodes": 60,
+    "applied_when_hold_ended": {
+      "count": 1,
+      "median": 1.193975,
+      "p90": 1.193975,
+      "max": 1.193975
+    },
+    "preference_lapsed": 59
+  },
+  "blocked_by_safety_guard": {
+    "episodes": 73,
+    "until_next_verified_change": {
+      "count": 15,
+      "median": 7.271478,
+      "p90": 28.1201668,
+      "max": 83.978605
+    },
+    "never_applied": 58
+  },
+  "warning_at_a_random_tick": {
+    "reaction_without_profile_change_s": {
+      "count": 14689,
+      "median": 0.184599,
+      "p90": 0.184599,
+      "max": 2.420599000000004
+    },
+    "reaction_with_profile_change_s": {
+      "count": 14618,
+      "median": 0.184599,
+      "p90": 3.2965989999999956,
+      "max": 15.392599000000006
+    }
+  },
+  "recommended_min_actionable_lead_seconds": 3.3
+}

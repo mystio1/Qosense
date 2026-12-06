@@ -7,7 +7,10 @@
 import { useMemo } from 'react';
 
 import { DelayJitterChart, ThroughputChart } from '@/components/charts';
+import { Captions } from '@/components/Captions';
+import { DecisionStory } from '@/components/DecisionStory';
 import { EventTimeline } from '@/components/EventTimeline';
+import { NextStep } from '@/components/NextStep';
 import { Badge, Panel } from '@/components/primitives';
 import {
   CongestionPredictorPanel,
@@ -28,6 +31,13 @@ import { useShallow } from 'zustand/react/shallow';
 
 /** How long a scene cue stays visible after the event that caused it. */
 const CUE_LIFETIME_MS = 1600;
+
+// The title names where the picture comes from; only a LIVE run is called live.
+const TOPOLOGY_SOURCE: Record<string, string> = {
+  LIVE: 'live',
+  REPLAY: 'recorded run',
+  SIMULATION: 'simulated',
+};
 
 export function NetworkOverview() {
   const topology = useQoSenseStore((s) => s.topology);
@@ -51,6 +61,7 @@ export function NetworkOverview() {
   const prefer2D = useQoSenseStore((s) => s.prefer2D);
   const setPrefer2D = useQoSenseStore((s) => s.setPrefer2D);
   const reportWebglFailure = useQoSenseStore((s) => s.reportWebglFailure);
+  const dataMode = useQoSenseStore((s) => s.experiment?.config.data_mode ?? null);
 
   const now = Date.now();
   const recentCues = cues.filter((cue) => now - cue.at < CUE_LIFETIME_MS);
@@ -78,9 +89,13 @@ export function NetworkOverview() {
 
   return (
     <>
+      <NextStep />
+      <DecisionStory flows={flows} />
+      <Captions />
+
       <div className="overview-grid">
         <Panel
-          title="Live three-dimensional network topology"
+          title={`Home network${dataMode ? ` · ${TOPOLOGY_SOURCE[dataMode]}` : ''}`}
           flush
           actions={
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -116,13 +131,13 @@ export function NetworkOverview() {
 
         <div className="overview-grid__side">
           <NetworkHealthPanel snapshot={snapshot} />
-          <Panel title="Live throughput" hint="Measured delivered rate">
-            <ThroughputChart series={series} height={132} />
+          <Panel title="Throughput" hint="Delivered rate, from the run's own data">
+            <ThroughputChart series={series} height={140} />
           </Panel>
           <Panel title="Latency and jitter" hint="Probe measurements">
-            <DelayJitterChart series={series} targetMs={30} height={132} />
+            <DelayJitterChart series={series} targetMs={30} height={140} />
           </Panel>
-          <Panel title="Recent events" flush style={{ height: 230, flex: 'none' }}>
+          <Panel title="Recent events" flush className="panel--grow">
             <EventTimeline events={events} limit={40} />
           </Panel>
         </div>
@@ -149,30 +164,36 @@ export function NetworkOverview() {
         </Panel>
       )}
 
+      <details className="disclosure step-details">
+        <summary>Show every step in detail: the data behind each of the seven steps above</summary>
+        <div className="pipeline-grid">
+          <TrafficFlowPanel
+            flows={flows}
+            featureWindows={featureWindows}
+            selectedFlowId={selectedFlow?.flow_id ?? null}
+          />
+          <TrafficClassifierPanel
+            status={models.find((m) => m.key === 'traffic_classifier')}
+            classification={selectedFlow ? classifications[selectedFlow.flow_id] : undefined}
+            flow={selectedFlow}
+          />
+          <CongestionPredictorPanel
+            status={models.find((m) => m.key === 'congestion_predictor')}
+            prediction={prediction}
+            measured={snapshot}
+          />
+          <PriorityDecisionCentre inputs={evaluationInputs} proposal={proposal} />
+          <SafetyGuardPanel proposal={proposal} />
+          <EnforcementPanel
+            enforcement={enforcement}
+            proposal={proposal}
+            installedRates={installedRates}
+          />
+          <VerificationPanel verification={verification} />
+        </div>
+      </details>
+
       <div className="pipeline-grid">
-        <TrafficFlowPanel
-          flows={flows}
-          featureWindows={featureWindows}
-          selectedFlowId={selectedFlow?.flow_id ?? null}
-        />
-        <TrafficClassifierPanel
-          status={models.find((m) => m.key === 'traffic_classifier')}
-          classification={selectedFlow ? classifications[selectedFlow.flow_id] : undefined}
-          flow={selectedFlow}
-        />
-        <CongestionPredictorPanel
-          status={models.find((m) => m.key === 'congestion_predictor')}
-          prediction={prediction}
-          measured={snapshot}
-        />
-        <PriorityDecisionCentre inputs={evaluationInputs} proposal={proposal} />
-        <SafetyGuardPanel proposal={proposal} />
-        <EnforcementPanel
-          enforcement={enforcement}
-          proposal={proposal}
-          installedRates={installedRates}
-        />
-        <VerificationPanel verification={verification} />
         <ExperimentRunner compact />
       </div>
 

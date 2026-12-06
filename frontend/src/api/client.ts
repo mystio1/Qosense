@@ -13,6 +13,8 @@ import type {
   ModelStatus,
   PolicyHistoryEntry,
   QoSControllerView,
+  LiveResults,
+  RecordingSummary,
   ScenarioDefinition,
   SystemStatus,
   Topology,
@@ -133,6 +135,11 @@ export const api = {
     request<PolicyHistoryEntry[]>(withExperiment('/api/v1/policies/history', experimentId)),
 
   listExperiments: () => request<ExperimentState[]>('/api/v1/experiments'),
+
+  recordings: () => request<RecordingSummary[]>('/api/v1/recordings'),
+
+  /** The published LIVE laboratory comparison, exactly as measured. */
+  liveResults: () => request<LiveResults>('/api/v1/results/live'),
 
   createExperiment: (body: ExperimentCreateRequest) =>
     request<ExperimentState>('/api/v1/experiments', {

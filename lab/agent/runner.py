@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +36,8 @@ class RunState:
     started_at: float
     duration_seconds: float
     link: topology.LinkProfile
+    # The download rate the run was configured with, before any impairment.
+    configured_download_mbps: float = 0.0
     started_flows: set[str] = field(default_factory=set)
     applied_impairments: set[int] = field(default_factory=set)
     stopped: bool = False
@@ -129,8 +131,10 @@ class LabRunner:
             link = topology.LinkProfile(
                 download_mbps=resolved.get("bottleneck_download_mbps", scenario.download_mbps),
                 upload_mbps=resolved.get("bottleneck_upload_mbps", scenario.upload_mbps),
-                base_rtt_ms=scenario.base_rtt_ms,
-                queue_limit_packets=scenario.queue_limit_packets,
+                base_rtt_ms=resolved.get("base_rtt_ms", scenario.base_rtt_ms),
+                queue_limit_packets=int(
+                    resolved.get("queue_limit_packets", scenario.queue_limit_packets)
+                ),
             )
 
             # Always rebuild before a run. A run that inherits leftover state
@@ -165,6 +169,7 @@ class LabRunner:
                 started_at=time.monotonic(),
                 duration_seconds=resolved.get("duration_seconds", scenario.duration_seconds),
                 link=link,
+                configured_download_mbps=link.download_mbps,
             )
             self._stop_event.clear()
             self._thread = threading.Thread(
@@ -212,16 +217,22 @@ class LabRunner:
             if run is None or run.finished:
                 break
             elapsed = run.elapsed_seconds
+            # Moves every traffic event (bulk start and stop, link change) together.
+            shift = run.parameters.get("event_shift_seconds", 0.0)
 
             for flow in run.scenario.flows:
                 start_at = flow.start_seconds
+                stop_at = flow.stop_seconds
                 if flow.traffic_class == "BULK":
                     start_at = run.parameters.get(
-                        "download_start_after_seconds", flow.start_seconds
+                        "download_start_after_seconds", flow.start_seconds + shift
                     )
+                    if stop_at is not None:
+                        stop_at += shift
                 if flow.name in run.started_flows or elapsed < start_at:
                     continue
-                remaining = max(2.0, run.duration_seconds - elapsed)
+                end_at = run.duration_seconds if stop_at is None else stop_at
+                remaining = max(2.0, end_at - elapsed)
                 try:
                     if flow.burst_kbytes is not None:
                         m.start_patterned_flow(
@@ -251,12 +262,14 @@ class LabRunner:
                 run.started_flows.add(flow.name)
 
             for index, impairment in enumerate(run.scenario.impairments):
-                at = run.parameters.get("drop_at_seconds", impairment.at_seconds)
+                at = run.parameters.get("drop_at_seconds", impairment.at_seconds) + shift
                 if index in run.applied_impairments or elapsed < at:
                     continue
                 download = run.parameters.get(
                     "dropped_download_mbps", impairment.download_mbps
                 )
+                if download is None and impairment.download_fraction is not None:
+                    download = impairment.download_fraction * run.configured_download_mbps
                 profile = topology.LinkProfile(
                     download_mbps=download or run.link.download_mbps,
                     upload_mbps=impairment.upload_mbps or run.link.upload_mbps,
@@ -288,6 +301,10 @@ class LabRunner:
         The emulated bottleneck's configured rate is deliberately absent. The
         capacity estimator has to discover it from delivered throughput and
         delay, which is the whole point of having one.
+
+        ``queues`` holds only the gateway's own queues. The emulated
+        provider's queues go under ``emulator_truth``: a real gateway cannot
+        see them, so they are for labels and validation, never for control.
         """
         run = self._run
         probe = m.recent_probe(window_seconds=window_seconds)
@@ -307,7 +324,16 @@ class LabRunner:
                 "download": m.class_throughput(IF_IFB),
                 "upload": m.class_throughput(IF_GW_WAN),
             },
-            "queues": queues,
+            "directions": m.direction_rates(),
+            "queues": m.gateway_queues(queues),
+            "emulator_truth": {
+                "note": "Emulated provider state. Labels and validation only; "
+                "never an input to the controller or a model.",
+                "queues": m.emulator_truth(queues),
+                # The link in force now, after any scheduled impairment: what
+                # true utilisation is measured against when labelling.
+                "link": asdict(run.link) if run else None,
+            },
         }
 
 

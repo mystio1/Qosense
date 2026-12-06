@@ -1,0 +1,54 @@
+{
+  "generated_at": "2026-12-03T14:44:15.848843+00:00",
+  "data_mode": "LIVE",
+  "host": "Ubuntu 24.04 on WSL2 (development laptop)",
+  "faults": [
+    {
+      "fault": "CONTROLLER_PROCESS_KILLED",
+      "controller_policy_id": "policy-0023",
+      "download_classes_before": {
+        "INTERACTIVE": 4.225,
+        "GAMING_LIKE": 1.24,
+        "STREAMING_LIKE": 56.895,
+        "UNKNOWN": 56.895
+      },
+      "download_classes_after": {
+        "UNKNOWN": 56.895
+      },
+      "kill_to_verified_safe_seconds": 2.453,
+      "watchdog_record": {
+        "fired_at": "2026-12-03T14:44:05.353261+00:00",
+        "trigger": "HEARTBEAT_TIMEOUT",
+        "heartbeat_silence_seconds": 3.087,
+        "timeout_seconds": 3.0,
+        "replaced_policy_id": "policy-0023",
+        "safe_download_mbps": 56.8946,
+        "safe_upload_mbps": 1000.0,
+        "safe_profile_status": "APPLIED",
+        "mismatches": [],
+        "outcome": "SAFE_PROFILE_VERIFIED",
+        "recovery_ms": 84.281
+      },
+      "probe_rtt_ms_before_kill": 18.39,
+      "probe_rtt_ms_under_safe_profile": 18.43,
+      "passed": true
+    },
+    {
+      "fault": "AGENT_RESTARTED_WITH_SHAPING_INSTALLED",
+      "download_classes_before": {
+        "INTERACTIVE": 8.0,
+        "BULK": 60.0,
+        "UNKNOWN": 80.0
+      },
+      "download_classes_after_restart": {},
+      "agent_back_after_seconds": 5.172,
+      "startup_record": {
+        "fired_at": "2026-12-03T14:44:14.632324+00:00",
+        "trigger": "AGENT_START_FOUND_UNWATCHED_SHAPING",
+        "outcome": "SHAPING_REMOVED_VERIFIED",
+        "recovery_ms": 21.816
+      },
+      "passed": true
+    }
+  ]
+}

@@ -24,3 +24,9 @@ logs/
 /node_modules/
 /frontend/dist/
 /backend/.venv/
+
+# ./demo.sh outputs (ad hoc runs, not the published comparison)
+backend/evaluation/results/demo_*.json
+
+# Every LIVE run is recorded here; curated replays are committed under backend/replays/
+backend/recordings/

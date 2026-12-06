@@ -14,6 +14,7 @@ from app.config import Settings, get_settings
 from app.models.registry import ModelRegistry
 from app.runtime.event_bus import EventBus
 from app.runtime.experiment import ExperimentManager
+from app.runtime.retention import RetainingExperimentManager
 
 
 @dataclass
@@ -31,7 +32,7 @@ class AppState:
             history_limit=settings.event_history_limit,
             subscriber_queue_limit=settings.subscriber_queue_limit,
         )
-        manager = ExperimentManager(settings, registry, bus)
+        manager = RetainingExperimentManager(settings, registry, bus)
         return cls(settings=settings, registry=registry, bus=bus, manager=manager)
 
 

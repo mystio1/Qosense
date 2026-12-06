@@ -11,15 +11,24 @@ Run from ``backend/`` with::
 from __future__ import annotations
 
 import json
+import statistics
 from pathlib import Path
 from typing import Any
+
+from evaluation.code_fingerprint import changed_since
+from evaluation.model2_verdict import model2_verdict
+from evaluation.qoo import INTERACTIVE, run_qoo
 
 RESULTS = Path("evaluation/results")
 OUT = Path("../docs/RESULTS.md")
 MODE_NAMES = {
     "NO_QOS": "Mode 1, no QoS",
+    "FIXED_SHAPING": "Baseline, fixed FQ-CoDel",
+    "FIXED_CAKE": "Baseline, fixed CAKE",
+    "ADAPTIVE_CAKE": "Baseline, CAKE + cake-autorate",
     "TRADITIONAL_ADAPTIVE": "Mode 2, rules",
     "CLASSIFIER_ONLY": "Mode 3, Model 1",
+    "FULL_QOSENSE": "Mode 4, Models 1 + 2",
 }
 SCENARIO_NAMES = {
     "iso_during_call": "Disc image download during a work call",
@@ -41,21 +50,17 @@ def _cell(m: dict[str, Any] | None, scale: float = 1.0, digits: int = 1, pct: bo
     return f"{f(m['median'])} [{f(m['min'])}–{f(m['max'])}]"
 
 
-CONTROLLER_SOURCES = [
-    Path("app/control"),
-    Path("app/runtime/experiment.py"),
-]
-
-
 def stale_warning(results_file: Path) -> list[str]:
-    """Warn when controller code changed after these measurements were taken."""
-    measured_at = results_file.stat().st_mtime
-    changed = sorted(
-        str(f).replace("\\", "/")
-        for src in CONTROLLER_SOURCES
-        for f in ([src] if src.is_file() else src.glob("*.py"))
-        if f.stat().st_mtime > measured_at
-    )
+    """Warn when the controller code differs from the code these runs measured."""
+    recorded = json.loads(results_file.read_text(encoding="utf-8")).get("controller_code")
+    if recorded is None:
+        return [
+            "> **These LIVE measurements carry no record of the controller code they "
+            "measured,** so they cannot be matched to the current code. Re-run "
+            "`evaluation.compare_live` before relying on them.",
+            "",
+        ]
+    changed = changed_since(recorded)
     if not changed:
         return []
     return [
@@ -68,7 +73,8 @@ def stale_warning(results_file: Path) -> list[str]:
 
 def live_section(live: dict[str, Any]) -> list[str]:
     runs = live["runs"]
-    n = len(runs)
+    copies = sum(1 for r in runs if r.get("aa_replicate"))
+    n = len(runs) - copies
     repeats = live.get("repeats_requested")
     out = [
         "## Real Linux laboratory (`LIVE`)",
@@ -78,7 +84,13 @@ def live_section(live: dict[str, Any]) -> list[str]:
         "application confirmed by reading the kernel's state back. The broadband link itself is "
         "emulated with `netem` and is hidden from the controller. Values are medians with the "
         "[minimum–maximum] across repeats. Added delay is probe round-trip time above the idle "
-        "baseline, measured after a 10 s warm-up.",
+        "baseline, measured after a 10 s warm-up."
+        + (
+            f" A further {copies} runs repeated the shipped mode on the same seeds to measure "
+            "the testbed's own noise (A/A, below); they are not in these tables."
+            if copies
+            else ""
+        ),
         "",
     ]
     for sid, title in SCENARIO_NAMES.items():
@@ -93,9 +105,16 @@ def live_section(live: dict[str, Any]) -> list[str]:
             ("Added delay, median (ms)", "added_delay_median_ms", 1.0, 2, False),
             ("Added delay, 95th percentile (ms)", "added_delay_p95_ms", 1.0, 1, False),
             ("Jitter, median (ms)", "jitter_median_ms", 1.0, 2, False),
+            ("Call and game packet loss (%)", "delay_sensitive_loss_percent", 1.0, 2, False),
             ("Streams: delivered ÷ planned rate", "streaming_delivery", 100.0, 0, True),
+            ("Streams: fairness between them (Jain)", "stream_fairness_jain", 1.0, 3, False),
             ("Bulk transferred (MB)", "bulk_transferred_megabytes", 1.0, 0, False),
+            ("Bulk stalled (s)", "bulk_stalled_seconds", 1.0, 0, False),
+            ("Bulk share of delivered traffic", "bulk_share_percent", 1.0, 0, True),
+            ("Capacity estimate error, median (%)", "capacity_error_median_percent", 1.0, 1,
+             False),
             ("Classification accuracy", "classification_accuracy", 100.0, 1, True),
+            ("Policy changes per minute", "policy_changes_per_minute", 1.0, 2, False),
             ("Safety Guard rejections", "safety_rejections", 1.0, 0, False),
             ("Rollbacks", "rollbacks", 1.0, 0, False),
         ]
@@ -111,6 +130,11 @@ def live_section(live: dict[str, Any]) -> list[str]:
         if sid == "bottleneck_drop":
             nr = [str(modes[m]["not_recovered_runs"]) for m in modes]
             out.append("| Runs that never recovered | " + " | ".join(nr) + " |")
+        excluded = [str(modes[m].get("excluded_runs", 0)) for m in modes]
+        if any(e != "0" for e in excluded):
+            out.append(
+                "| Runs excluded for laboratory faults | " + " | ".join(excluded) + " |"
+            )
         out.append("")
     out += [
         "**Reading these honestly.**",
@@ -119,14 +143,204 @@ def live_section(live: dict[str, Any]) -> list[str]:
         "The 95th percentile of a whole bottleneck-drop run is dominated by those seconds of "
         "detection, so recovery time is the better measure there.",
         "- Streams are scored against the rate the laboratory planned for them; a value above "
-        "100% means the generator overshot its own target slightly.",
-        "- Classification accuracy is low for everyone on this testbed because its `iperf3` "
-        "generators make streaming and web flows indistinguishable from bulk transfers; see "
-        "`docs/MODEL_1_REPORT.md`.",
+        "100% means the generator overshot its own target slightly. Fairness between streams is "
+        "Jain's index over delivered ÷ planned, while all streams run: 1.0 means equal shares.",
+        "- Call and game packet loss is counted by the receiving generator, for download "
+        "flows; the sender of an upload flow cannot see what was lost. A report interval "
+        "claiming more packets lost than sent is left out: when packets arrive out of order "
+        "across an interval boundary, the generator can print a negative count as a huge "
+        "positive one. Bulk stalled counts "
+        "seconds in which a running bulk transfer that had started delivering got under "
+        "0.1 Mbps. The controller sees neither figure.",
+        "- Classification accuracy is scored against the class each laboratory generator was "
+        "planned as. Streams are on/off and web flows short bursts of small segments, but a "
+        "stream's burst competing with a download can still look like bulk, which is why "
+        "accuracy is lowest in the three-stream scenario; see `docs/MODEL_1_REPORT.md`.",
+        "- A run in which the laboratory itself faulted is marked invalid, kept in the result "
+        "file and left out of these medians; it is then measured again. A fault is: the agent "
+        "stalled long enough for the watchdog to act; more than three ticks had no "
+        "measurement; or the delay baseline fell below 90% of the emulated round-trip time, "
+        "which cannot happen on that path. That last one means a probe crossed while the "
+        "laboratory was swapping its delay emulator to change the link rate, and it overstates "
+        "every later delay in the run.",
+        "- Neither QoS mode wins every metric. Differences smaller than the [minimum–maximum] "
+        "spread across repeats are not evidence that one mode is better.",
         f"- {repeats} repeats per cell is enough to show consistency, not to make fine "
-        "statistical claims between Mode 2 and Mode 3.",
+        "statistical claims between Modes 2, 3 and 4.",
         "",
     ]
+    return out
+
+
+CAKE_RESULTS = RESULTS / "mode_comparison_live_cake.json"
+CAKE_MODES = ("FIXED_CAKE", "ADAPTIVE_CAKE")
+
+
+def _qoo_median(runs: list[dict[str, Any]]) -> str:
+    scores = sorted(q.score for r in runs if (q := run_qoo(r)) is not None)
+    if not scores:
+        return "—"
+    mid = len(scores) // 2
+    median = scores[mid] if len(scores) % 2 else (scores[mid - 1] + scores[mid]) / 2
+    spread = f" [{scores[0]:.0f}–{scores[-1]:.0f}]" if scores[0] != scores[-1] else ""
+    return f"{median:.0f}{spread}"
+
+
+def cake_section(cake: dict[str, Any] | None) -> list[str]:
+    """CAKE baselines, from their own batch with same-session controls."""
+    if cake is None or not any(
+        r.get("mode") in CAKE_MODES and r.get("status") == "COMPLETED" for r in cake["runs"]
+    ):
+        return []
+    valid = [r for r in cake["runs"] if r.get("status") == "COMPLETED"]
+    out = [
+        "## CAKE baselines (`LIVE`, own batch)",
+        "",
+        "CAKE (Common Applications Kept Enhanced) is the smart queue many home routers ship. "
+        "Two baselines: **fixed CAKE** at 95% of the plan rate, set once; and **CAKE + "
+        "cake-autorate**, the widely used open-source script that moves CAKE's rate from its "
+        "own delay pings (release v3.2.2, its default settings, installed separately and not "
+        "part of this repository). Neither classifies traffic. They were measured in their own "
+        f"batch ({cake.get('repeats_requested')} seeds per cell, generated "
+        f"{cake.get('generated_at')}), with the fixed FQ-CoDel baseline and Mode 3 run again "
+        "in the same batch, because the laboratory's speed varies a little between sessions: "
+        "compare columns within this table, not with the tables above.",
+        "",
+    ]
+    for sid, title in SCENARIO_NAMES.items():
+        modes = cake["summary"].get(sid)
+        if not modes or not any(r["scenario_id"] == sid for r in valid):
+            continue
+        out += [
+            f"### {title}",
+            "",
+            "| | " + " | ".join(MODE_NAMES[m] for m in modes) + " |",
+            "|---|" + "---:|" * len(modes),
+        ]
+        rows = [
+            ("Added delay, median (ms)", "added_delay_median_ms", 1.0, 2, False),
+            ("Added delay, 95th percentile (ms)", "added_delay_p95_ms", 1.0, 1, False),
+            ("Call and game packet loss (%)", "delay_sensitive_loss_percent", 1.0, 2, False),
+            ("Streams: delivered ÷ planned rate", "streaming_delivery", 100.0, 0, True),
+            ("Bulk transferred (MB)", "bulk_transferred_megabytes", 1.0, 0, False),
+        ]
+        if sid == "bottleneck_drop":
+            rows.insert(
+                2, ("Recovery after the drop (s)", "recovery_seconds_after_drop", 1.0, 1, False)
+            )
+        for label, key, scale, digits, pct in rows:
+            cells = [_cell(modes[m].get(key), scale, digits, pct) for m in modes]
+            if all(c == "—" for c in cells):
+                continue
+            out.append(f"| {label} | " + " | ".join(cells) + " |")
+        if sid == "bottleneck_drop":
+            nr = [str(modes[m]["not_recovered_runs"]) for m in modes]
+            out.append("| Runs that never recovered | " + " | ".join(nr) + " |")
+        qoo = [
+            _qoo_median([r for r in valid if r["scenario_id"] == sid and r["mode"] == m])
+            for m in modes
+        ]
+        out += ["| Quality of Outcome, calls and games (0–100) | " + " | ".join(qoo) + " |", ""]
+    out += [
+        "**Reading these honestly.**",
+        "",
+        "- cake-autorate runs with its shipped defaults, which aim to keep added delay under "
+        "about 30 ms. It was not tuned for this laboratory, and by design it settles above "
+        "the 10 ms that counts as recovered here, so its delay and Quality of Outcome matter "
+        "more than its recovery count.",
+        "- cake-autorate measures round trips, so it cannot tell which direction is "
+        "congested: in the laboratory it also cut the upload rate (from 18 to about 2 Mbps) "
+        "while only the download was busy. QoSense does not shape upload below the link "
+        "for the same reason.",
+        "- Fixed CAKE, like fixed FQ-CoDel, cannot follow a speed drop: it keeps shaping at "
+        "the old rate, so the queue forms in the provider instead.",
+        "",
+    ]
+    return out
+
+
+def qoo_section(live: dict[str, Any]) -> list[str]:
+    """RFC 10084 Quality of Outcome for calls and games, per run, then medians."""
+    req = INTERACTIVE
+    out = [
+        "## Quality of Outcome for calls and games (RFC 10084, `LIVE`)",
+        "",
+        "RFC 10084 scores a network for one kind of application. 100 means every requirement "
+        "for optimal performance is met; 0 means at least one measurement reached the point "
+        "where the application is unusable; in between the score is linear, and the worst "
+        "dimension decides. Scored per run from the same measurements as the tables above, "
+        "then the median [minimum–maximum] across runs.",
+        "",
+        "Requirement used: added delay "
+        + ", ".join(
+            f"p{p:g} {req.rop_latency_ms[p]:g} ms optimal / {req.cpup_latency_ms[p]:g} ms unusable"
+            for p in req.rop_latency_ms
+        )
+        + f"; call and game loss {req.rop_loss_percent:g}% / {req.cpup_loss_percent:g}%. "
+        + " ".join(req.notes),
+        "",
+    ]
+    modes = [m for m in MODE_NAMES if any(r["mode"] == m for r in live["runs"])]
+    out += [
+        "| Scenario | " + " | ".join(MODE_NAMES[m] for m in modes) + " |",
+        "|---|" + "---:|" * len(modes),
+    ]
+    for sid, title in SCENARIO_NAMES.items():
+        cells = []
+        for mode in modes:
+            scores = [
+                q.score
+                for r in live["runs"]
+                if r["scenario_id"] == sid and r["mode"] == mode
+                and r["status"] == "COMPLETED" and not r.get("aa_replicate")
+                and (q := run_qoo(r)) is not None
+            ]
+            cells.append(
+                _cell(
+                    {"runs": len(scores), "median": statistics.median(scores),
+                     "min": min(scores), "max": max(scores)},
+                    digits=0,
+                )
+                if scores
+                else "—"
+            )
+        out.append(f"| {title} | " + " | ".join(cells) + " |")
+    out += [
+        "",
+        "The probe measures the shared link, not each call, so this is the outcome a call or "
+        "game would have had on that link. Loss is scored when the receiving generator "
+        "reported it; a run without a loss count is scored on delay alone.",
+        "",
+    ]
+    return out
+
+
+def aa_section(live: dict[str, Any]) -> list[str]:
+    """Run-to-run noise from A/A runs: the same mode and seed measured twice."""
+    noise = live.get("aa_noise") or {}
+    if not any(noise.values()):
+        return []
+    out = [
+        "## Testbed noise: A/A runs (`LIVE`)",
+        "",
+        "The shipped mode was run twice on every seed. Both copies are the same code on the same "
+        "traffic plan, so any difference between them is the testbed's own noise. A gap between "
+        "two modes smaller than this is not evidence that one is better. The copies are left "
+        "out of every other table.",
+        "",
+        "| Scenario | Mode | Pairs | p95 added delay, typical difference (ms) | largest (ms) |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for sid, title in SCENARIO_NAMES.items():
+        row = noise.get(sid)
+        if not row:
+            continue
+        out.append(
+            f"| {title} | {MODE_NAMES[row['mode']]} | {row['pairs']} | "
+            f"{row['p95_delay_abs_difference_median_ms']:.1f} | "
+            f"{row['p95_delay_abs_difference_max_ms']:.1f} |"
+        )
+    out.append("")
     return out
 
 
@@ -134,7 +348,96 @@ HISTORY = [
     ("Original", "mode_comparison_live_before_spike_fix.json"),
     ("After spike fix", "mode_comparison_live_after_spike_fix.json"),
     ("After throughput fix", "mode_comparison_live_after_throughput_fix.json"),
+    ("Realistic generators", "mode_comparison_live_before_r13_fix.json"),
+    ("Gateway-only measurement", "mode_comparison_live_after_r13_fix.json"),
+    ("Watchdog and freshness", "mode_comparison_live_after_watchdog.json"),
+    ("Pooled client, invalid-run exclusion", "mode_comparison_live_before_model2_datapath.json"),
+    ("Model 2 data path", "mode_comparison_live_before_drop_recovery.json"),
+    ("Drop recovery", "mode_comparison_live_before_cadence_fix.json"),
+    # The same code as "Drop recovery", run again on 4 December 2026 just before
+    # the current batch, so that the decision-cadence fix is compared with a
+    # control from the same laboratory session.
+    ("Drop recovery, re-run", "mode_comparison_live_before_cadence_fix_rerun.json"),
+    ("Decision every second", "mode_comparison_live_before_model2_merge.json"),
+    ("Model 2 merged, 3 seeds", "mode_comparison_live_before_fixed_baseline.json"),
 ]
+# Batches up to and including this one used constant-rate generators.
+CONSTANT_RATE_VERSIONS = 3
+
+
+MODEL_2_REPORT = Path("ml/reports/model2_final.json")
+
+
+def model2_section(live: dict[str, Any]) -> list[str]:
+    """Is Model 2 worth keeping? The rule was fixed before Mode 4 was measured."""
+    verdict = model2_verdict(live)
+    if verdict is None:
+        return []
+    out = [
+        "## Model 2 verdict: does Mode 4 beat Mode 3? (`LIVE`)",
+        "",
+        "The rule, fixed before Mode 4 was measured: Model 2 is kept only if Mode 4 lowers "
+        "the 95th-percentile added delay of calls and games compared with Mode 3, with the "
+        "95% bootstrap interval of the paired difference excluding zero, over at least "
+        f"{verdict['min_paired_seeds']} paired seeds per scenario. Otherwise QoSense ships "
+        "Mode 3.",
+        "",
+    ]
+    if MODEL_2_REPORT.exists():
+        offline = json.loads(MODEL_2_REPORT.read_text(encoding="utf-8"))
+        test = offline.get("test", {}).get("LightGBM", {})
+        out += [
+            f"Model 2 `{offline.get('model_version')}` first passed its offline tests "
+            f"({offline.get('status')}; see `docs/MODEL_2_REPORT.md`): on unseen laboratory "
+            f"runs it caught {round((test.get('event_recall') or 0) * (test.get('events') or 0))} "
+            f"of {test.get('events')} congestion onsets with "
+            f"{(test.get('false_alarms_per_hour') or 0):.1f} false alarms per hour, a median "
+            f"{(test.get('lead_time_median_s') or 0):.0f} s ahead.",
+            "",
+        ]
+    out += [
+        "| Scenario | Paired seeds | Mode 4 − Mode 3, median (ms) | 95% interval (ms) "
+        "| Mode 4 better? |",
+        "|---|---:|---:|---:|---|",
+    ]
+    for row in verdict["scenarios"]:
+        title = SCENARIO_NAMES.get(row["scenario_id"], row["scenario_id"])
+        if not row["paired_seeds"]:
+            out.append(f"| {title} | 0 | — | — | not measured |")
+            continue
+        low, high = row["interval_ms"]
+        answer = (
+            "yes" if row["mode_4_better"]
+            else "no: the median favours Mode 3" if row["median_difference_ms"] > 0
+            else "not shown"
+        )
+        out.append(
+            f"| {title} | {row['paired_seeds']} | {row['median_difference_ms']:+.1f} | "
+            f"[{low:+.1f}, {high:+.1f}] | {answer} |"
+        )
+    out += [
+        "",
+        "Negative means Mode 4 had less delay. "
+        + (
+            "**Verdict: Model 2 is kept.**"
+            if verdict["model_2_kept"]
+            else "**Verdict: Mode 4 does not beat Mode 3, so QoSense ships Mode 3.** Model 2 "
+            "stays in the code and Mode 4 stays selectable and replayable, labelled with this "
+            "result, so anyone can check it."
+            + (
+                " Where the paired median already favours Mode 3, "
+                f"the {verdict['min_paired_seeds']} seeds the rule asks for to claim a win "
+                "were not run."
+                if any(
+                    row.get("paired_seeds", 0) < verdict["min_paired_seeds"]
+                    for row in verdict["scenarios"]
+                )
+                else ""
+            )
+        ),
+        "",
+    ]
+    return out
 
 
 def history_section(current: dict[str, Any]) -> list[str]:
@@ -146,7 +449,7 @@ def history_section(current: dict[str, Any]) -> list[str]:
     ]
     if not versions:
         return []
-    versions.append(("Current, realistic generators", current))
+    versions.append(("Current", current))
     rows = [
         ("Added delay, median (ms)", "added_delay_median_ms", 1.0, "{:.2f}"),
         ("Added delay, 95th percentile (ms)", "added_delay_p95_ms", 1.0, "{:.1f}"),
@@ -158,11 +461,19 @@ def history_section(current: dict[str, Any]) -> list[str]:
         "## Controller versions compared (LIVE)",
         "",
         "The same 27-run design measured on each controller version. Medians across "
-        "three repeats. Every column except the last used constant-rate laboratory generators; "
-        "the last uses on/off streaming and bursty small-segment web traffic, so it differs in "
-        "traffic as well as in code and is not a like-for-like controller comparison. The "
-        "throughput-fix batch was interrupted after 21 runs; its last six ran later on unchanged "
-        "code. " + "; ".join(f"{label}: {data['generated_at']}" for label, data in versions) + ".",
+        f"three repeats. The first {CONSTANT_RATE_VERSIONS} columns used constant-rate laboratory "
+        "generators; later columns use on/off streaming and bursty small-segment web traffic, so "
+        "columns either side of that boundary differ in traffic as well as in code. "
+        "\"Gateway-only measurement\" is the first batch in which the controller no longer saw "
+        "the emulated provider's queue and offered and served rates were measured separately. "
+        "The throughput-fix batch was interrupted after 21 runs; its last six ran later on "
+        "unchanged code. \"Drop recovery, re-run\" is the same code as \"Drop recovery\", run "
+        "again in the same laboratory session as \"Decision every second\": that fix should be "
+        "judged against it, not against an older session. \"Current\" adds Model 2 and "
+        "Mode 4. "
+        "With three repeats, differences within a run-to-run spread are not "
+        "evidence of a change. "
+        + "; ".join(f"{label}: {data['generated_at']}" for label, data in versions) + ".",
         "",
         "| Scenario | Mode | Metric | " + " | ".join(label for label, _ in versions) + " |",
         "|---|---|---|" + "---:|" * len(versions),
@@ -243,6 +554,120 @@ def cpu_section(cpu: dict[str, Any]) -> list[str]:
     return out
 
 
+FAULT_NAMES = {
+    "CONTROLLER_PROCESS_KILLED": "Controller process killed mid-run",
+    "AGENT_RESTARTED_WITH_SHAPING_INSTALLED": "Agent restarted with a policy installed",
+}
+
+
+def fault_section() -> list[str]:
+    path = RESULTS / "fault_injection.json"
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = [
+        "## Fault injection (`LIVE`, real processes)",
+        "",
+        f"`evaluation/fault_injection.py`, {data['generated_at']}, {data['host']}. Each fault "
+        "must end in a state read back from the kernel. Single runs.",
+        "",
+        "| Fault | Ended in | Detail | Passed |",
+        "|---|---|---|---|",
+    ]
+    for fault in data["faults"]:
+        name = FAULT_NAMES.get(fault["fault"], fault["fault"])
+        if fault["fault"] == "CONTROLLER_PROCESS_KILLED":
+            record = fault["watchdog_record"]
+            ended = record["outcome"]
+            detail = (
+                f"watchdog acted after {record['heartbeat_silence_seconds']:.2f} s without a "
+                f"heartbeat (timeout {record['timeout_seconds']:.0f} s); safe profile applied and "
+                f"read back in {record['recovery_ms']:.0f} ms; kill to verified safe state "
+                f"{fault['kill_to_verified_safe_seconds']:.2f} s; download classes "
+                f"{len(fault['download_classes_before'])} → "
+                f"{len(fault['download_classes_after'])}"
+            )
+        else:
+            record = fault["startup_record"]
+            ended = record["outcome"]
+            detail = (
+                f"leftover shaping removed and verified {record['recovery_ms']:.0f} ms after the "
+                f"new agent started; agent back {fault['agent_back_after_seconds']:.1f} s after "
+                "it was killed"
+            )
+        out.append(f"| {name} | `{ended}` | {detail} | {'yes' if fault['passed'] else 'NO'} |")
+    out += [
+        "",
+        "The root laboratory suite also injects, on the real kernel: heartbeat silence, a "
+        "read-back mismatch, a transient and a persistent `tc` error part-way through an apply, "
+        "and shaping left by an earlier agent "
+        "(`lab/tests/test_laboratory.py::TestFaultInjection`).",
+        "",
+    ]
+    return out
+
+
+def _seconds(value: float | None) -> str:
+    return "—" if value is None else f"{value:.2f}"
+
+
+def reaction_section(live: dict) -> list[str]:  # type: ignore[type-arg]
+    path = RESULTS / "reaction_time.json"
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    selection = data["selection"]
+    warning = data["warning_at_a_random_tick"]
+    rows = [
+        ("Decision to verified APPLIED (kernel install and read-back)",
+         data["direct_decision_to_applied_s"]),
+        ("Kernel install and read-back alone", data["kernel_install_and_read_back_s"]),
+        ("Gap between policy evaluations", data["evaluation_gaps_s"]),
+        ("Warning at a random tick, no profile change needed",
+         warning["reaction_without_profile_change_s"]),
+        (f"Warning at a random tick, profile change needed (waits for the "
+         f"{data['hold_seconds']:.0f} s minimum hold)", warning["reaction_with_profile_change_s"]),
+    ]
+    held = data["held_by_minimum_hold"]
+    blocked = data["blocked_by_safety_guard"]
+    out = [
+        "## Controller reaction time (`LIVE`)",
+        "",
+        f"`evaluation/reaction_time.py`, {data['generated_at']}, from the timestamps recorded in "
+        f"{selection['recordings']} runs of the QoS modes (2 to 4) made between "
+        f"{selection['since']} and {selection['until']}. A Model 2 warning must arrive at "
+        "least this long before congestion for the controller to act on it in time.",
+        "",
+    ]
+    if not (selection["since"] <= live["generated_at"] <= selection["until"]):
+        out += ["**Measured on a different batch from the results above.**", ""]
+    out += [
+        "| Seconds | Median | 90th percentile | Max | Count |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, row in rows:
+        out.append(f"| {name} | {_seconds(row['median'])} | {_seconds(row['p90'])} | "
+                   f"{_seconds(row['max'])} | {row['count']} |")
+    share = data["evaluation_gaps_s"].get("share_longer_than_1_5_s")
+    out += [
+        "",
+        f"- **Recommended minimum actionable lead for Model 2: "
+        f"{data['recommended_min_actionable_lead_seconds']} s** (90th percentile when a profile "
+        "change is needed).",
+        f"- Policies are evaluated about every 2 s, not every 1 s: "
+        f"{0 if share is None else share:.0%} of gaps are over 1.5 s, because the 1.0 s interval "
+        "is compared with tick times that arrive slightly early.",
+        f"- Cheaper profile kept out only by the minimum hold: {held['episodes']} times "
+        f"(applied when the hold ended: {held['applied_when_hold_ended']['count']}; "
+        f"preference lapsed: {held['preference_lapsed']}). Every applied change, including a "
+        "resize, restarts the hold.",
+        f"- Change proposals rejected by the Safety Guard: {blocked['episodes']} (never followed "
+        f"by a verified change in that run: {blocked['never_applied']}).",
+        "",
+    ]
+    return out
+
+
 def main() -> None:
     live = json.loads((RESULTS / "mode_comparison_live.json").read_text(encoding="utf-8"))
     sim = json.loads((RESULTS / "mode_comparison_sim.json").read_text(encoding="utf-8"))
@@ -261,17 +686,31 @@ def main() -> None:
         "",
         *stale_warning(RESULTS / "mode_comparison_live.json"),
         *live_section(live),
+        *qoo_section(live),
+        *aa_section(live),
+        *model2_section(live),
+        *cake_section(
+            json.loads(CAKE_RESULTS.read_text(encoding="utf-8"))
+            if CAKE_RESULTS.is_file()
+            else None
+        ),
         *history_section(live),
         *sim_section(sim),
         *cpu_section(cpu),
+        *fault_section(),
+        *reaction_section(live),
         "## Reproduce",
         "",
-        "From `backend/`, with the laboratory agent running for the LIVE step:",
+        "All in one command, from the repository root: `./benchmark.sh` (resets, runs, "
+        "reports). Or step by step from `backend/`, with the laboratory agent running for the "
+        "LIVE steps:",
         "",
         "```bash",
-        "QOSENSE_LAB_AGENT_TOKEN=... python -m evaluation.compare_live --repeats 3",
+        "QOSENSE_LAB_AGENT_TOKEN=... python -m evaluation.compare_live --repeats 10 --aa",
         "python -m evaluation.compare_modes",
         "python -m evaluation.cpu_overhead",
+        "QOSENSE_LAB_AGENT_TOKEN=... python -m evaluation.fault_injection --agent-restart",
+        "python -m evaluation.reaction_time --since <batch start, UTC> --until <batch end, UTC>",
         "python -m evaluation.report_results",
         "```",
         "",

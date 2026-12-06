@@ -100,6 +100,59 @@ MAX_PROBE_LEAD_FRACTION = 0.15
 # 32 ms. Afterwards it probes past gently, so a link that got faster is found.
 REPROBE_AFTER_SECONDS = 30.0
 KNOWN_LIMIT_FRACTION = 0.97
+# Link collapse. When the link itself gets slower, our shaper is suddenly far
+# above it, so the backoff above (which needs delivery close to our own rate)
+# never fires, and the estimate only drifted down by EWMA. In the laboratory a
+# 100 to 20 Mbps drop took about 13 s to reach 20 Mbps while delay built to
+# 400 ms. If, on consecutive saturated samples with queueing delay, delivery
+# is steady and far below the estimate, the link has shrunk to about what it
+# is delivering: the estimate moves there in one step. Requiring several
+# steady samples keeps one odd interval from collapsing a good estimate.
+# Delivery must also have fallen far below what this direction itself carried
+# moments ago. Delay is one signal for both directions, so without that a
+# lightly used direction collapsed whenever the other direction queued: in
+# simulated households that cost 18% of bulk volume. Finally, a link drop is
+# a sudden event: delay was low moments before. In a household whose 3 Mbps
+# upload had been queueing for 1.7 s, the download's falling throughput made
+# its estimate collapse four times in a row, from 33 to 3.6 Mbps; requiring a
+# recent low-delay tick stops that cascade.
+COLLAPSE_ONSET_WINDOW_SECONDS = 4.0
+# A collapse is a hypothesis: "the link now carries about what it delivers".
+# If true, shaping just below that rate drains the queue and delay falls. If
+# delay has not fallen to half its peak within this time, the delay had
+# another cause (in one simulated household, an overloaded upload), and the
+# estimate from before the collapse is restored. Without this the backoff
+# then ratcheted that household's download from 29 to 7 Mbps.
+COLLAPSE_CONFIRM_SECONDS = 10.0
+COLLAPSE_CONFIRM_DELAY_FRACTION = 0.5
+# After an unconfirmed collapse is undone, no new collapse for this long, so a
+# persistent cause of delay elsewhere cannot make the estimate flap.
+COLLAPSE_PAUSE_AFTER_RESTORE_SECONDS = 30.0
+COLLAPSE_DELAY_MS = 15.0
+COLLAPSE_BELOW_FRACTION = 0.6
+COLLAPSE_SAMPLES = 2
+COLLAPSE_STEADY_FRACTION = 0.15
+# After a backoff, back off again only if delay has not started to fall. A
+# queue built before the shaper went below the link takes seconds to drain,
+# and backing off 10% every 2 s while it drained pushed the laboratory's 20 Mbps
+# link down to an 11 Mbps estimate. Falling delay means the shaper is already
+# below the link. Only applied for a while after a collapse, where a large
+# queue is known to have built; elsewhere it held delay above target longer.
+DRAINING_FRACTION = 0.9
+DRAINING_AFTER_COLLAPSE_SECONDS = 10.0
+# Soft limit. Delay between the probing limit (5 ms) and the backoff threshold
+# (15 ms), while this direction is busy near our own rate, is the link's early
+# warning that it is about to queue. Without acting on it, probing paused while
+# delay sat at 7 to 9 ms and then carried on once it dipped: in the laboratory
+# (5 December 2026) a 100 Mbps link was shaped at 104 Mbps, the provider's
+# buffer filled slowly, and the 95th-percentile delay was worse than a fixed
+# FQ-CoDel queue at 95 Mbps. Two such ticks in a row mark the rate we were
+# applying as the link's limit, as a backoff does, but without backing off:
+# for REPROBE_AFTER_SECONDS, probing may not take the estimate past just below
+# it. The estimate itself is never lowered by this: our own FQ-CoDel queue can
+# hold delay near its 5 ms target while it is the bottleneck, and lowering on
+# that would ratchet the estimate down.
+SOFT_LIMIT_TICKS = 2
 
 
 class CapacityEstimator:
@@ -120,6 +173,15 @@ class CapacityEstimator:
         self._last_backoff_at: datetime | None = None
         self._last_probe_at: datetime | None = None
         self._backoff_point_mbps: float | None = None
+        self._collapse_samples: list[float] = []
+        self._delay_at_backoff_ms: float | None = None
+        self._collapse_at: datetime | None = None
+        self._last_low_delay_at: datetime | None = None
+        self._pre_collapse_estimate_mbps: float | None = None
+        self._peak_delay_since_collapse_ms = 0.0
+        self._collapse_restored_at: datetime | None = None
+        self._soft_limit_ticks = 0
+        self._limit_seen_at: datetime | None = None
 
     def observe(
         self,
@@ -165,6 +227,49 @@ class CapacityEstimator:
         self._last_saturated = saturated
         self._last_sample_mbps = served_mbps
 
+        if added_delay_ms < SATURATION_ADDED_DELAY_MS:
+            self._last_low_delay_at = now
+        if self._collapse_unconfirmed(added_delay_ms, now):
+            assert self._pre_collapse_estimate_mbps is not None
+            self._estimate_mbps = self._pre_collapse_estimate_mbps
+            self._pre_collapse_estimate_mbps = None
+            self._backoff_point_mbps = None
+            self._delay_at_backoff_ms = None
+            self._delivered_history.clear()
+            self._collapse_restored_at = now
+            self._last_valid_sample_at = now
+            self._reason = "COLLAPSE_NOT_CONFIRMED_BY_FALLING_DELAY_RESTORED"
+            return self.current(now=now)
+        sudden = (
+            self._last_low_delay_at is not None
+            and (now - self._last_low_delay_at).total_seconds() <= COLLAPSE_ONSET_WINDOW_SECONDS
+            # One collapse at a time, and none soon after one was undone.
+            and self._pre_collapse_estimate_mbps is None
+            and (
+                self._collapse_restored_at is None
+                or (now - self._collapse_restored_at).total_seconds()
+                >= COLLAPSE_PAUSE_AFTER_RESTORE_SECONDS
+            )
+        )
+        if self._link_collapsed(saturated and sudden, served_mbps, added_delay_ms):
+            assert self._estimate_mbps is not None
+            limit = max(self._collapse_samples)
+            self._collapse_samples = []
+            self._pre_collapse_estimate_mbps = self._estimate_mbps
+            self._peak_delay_since_collapse_ms = added_delay_ms
+            self._backoff_point_mbps = limit
+            self._estimate_mbps = limit
+            self._delivered_history.clear()
+            self._delivered_history.append((now, limit))
+            self._recent_samples.append(served_mbps)
+            self._valid_sample_count += 1
+            self._last_backoff_at = now
+            self._collapse_at = now
+            self._delay_at_backoff_ms = added_delay_ms
+            self._last_valid_sample_at = now
+            self._reason = "LINK_SLOWER_THAN_ESTIMATE_RESET_TO_DELIVERED_RATE"
+            return self.current(now=now)
+
         if self._should_back_off(served_mbps, added_delay_ms, shaped_total_mbps, now):
             assert self._estimate_mbps is not None
             # When queueing delay appears while this direction is busy, what
@@ -181,9 +286,21 @@ class CapacityEstimator:
             self._delivered_history.clear()
             self._delivered_history.append((now, self._estimate_mbps))
             self._last_backoff_at = now
+            self._delay_at_backoff_ms = added_delay_ms
             self._last_valid_sample_at = now
             self._reason = "DELAY_ABOVE_TARGET_WHILE_SHAPING_BACKED_OFF"
             return self.current(now=now)
+
+        if self._soft_limit_reached(served_mbps, added_delay_ms, shaped_total_mbps):
+            assert shaped_total_mbps is not None
+            limit = shaped_total_mbps / self._settings.capacity_headroom_fraction
+            if (
+                self._backoff_point_mbps is None
+                or limit < self._backoff_point_mbps
+                or not self._limit_recent(now)
+            ):
+                self._backoff_point_mbps = limit
+            self._limit_seen_at = now
 
         if saturated and served_mbps > 0:
             self._recent_samples.append(served_mbps)
@@ -210,11 +327,7 @@ class CapacityEstimator:
             factor = PROBE_FACTOR_NEAR_LIMIT if near_limit else PROBE_FACTOR
             applied_equivalent = shaped_total_mbps / self._settings.capacity_headroom_fraction
             ceiling = applied_equivalent * (1.0 + MAX_PROBE_LEAD_FRACTION)
-            if (
-                self._backoff_point_mbps is not None
-                and self._last_backoff_at is not None
-                and (now - self._last_backoff_at).total_seconds() < REPROBE_AFTER_SECONDS
-            ):
+            if self._backoff_point_mbps is not None and self._limit_recent(now):
                 ceiling = min(ceiling, self._backoff_point_mbps * KNOWN_LIMIT_FRACTION)
             self._estimate_mbps = max(
                 self._estimate_mbps, min(self._estimate_mbps * factor, ceiling)
@@ -251,6 +364,59 @@ class CapacityEstimator:
 
         return self.current(now=now)
 
+    def _limit_recent(self, now: datetime) -> bool:
+        """Whether a backoff or a soft limit marked the link's limit recently."""
+        seen = [t for t in (self._last_backoff_at, self._limit_seen_at) if t is not None]
+        return bool(seen) and (now - max(seen)).total_seconds() < REPROBE_AFTER_SECONDS
+
+    def _soft_limit_reached(
+        self, served_mbps: float, added_delay_ms: float, shaped_total_mbps: float | None
+    ) -> bool:
+        """Two busy ticks in a row with early queueing delay at the rate we apply."""
+        early = (
+            self._estimate_mbps is not None
+            and shaped_total_mbps is not None
+            and shaped_total_mbps > 0
+            and served_mbps >= shaped_total_mbps * BACKOFF_BUSY_FRACTION
+            and PROBE_DELAY_MS <= added_delay_ms < BACKOFF_DELAY_MS
+        )
+        self._soft_limit_ticks = self._soft_limit_ticks + 1 if early else 0
+        if self._soft_limit_ticks < SOFT_LIMIT_TICKS:
+            return False
+        self._soft_limit_ticks = 0
+        return True
+
+    def _collapse_unconfirmed(self, added_delay_ms: float, now: datetime) -> bool:
+        """True once a collapse has failed to bring delay down in time."""
+        if self._pre_collapse_estimate_mbps is None or self._collapse_at is None:
+            return False
+        self._peak_delay_since_collapse_ms = max(
+            self._peak_delay_since_collapse_ms, added_delay_ms
+        )
+        if added_delay_ms <= self._peak_delay_since_collapse_ms * COLLAPSE_CONFIRM_DELAY_FRACTION:
+            self._pre_collapse_estimate_mbps = None  # confirmed: the link did shrink
+            return False
+        return (now - self._collapse_at).total_seconds() >= COLLAPSE_CONFIRM_SECONDS
+
+    def _link_collapsed(self, saturated: bool, served_mbps: float, added_delay_ms: float) -> bool:
+        """Whether steady, saturated delivery shows the link is far below the estimate."""
+        if (
+            self._estimate_mbps is None
+            or not saturated
+            or served_mbps <= 0
+            or added_delay_ms < COLLAPSE_DELAY_MS
+            or served_mbps >= self._estimate_mbps * COLLAPSE_BELOW_FRACTION
+            or served_mbps >= (self._delivered_floor() or 0.0) * COLLAPSE_BELOW_FRACTION
+        ):
+            self._collapse_samples = []
+            return False
+        self._collapse_samples.append(served_mbps)
+        self._collapse_samples = self._collapse_samples[-COLLAPSE_SAMPLES:]
+        if len(self._collapse_samples) < COLLAPSE_SAMPLES:
+            return False
+        low, high = min(self._collapse_samples), max(self._collapse_samples)
+        return high - low <= high * COLLAPSE_STEADY_FRACTION
+
     def _should_back_off(
         self,
         served_mbps: float,
@@ -263,6 +429,15 @@ class CapacityEstimator:
         if added_delay_ms < BACKOFF_DELAY_MS:
             return False
         if served_mbps < shaped_total_mbps * BACKOFF_BUSY_FRACTION:
+            return False
+        if (
+            self._collapse_at is not None
+            and (now - self._collapse_at).total_seconds() < DRAINING_AFTER_COLLAPSE_SECONDS
+            and self._delay_at_backoff_ms is not None
+            and added_delay_ms < self._delay_at_backoff_ms * DRAINING_FRACTION
+        ):
+            # Still draining the queue from before the last backoff.
+            self._delay_at_backoff_ms = added_delay_ms
             return False
         return not (
             self._last_backoff_at is not None

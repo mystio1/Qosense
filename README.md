@@ -21,9 +21,15 @@ LIVE alike. It beats the deterministic rules on held-out simulated data
 (macro-F1 0.979 against 0.753) and on real laboratory windows it never saw
 (0.823 against 0.587, on laboratory generators that behave like real
 streaming and web traffic). Better
-labels do not yet give uniformly better QoS: see `docs/RESULTS.md`. Model 2 is
-not trained (Phase 5, Round 2). See [Honest status](#honest-status) and
-`docs/MODEL_1_REPORT.md`.
+labels do not yet give uniformly better QoS: see `docs/RESULTS.md`. See
+[Honest status](#honest-status) and `docs/MODEL_1_REPORT.md`.
+
+**Model 2 status.** A LightGBM congestion predictor trained on 105 laboratory
+runs passed its offline tests (`docs/MODEL_2_REPORT.md`). In the 36-run
+laboratory comparison, Mode 4 (Models 1 + 2) did not beat Mode 3 on the
+worst-moment delay of calls and games, so by the rule agreed beforehand
+QoSense ships Mode 3. Mode 4 stays selectable and replayable, labelled with
+that verdict.
 
 ---
 
@@ -61,20 +67,42 @@ configuration.
 
 ### What to do first
 
-1. Open the dashboard. Every value reads as an em dash, because nothing has
-   been measured yet. That is deliberate.
-2. Go to **Experiments**, keep the default scenario (*Disc image download
-   during a work call*) and mode (*Mode 2, Traditional adaptive*), and press
-   **Configure and start**.
-3. Watch the **Network Overview**. For the first twenty seconds the link is
-   quiet. Then the bulk transfer starts, the queue beside the gateway fills,
-   round-trip time climbs past 100 ms and the congestion state turns red.
-4. The controller evaluates its candidates, the Safety Guard checks the
-   selected one, shaping is installed and the queue drains. The verification
-   panel shows the before-and-after measurement that justified keeping it.
-5. Run the same scenario again in **Mode 1, No QoS** and compare the reports.
-   That difference is the point of the project, and it is measured rather than
-   asserted.
+Judges and first-time visitors: start with `docs/JUDGES.md`, a five-minute guide.
+
+1. Open the dashboard on **Start here**. It shows the measured laboratory
+   result and two buttons: **The problem** (a recorded run without QoS) and
+   **QoSense fixes it** (the same test with QoSense). Both are real laboratory
+   runs played back, labelled `REPLAY`.
+2. Open **Results** to compare every mode in each scenario, with a replay for
+   each.
+3. To run something yourself, go to **Run a scenario**, keep the default
+   scenario (*Disc image download during a work call*), choose a mode and press
+   **▶ Start**. Without a laboratory it runs on the simulator,
+   labelled `SIMULATION`.
+4. Watch the **Network Overview**. For the first twenty seconds the link is
+   quiet. Then the bulk transfer starts, the queue beside the gateway fills and
+   round-trip time climbs past 100 ms. The controller picks a profile, the
+   Safety Guard checks it, shaping is installed and the queue drains. The
+   verification step shows the before-and-after measurement that justified
+   keeping it.
+5. Run the same scenario in **Mode 1 · No QoS** and compare. That difference
+   is the point of the project, and it is measured rather than asserted.
+
+With the laboratory agent running, one command runs a case-study scenario in
+every comparison mode on real Linux traffic control and prints the measured
+medians:
+
+```bash
+QOSENSE_LAB_AGENT_TOKEN=... ./demo.sh iso_during_call   # or bottleneck_drop, three_streams_gaming
+```
+
+To reproduce every published number in one command (all scenarios and modes,
+10 repeats plus A/A noise runs, then every report regenerated; about six
+hours):
+
+```bash
+QOSENSE_LAB_AGENT_TOKEN=... ./benchmark.sh
+```
 
 ---
 
@@ -182,7 +210,7 @@ anyone.
 | M2 classification, deterministic rules | Implemented and tested | `tests/test_control_plane.py::TestRuleClassifier` |
 | M2 classification, **Model 1** | Implemented and tested, trained on simulation only | `tests/test_model1.py`, `docs/MODEL_1_REPORT.md` |
 | M3A usable-capacity estimator | Implemented and tested | `tests/test_control_plane.py::TestCapacityEstimator` |
-| M3B **Model 2** congestion predictor | **Not trained.** Designed only | `docs/ML_SPEC.md`, Phase 5, Round 2 |
+| M3B **Model 2** congestion predictor | Trained and tested; measured in the lab, **not kept** (Mode 4 did not beat Mode 3) | `docs/MODEL_2_REPORT.md`, `docs/RESULTS.md`, `tests/test_model2_integration.py` |
 | M4 policy engine with scored candidates | Implemented and tested | `tests/test_control_plane.py::TestPolicyEngine` |
 | Safety Guard | Implemented and tested | `tests/test_control_plane.py::TestSafetyGuard` |
 | M5 enforcement, **simulated** | Implemented and tested | reported as `SIMULATED`, never `APPLIED` |
@@ -190,11 +218,15 @@ anyone.
 | Isolated Linux testbed | Implemented and tested | four namespaces, netem bottleneck, resettable |
 | Privileged laboratory agent | Implemented and tested | allow-listed operations, token authentication, audit log |
 | M6 verification and rollback | Implemented and tested | `tests/test_control_plane.py::TestVerification` |
-| Independent watchdog | Implemented and tested | `tests/test_control_plane.py::TestWatchdog` |
+| Independent watchdog | Implemented and fault-injection tested | in the laboratory agent (`lab/agent/watchdog.py`); a killed controller is replaced by a verified safe profile, see `docs/RESULTS.md` |
 | Temporary intent leases | Implemented and tested | server-side expiry |
 | Dashboard, 3D scene, eight pages | Implemented and tested | `frontend/src/test/` |
 | `LIVE` data mode | Implemented | offered only when an agent is reachable and enabled |
-| `REPLAY` data mode | **Not implemented** | Phase 6 |
+| `REPLAY` data mode | Implemented and tested | plays back a recorded LIVE run, read-only; `tests/test_replay.py` |
+
+Every claim and target in the Round 1 submission is checked against the
+prototype in [docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md),
+generated from the measured results and the code's own constants.
 
 The rules the code actually enforces, not just documents:
 
@@ -202,7 +234,9 @@ The rules the code actually enforces, not just documents:
   only after a verified read-back of real Linux queue discipline state, and a
   test asserts the simulator never produces it.
 - `LIVE` is refused with an explanation unless a laboratory agent is
-  configured, reachable and enabled. `REPLAY` is refused outright.
+  configured, reachable and enabled. `REPLAY` plays back a recorded laboratory
+  run: every value is relabelled `REPLAY`, a recorded `APPLIED` is shown as
+  recorded rather than applied now, and a replay cannot be changed.
 - Model 1 reports calibrated probabilities; below a 0.45 top-class
   probability its decision is `UNKNOWN` and the flow is treated
   conservatively. Model 2 reports `NOT_CONFIGURED` and Mode 4 is marked
@@ -239,13 +273,28 @@ paired simulation runs, with medians and ranges, are in
 [docs/RESULTS.md](docs/RESULTS.md), generated from the result files. In every
 scenario both QoS modes cut median added delay by 97% to over 99% against no
 QoS, and the 100 to 20 Mbps drop recovered in every QoS run and in no run
-without QoS. On the laboratory's realistic traffic, Model 1 measurably beats
-the rule baseline: median added delay 0.17 against 0.51 ms with a disc image
-downloading during a call (95th percentile 4.4 against 12.6 ms), recovery from
-the drop in 17.6 against 21.0 s, and 0.40 against 2.6 ms with three television
-streams. The rules keep more bulk throughput, and give the streams a larger
-share in that scenario. The laboratory runs were measured on the current controller;
-`docs/RESULTS.md` also compares them with the earlier one.
+without QoS. Model 1 classifies better than the rules in all three scenarios
+(93% / 66% / 67% against 85% / 65% / 38%), but **neither QoS mode wins every
+delay metric**: Model 1 has the lower median delay with three television
+streams (0.40 against 2.35 ms) and the lower 95th percentile after the speed
+drop (18.3 against 22.3 ms), while the rules have the lower median delay
+during the disc-image download (0.12 against 0.19 ms) and after the drop
+(0.84 against 1.05 ms). With three
+repeats, most of these gaps sit inside the run-to-run spread. After the
+speed-drop fix of 4 December 2026, both modes recover from the drop in about
+5–6 s (5.3 s rules, 5.9 s Model 1, previously 17–19 s). The submission's targets
+for call delay (≤ 30 ms), jitter (≤ 10 ms), call packet loss (< 1%), download
+stalls (0 s) and fairness between the TVs (≥ 0.9) are
+met in both QoS modes; re-adapting within 5 s of a speed drop is just missed
+(5.3–5.9 s). Each
+result file records the controller code it measured, and
+[docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md) computes every
+verdict from it.
+
+**Fault injection.** A LIVE controller process killed mid-run is replaced by a
+verified known-safe profile within 2.5 s by the laboratory agent's watchdog;
+an agent restarted with a policy installed removes it at start-up. See
+`docs/RESULTS.md`.
 
 Delay-sensitive traffic is protected and the bulk transfer still makes
 progress. These are laboratory emulations, not measurements of a real Internet
@@ -300,8 +349,8 @@ The laboratory has its own suite, on a Linux host:
 
 ```bash
 cd lab
-.venv/bin/python -m pytest tests/test_safety.py tests/test_service.py   # 111
-sudo .venv/bin/python -m pytest tests/test_laboratory.py                # 18
+.venv/bin/python -m pytest -m "not laboratory"          # validation, interface, watchdog logic
+sudo .venv/bin/python -m pytest tests/test_laboratory.py  # real kernel, including fault injection
 ```
 
 The backend suite covers the simulator's physics and determinism, each control
@@ -318,10 +367,12 @@ Phases 2 to 7 are described in `docs/IMPLEMENTATION_PLAN.md`, and the Round 1
 and Round 2 split is in `docs/ROUND_BOUNDARY.md`. In short:
 
 1. **Phase 2** — Ubuntu namespace laboratory, real measurements. **Done.**
-2. **Phase 3** — real traffic control enforcement, snapshot, read-back and
-   rollback. **Done**, apart from watchdog fault injection.
+2. **Phase 3** — real traffic control enforcement, snapshot, read-back,
+   rollback and an independent watchdog. **Done**, including fault injection
+   with real processes.
 3. **Phase 4** — train and integrate Model 1, then compare Mode 2 with Mode 3.
    **Done** in simulation and on the laboratory; see `docs/RESULTS.md`.
 4. **Phase 5** — define the congestion event and horizon, train Model 2, then
    compare Mode 3 with Mode 4.
-5. **Phases 6 and 7** — the full experiment matrix, replay mode and deployment.
+5. **Phases 6 and 7** — the full experiment matrix and deployment. Replay mode
+   is **done**.

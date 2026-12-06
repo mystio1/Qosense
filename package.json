@@ -24,10 +24,12 @@
     "model1:evaluate-live": "cd backend && .\\.venv\\Scripts\\python -m ml.evaluate_live",
     "model1:report": "cd backend && .\\.venv\\Scripts\\python -m ml.report_model1",
     "compare:sim": "cd backend && .\\.venv\\Scripts\\python -m evaluation.compare_modes",
-    "report": "npm run model1:report && npm run results",
+    "report": "npm run model1:report && npm run results && npm run claims",
     "compare:live": "cd backend && .\\.venv\\Scripts\\python -m evaluation.compare_live --repeats 3",
     "cpu": "cd backend && .\\.venv\\Scripts\\python -m evaluation.cpu_overhead",
-    "results": "cd backend && .\\.venv\\Scripts\\python -m evaluation.report_results"
+    "results": "cd backend && .\\.venv\\Scripts\\python -m evaluation.report_results",
+    "claims": "cd backend && .\\.venv\\Scripts\\python -m evaluation.report_claims",
+    "faults": "cd backend && .\\.venv\\Scripts\\python -m evaluation.fault_injection --agent-restart"
   },
   "devDependencies": {
     "concurrently": "9.1.0"

@@ -17,9 +17,11 @@ from app.state import AppState
 
 
 @pytest.fixture
-def settings() -> Settings:
-    """Settings with no laboratory agent and no model artifacts configured."""
+def settings(tmp_path) -> Settings:  # type: ignore[no-untyped-def]
+    """Settings with no laboratory agent, no model artifacts and no recordings."""
     return Settings(
+        recordings_dir=str(tmp_path / "recordings"),
+        curated_replays_dir=str(tmp_path / "replays"),
         env="test",
         lab_agent_url="",
         lab_agent_token="",

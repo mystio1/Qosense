@@ -10,6 +10,9 @@ export type DataMode = 'SIMULATION' | 'LIVE' | 'REPLAY';
 
 export type ExperimentMode =
   | 'NO_QOS'
+  | 'FIXED_SHAPING'
+  | 'FIXED_CAKE'
+  | 'ADAPTIVE_CAKE'
   | 'TRADITIONAL_ADAPTIVE'
   | 'CLASSIFIER_ONLY'
   | 'FULL_QOSENSE';
@@ -308,6 +311,8 @@ export interface PolicyProposal {
   valid_until: string | null;
   status: PolicyStatus;
   safety: SafetyCheckResult | null;
+  /** Mode 4: a switch made because Model 2 raised a congestion alarm. */
+  preemptive?: boolean;
 }
 
 export interface ReadBackState {
@@ -418,6 +423,8 @@ export interface ScenarioDefinition {
   default_base_rtt_ms: number;
   queue_limit_packets: number;
   parameters: ParameterBound[];
+  /** The planned flows and the device each belongs to. */
+  flows?: { flow_id: string; device_id: string }[];
 }
 
 export interface ModeAvailability {
@@ -558,4 +565,85 @@ export interface ExperimentCreateRequest {
   duration_seconds?: number | null;
   parameters?: Record<string, number>;
   repeat_label?: string | null;
+  /** REPLAY only: the recorded run to play back. */
+  recording_id?: string | null;
+  replay_speed?: number;
+}
+
+/** A recorded LIVE run that can be replayed (`GET /api/v1/recordings`). */
+export interface RecordingSummary {
+  recording_id: string;
+  curated: boolean;
+  complete: boolean;
+  source_experiment_id: string | null;
+  source_data_mode: DataMode | null;
+  recorded_at: string | null;
+  scenario_id: string | null;
+  scenario_name: string | null;
+  mode: ExperimentMode | null;
+  duration_seconds: number;
+  event_count: number;
+}
+
+/** One published statistic: the median and range across repeated runs. */
+export interface RepeatedStat {
+  runs: number;
+  median: number;
+  min: number;
+  max: number;
+}
+
+/** One scenario-and-mode cell of the published LIVE comparison. */
+export interface LiveResultCell {
+  metrics: Partial<Record<string, RepeatedStat>>;
+  valid_runs: number;
+  /** A curated recording of this cell that can be replayed, if one exists. */
+  recording_id: string | null;
+}
+
+/** `GET /api/v1/results/live`: the numbers behind docs/RESULTS.md, unchanged. */
+export interface LiveResults {
+  available: boolean;
+  reason?: string;
+  data_mode?: DataMode;
+  generated_at?: string | null;
+  repeats_per_cell?: number | null;
+  total_runs?: number;
+  scenarios?: {
+    scenario_id: string;
+    modes: Partial<Record<ExperimentMode, LiveResultCell>>;
+  }[];
+  /** The pre-agreed rule for keeping Model 2, applied to these runs; null if Mode 4 was not measured. */
+  model_2_verdict?: Model2Verdict | null;
+  /** Run-to-run noise from A/A runs (the shipped mode run twice per seed), by scenario. */
+  aa_noise?: Record<string, AANoise | null> | null;
+  /** The CAKE baselines, from their own batch with same-session controls; null until measured. */
+  cake?: {
+    generated_at: string | null;
+    repeats_per_cell: number | null;
+    scenarios: LiveResults['scenarios'];
+  } | null;
+}
+
+/** The same mode and seed measured twice: the testbed's own noise. */
+export interface AANoise {
+  mode: ExperimentMode;
+  pairs: number;
+  p95_delay_abs_difference_median_ms: number;
+  p95_delay_abs_difference_max_ms: number;
+}
+
+/** Mode 4 against Mode 3, paired by seed, on 95th-percentile added delay. */
+export interface Model2Verdict {
+  metric: string;
+  min_paired_seeds: number;
+  model_2_kept: boolean;
+  scenarios: {
+    scenario_id: string;
+    paired_seeds: number;
+    /** Mode 4 minus Mode 3; negative means Mode 4 had less delay. */
+    median_difference_ms?: number;
+    interval_ms?: [number, number];
+    mode_4_better: boolean;
+  }[];
 }

@@ -3,8 +3,9 @@
  *
  * The scene is a view of backend state, never a source of it. Every stream,
  * every queue block and every highlight traces back to a metrics snapshot or
- * a typed event. The camera follows a short cinematic loop; animation stops
- * when the tab is hidden or reduced motion is requested, and a two-dimensional
+ * a typed event. The camera holds one overview that the viewer can rotate
+ * within limits; animation stops when the tab is hidden or reduced motion is
+ * requested, and a two-dimensional
  * fallback takes over when WebGL is unavailable.
  */
 
@@ -15,10 +16,10 @@ import {
   Suspense,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import type {
@@ -44,40 +45,10 @@ import { detectWebgl, useSceneMotion } from './useSceneMotion';
 const GATEWAY = new THREE.Vector3(0, 0.62, 0);
 const INTERNET = new THREE.Vector3(0, 4.15, -1.15);
 const DEVICE_HEIGHT = 0.42;
-const CAMERA_CYCLE_SECONDS = 10;
-
-const CAMERA_SHOTS = [
-  {
-    time: 0,
-    position: new THREE.Vector3(0, 10.8, 15.6),
-    target: new THREE.Vector3(0, 1.2, 0),
-  },
-  {
-    time: 2.1,
-    position: new THREE.Vector3(5.1, 6.2, 10.8),
-    target: new THREE.Vector3(0, 1.9, -0.8),
-  },
-  {
-    time: 4.1,
-    position: new THREE.Vector3(5.8, 4.6, 5.1),
-    target: new THREE.Vector3(0, 1.5, -0.5),
-  },
-  {
-    time: 6.2,
-    position: new THREE.Vector3(-5.4, 4.9, 5.8),
-    target: new THREE.Vector3(0, 1.1, 0),
-  },
-  {
-    time: 8.1,
-    position: new THREE.Vector3(-3.2, 8.2, 13.2),
-    target: new THREE.Vector3(0, 1.3, 0),
-  },
-  {
-    time: CAMERA_CYCLE_SECONDS,
-    position: new THREE.Vector3(0, 10.8, 15.6),
-    target: new THREE.Vector3(0, 1.2, 0),
-  },
-];
+// One steady overview. Motion in the scene comes from measured flows and
+// controller events only; the evaluator can drag to look around within limits.
+const CAMERA_POSITION: [number, number, number] = [0, 9.6, 17];
+const CAMERA_TARGET: [number, number, number] = [0, 1.7, -0.6];
 
 export interface NetworkTopology3DProps {
   topology: Topology | null;
@@ -106,36 +77,21 @@ function devicePosition(scene_x: number, scene_z: number): THREE.Vector3 {
   return new THREE.Vector3(scene_x, DEVICE_HEIGHT, scene_z);
 }
 
-function CameraRig({ animate }: { animate: boolean }) {
-  const { camera } = useThree();
-  const lookTarget = useRef(new THREE.Vector3());
-  const fixedPosition = useMemo(() => new THREE.Vector3(0, 10.8, 15.6), []);
-  const scratchPosition = useMemo(() => new THREE.Vector3(), []);
-
-  useFrame((state) => {
-    if (!animate) {
-      camera.position.lerp(fixedPosition, 0.04);
-      camera.lookAt(0, 1.2, 0);
-      return;
-    }
-
-    const time = state.clock.elapsedTime % CAMERA_CYCLE_SECONDS;
-    let shotIndex = 0;
-    while (shotIndex < CAMERA_SHOTS.length - 2 && time > CAMERA_SHOTS[shotIndex + 1].time) {
-      shotIndex += 1;
-    }
-
-    const from = CAMERA_SHOTS[shotIndex];
-    const to = CAMERA_SHOTS[shotIndex + 1];
-    const progress = (time - from.time) / (to.time - from.time);
-    const eased = 0.5 - Math.cos(Math.PI * progress) * 0.5;
-    scratchPosition.copy(from.position).lerp(to.position, eased);
-    lookTarget.current.copy(from.target).lerp(to.target, eased);
-    camera.position.copy(scratchPosition);
-    camera.lookAt(lookTarget.current);
-  });
-
-  return null;
+function CameraControls() {
+  return (
+    <OrbitControls
+      makeDefault
+      target={CAMERA_TARGET}
+      enablePan={false}
+      enableDamping
+      minDistance={9}
+      maxDistance={22}
+      minPolarAngle={0.35}
+      maxPolarAngle={1.3}
+      minAzimuthAngle={-0.75}
+      maxAzimuthAngle={0.75}
+    />
+  );
 }
 
 function RoomBackdrop() {
@@ -353,7 +309,7 @@ function Scene({
       <directionalLight position={[-7, 6, -4]} intensity={0.45} color="#4fcbd0" />
       <pointLight position={[0, 3.2, 0]} intensity={18} distance={9} color="#c69a5b" />
 
-      <CameraRig animate={animate} />
+      <CameraControls />
       <RoomBackdrop />
       <GroundPlane />
 
@@ -470,7 +426,7 @@ export function NetworkTopology3D(props: NetworkTopology3DProps) {
       <Canvas
         shadows
         dpr={[1, 1.8]}
-        camera={{ position: [0, 10.8, 15.6], fov: 36 }}
+        camera={{ position: CAMERA_POSITION, fov: 36 }}
         // Pausing the render loop while the tab is hidden keeps a background
         // tab from burning frames. Experiment timing is unaffected: the
         // simulator advances on the server.
@@ -498,8 +454,14 @@ export function NetworkTopology3D(props: NetworkTopology3DProps) {
         </div>
       </div>
 
-      <div className="scene-overlay scene-overlay--bottom-left">
-        <div className="legend" style={{ maxWidth: 420 }}>
+      <div className="scene-overlay scene-overlay--bottom-right">
+        Drag to rotate · scroll to zoom · click a device for its rates
+      </div>
+
+      {/* Top left is empty wall at every allowed camera angle; at the bottom the
+          legend covered the nearest devices. */}
+      <div className="scene-overlay scene-overlay--top-left">
+        <div className="legend scene-overlay__card">
           {CLASS_ORDER.map((traffic) => (
             <span className="legend__item" key={traffic}>
               <span

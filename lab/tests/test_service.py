@@ -178,3 +178,18 @@ class TestScenarioCatalogue:
         tooling = client.get("/health").json()["tooling"]
         assert set(tooling) == {"ip", "tc", "ping", "iperf3"}
         assert all(isinstance(value, bool) for value in tooling.values())
+
+
+class TestProcessUsage:
+    """What the soak test reads to spot leaks; it needs the token like the rest."""
+
+    def test_needs_a_token(self, client: TestClient) -> None:
+        assert client.get("/process").status_code == 401
+
+    def test_reports_the_agents_own_usage(self, client: TestClient) -> None:
+        body = client.get("/process", headers=AUTH).json()
+        assert set(body) >= {"pid", "rss_kb", "threads", "open_fds", "child_processes"}
+        if body["rss_kb"] is not None:  # Linux
+            assert body["rss_kb"] > 0
+            assert body["threads"] >= 1
+            assert body["open_fds"] >= 3

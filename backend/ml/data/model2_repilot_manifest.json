@@ -1,0 +1,347 @@
+{
+  "generated_at": "2026-12-04T13:04:13+00:00",
+  "data_mode": "LIVE",
+  "controller_code": {
+    "app/config.py": "e9c71ee388687cc3c367c123ac5acaae32852683968f8cd5beed0336660d978f",
+    "app/control/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/control/capacity.py": "21e77980bf1ad51a3c0a3921512260ae954f574f2e345d93e3fb48d55a17a02b",
+    "app/control/classifier.py": "d17ea7c26c8581e9ffa161178486d1d8491b74afaa113066c5a49977e3ac0eb2",
+    "app/control/congestion.py": "9e1928c984fa8d16fe8a6ffd66773e3727482542ed91e928acd715467f79e162",
+    "app/control/enforcement.py": "e6b1759db7e16d2cad6d7c30cf638b9cd2ca7eec4453f847d39a21b24bd1dfcf",
+    "app/control/intent.py": "1123ec24666cd5c69f898f0a986500fab86b6cfd0f6cde245c45bc5a3567b5a9",
+    "app/control/lab_enforcer.py": "f4b6d02c622173734dce8182970bbbc0f4904e4435bda69964b0609fecd47b98",
+    "app/control/observer.py": "6c31e21498a444b9b76386f19ffcb86528b3b22fbf6a946ee25dc4275bd5f1ea",
+    "app/control/policy_engine.py": "7d81064c2987a1124a168539611ee1703c7a8057c6d2e98a17d07cacfd0209dd",
+    "app/control/safety_guard.py": "c97d5170b6071c6421c0e3d18ffcbe87911344080dcceac815a939fe4cefd730",
+    "app/control/verification.py": "0ec2241b5237aa15c75dab3344204a47bd3a49c6bd5df532d3a8c38343ec86d1",
+    "app/lab/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/lab/client.py": "e6eb2087ae9ffd18c1b70852b1dec448efba94cd5b9d7b4ca8ba700b29794632",
+    "app/lab/source.py": "5774f1b98c469be0fd5316db905289e97773a9b3bebb749366739649d3e0a0a3",
+    "app/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/models/registry.py": "3f66e2ed569e98ebd6f973ab22ab0378cb3383defe6e3e5c250bd27398582d6a",
+    "app/models/window_features.py": "40b28f3bb88da271fa19eab855cb0251efecd8e3f14a7b0ac2ce6d89bf52b31f",
+    "app/runtime/experiment.py": "20d3bb550109687833e24d17da2d78a73b47c25ce5752f6118c8031f067ff1b9",
+    "app/simulation/engine.py": "29ecd8b817bb64ab2445d3e239abe43e71855e6118fd589b3958855f9a2cf094"
+  },
+  "batch_size": 3,
+  "scenarios": [
+    "congestion_events"
+  ],
+  "runs": [
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60000,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 11.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t121610z-congestion_events-no_qos-exp-0001.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 10.3,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:19:26.177183+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60001,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 13.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t121927z-congestion_events-no_qos-exp-0002.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 40.1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:22:35.768689+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 60002,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 6.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t122236z-congestion_events-classifier_only-exp-0003.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 18.8,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:25:44.773830+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60003,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 7.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t122546z-congestion_events-no_qos-exp-0004.jsonl.gz",
+      "invalid_ticks": 0,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 10.3,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:28:50.763419+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60004,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 10.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t122852z-congestion_events-no_qos-exp-0005.jsonl.gz",
+      "invalid_ticks": 2,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 101.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:32:05.177133+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 60005,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 6.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t123206z-congestion_events-traditional_adaptive-exp-0006.jsonl.gz",
+      "invalid_ticks": 2,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 100.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:35:17.302680+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 60006,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 9.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t123518z-congestion_events-traditional_adaptive-exp-0007.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 100.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:38:28.607136+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60007,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 12.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t123830z-congestion_events-no_qos-exp-0008.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 10.3,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:41:39.894836+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 60008,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 8.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t124141z-congestion_events-classifier_only-exp-0009.jsonl.gz",
+      "invalid_ticks": 0,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 10.3,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:44:53.401855+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 60009,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 13.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t124455z-congestion_events-traditional_adaptive-exp-0010.jsonl.gz",
+      "invalid_ticks": 2,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 100.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:48:08.086176+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 60010,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 6.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t124809z-congestion_events-classifier_only-exp-0011.jsonl.gz",
+      "invalid_ticks": 3,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 40.6,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:51:22.397335+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 60011,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 13.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t125123z-congestion_events-traditional_adaptive-exp-0012.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 18.1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:54:35.337410+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60012,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 9.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t125436z-congestion_events-no_qos-exp-0013.jsonl.gz",
+      "invalid_ticks": 0,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 10.1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T12:57:47.654703+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 60013,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 2.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t125749z-congestion_events-classifier_only-exp-0014.jsonl.gz",
+      "invalid_ticks": 1,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 100.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T13:01:01.005168+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "congestion_events",
+      "mode": "NO_QOS",
+      "seed": 60014,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 180.0,
+        "event_shift_seconds": 12.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261204t130102z-congestion_events-no_qos-exp-0015.jsonl.gz",
+      "invalid_ticks": 3,
+      "invalid_reasons": [],
+      "idle_baseline_min_ms": 100.0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-04T13:04:13.563671+00:00",
+      "batch": 5
+    }
+  ]
+}

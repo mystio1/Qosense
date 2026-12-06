@@ -144,7 +144,20 @@ class Verifier:
         )
 
         assert before_delay is not None and after_delay is not None
-        delay_ok = after_delay <= before_delay + MAX_ADDED_DELAY_REGRESSION_MS
+        # Conditions can change inside the before window. When the link slows
+        # down, delay is climbing at the moment a policy is applied, and the
+        # window's median still reflects the calm seconds before. Judging the
+        # new policy against that median rolled back correct responses to a
+        # drop and restored the old, too-fast shaper. The reference is the
+        # delay when the change was made, if that is higher than the median.
+        delay_reference = max(before_delay, before.added_delay_ms[-1])
+        delay_ok = after_delay <= delay_reference + MAX_ADDED_DELAY_REGRESSION_MS
+        reference_note = (
+            f" Delay was already {delay_reference:.1f} ms when the change was made, "
+            "so that is the reference."
+            if delay_reference > before_delay
+            else ""
+        )
         criteria.append(
             SafetyCheck(
                 name="interactive_delay_not_worse",
@@ -152,13 +165,15 @@ class Verifier:
                 detail=(
                     f"Median delay above baseline moved from {before_delay:.1f} ms to "
                     f"{after_delay:.1f} ms (allowed regression "
-                    f"{MAX_ADDED_DELAY_REGRESSION_MS:.0f} ms)."
+                    f"{MAX_ADDED_DELAY_REGRESSION_MS:.0f} ms).{reference_note}"
                 ),
             )
         )
 
         assert before_loss is not None and after_loss is not None
-        loss_ok = after_loss <= before_loss + MAX_LOSS_REGRESSION_PERCENT
+        # The same for loss: it starts with the same change in conditions.
+        loss_reference = max(before_loss, before.packet_loss_percent[-1])
+        loss_ok = after_loss <= loss_reference + MAX_LOSS_REGRESSION_PERCENT
         criteria.append(
             SafetyCheck(
                 name="packet_loss_not_worse",
@@ -166,6 +181,12 @@ class Verifier:
                 detail=(
                     f"Median packet loss moved from {before_loss:.2f} percent to "
                     f"{after_loss:.2f} percent."
+                    + (
+                        f" Loss was already {loss_reference:.2f} percent when the change "
+                        "was made, so that is the reference."
+                        if loss_reference > before_loss
+                        else ""
+                    )
                 ),
             )
         )
@@ -180,7 +201,10 @@ class Verifier:
             )
             bulk_ok = True
         else:
-            bulk_ok = after_bulk >= before_bulk * MIN_BULK_GOODPUT_RETENTION
+            # And for bulk: a link that has just slowed down carries less bulk
+            # traffic whatever the policy does.
+            bulk_reference = min(before_bulk, before.class_goodput_mbps[TrafficClass.BULK][-1])
+            bulk_ok = after_bulk >= bulk_reference * MIN_BULK_GOODPUT_RETENTION
             criteria.append(
                 SafetyCheck(
                     name="bulk_progress_retained",
@@ -189,6 +213,12 @@ class Verifier:
                         f"Median bulk goodput moved from {before_bulk:.2f} Mbps to "
                         f"{after_bulk:.2f} Mbps; at least "
                         f"{MIN_BULK_GOODPUT_RETENTION:.0%} must be retained."
+                        + (
+                            f" Bulk was already down to {bulk_reference:.2f} Mbps when the "
+                            "change was made, so that is the reference."
+                            if bulk_reference < before_bulk
+                            else ""
+                        )
                     ),
                 )
             )
@@ -233,12 +263,14 @@ class Verifier:
 
 
 class Watchdog:
-    """Independent heartbeat monitor.
+    """The controller's view of its own heartbeat.
 
-    The watchdog does not depend on the controller it monitors deciding to tell
-    it something is wrong. The controller stamps a heartbeat each tick; if the
-    stamp stops advancing for longer than the timeout, the watchdog's only
-    authority is to request the known-safe profile.
+    This copy lives in the controller process, so it cannot protect the
+    gateway if that process dies. In LIVE mode the protection that matters is
+    the laboratory agent's enforcement watchdog (``lab/agent/watchdog.py``),
+    which runs beside the traffic-control state and installs the known-safe
+    profile on its own when heartbeats stop. This class counts its alerts,
+    including recoveries the agent reports, so the interface shows them.
     """
 
     def __init__(self, timeout_seconds: float = 3.0) -> None:
@@ -270,6 +302,10 @@ class Watchdog:
         self._alerts += 1
         self._recovery_requested = True
         return True
+
+    def record_external_recovery(self) -> None:
+        """The enforcement-side watchdog in the laboratory agent acted."""
+        self._alerts += 1
 
     def age_seconds(self, now: datetime | None = None) -> float | None:
         if self._last_heartbeat is None:

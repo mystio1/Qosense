@@ -133,7 +133,7 @@ export function GatewayModel({
           side={THREE.DoubleSide}
         />
       </mesh>
-      <Html position={[0, -0.3, 1.5]} center distanceFactor={13} zIndexRange={[20, 0]}>
+      <Html position={[0, -0.3, 1.5]} center zIndexRange={[20, 0]}>
         <div className="scene-label" style={{ textAlign: 'center' }}>
           <div className="scene-label__name" style={{ color: THEME.bronze }}>
             QoSense Gateway
@@ -188,7 +188,7 @@ export function InternetNode({
           <meshBasicMaterial color="#c69a5b" transparent opacity={0.62} />
         </mesh>
       </group>
-      <Html position={[0, 1.15, 0]} center distanceFactor={13} zIndexRange={[20, 0]}>
+      <Html position={[0, 1.15, 0]} center zIndexRange={[20, 0]}>
         <div className="scene-label" style={{ textAlign: 'center' }}>
           <div className="scene-label__name">Internet</div>
           <div className="scene-label__class" style={{ color: THEME.muted }}>
@@ -417,7 +417,7 @@ export function DeviceNode({
       <Html
         position={[0, size[1] + 0.52, 0]}
         center
-        distanceFactor={13}
+       
         zIndexRange={[20, 0]}
       >
         <div
@@ -430,12 +430,17 @@ export function DeviceNode({
               <div className="scene-label__class" style={{ color: accent }}>
                 {summary.muted ? 'Unknown' : CLASS_LABEL[summary.trafficClass]}
               </div>
-              <div className="scene-label__metric">
-                ↓ {num(summary.downloadMbps, 1)} ↑ {num(summary.uploadMbps, 1)} Mbps
-              </div>
-              <div className="scene-label__metric">
-                Flow delay {num(summary.rttMs, 0)} ms
-              </div>
+              {/* Rates only for the selected device, so labels do not cover the scene. */}
+              {selected && (
+                <>
+                  <div className="scene-label__metric">
+                    ↓ {num(summary.downloadMbps, 1)} ↑ {num(summary.uploadMbps, 1)} Mbps
+                  </div>
+                  <div className="scene-label__metric">
+                    Round-trip time {num(summary.rttMs, 0)} ms
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <div className="scene-label__class" style={{ color: THEME.faint }}>
@@ -507,7 +512,7 @@ export function QueueStack({
           </mesh>
         );
       })}
-      <Html position={[0, QUEUE_BLOCKS * 0.17 + 0.45, 0]} center distanceFactor={13}>
+      <Html position={[0, QUEUE_BLOCKS * 0.17 + 0.45, 0]} center>
         <div className="scene-label" style={{ textAlign: 'center' }}>
           <div className="scene-label__name">Download queue</div>
           <div className="scene-label__metric" style={{ color }}>

@@ -52,6 +52,7 @@ class TestSystemEndpoints:
             "iso_during_call",
             "bottleneck_drop",
             "three_streams_gaming",
+            "congestion_events",
             "custom_bounded",
         }
         for scenario in scenarios:

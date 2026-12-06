@@ -15,11 +15,18 @@ import { bytesPerSecondToMbps, num } from '@/lib/format';
 
 const WIDTH = 900;
 const HEIGHT = 520;
-/** Scene units to pixels, with the gateway at the centre. */
+/** Scene units to pixels across. */
 const SCALE = 62;
+/** Depth range of the scene, from the Internet node (back) to the nearest device. */
+const Z_MIN = -5.4;
+const Z_MAX = 5.8;
+/** Room above the Internet node and below the nearest device for its labels. */
+const TOP_MARGIN = 46;
+const BOTTOM_MARGIN = 74;
+const Z_SCALE = (HEIGHT - TOP_MARGIN - BOTTOM_MARGIN) / (Z_MAX - Z_MIN);
 
 function project(x: number, z: number): [number, number] {
-  return [WIDTH / 2 + x * SCALE, HEIGHT / 2 + z * SCALE * 0.78];
+  return [WIDTH / 2 + x * SCALE, TOP_MARGIN + (z - Z_MIN) * Z_SCALE];
 }
 
 export function Topology2D({

@@ -31,6 +31,15 @@ import {
 } from '@/components/primitives';
 import { CLASS_COLOR, CLASS_LABEL } from '@/lib/colors';
 import { humanise, num } from '@/lib/format';
+import { PROFILE_BLURB, PROFILE_LABEL, profileLabel, readable } from '@/lib/labels';
+
+/** Replace profile codes inside backend prose with their plain names. */
+function withProfileLabels(text: string): string {
+  return Object.keys(PROFILE_LABEL).reduce(
+    (out, code) => out.split(code).join(`"${PROFILE_LABEL[code]}"`),
+    text,
+  );
+}
 
 const COST_LABEL: Record<string, string> = {
   interactive_delay_risk: 'interactive delay',
@@ -60,7 +69,9 @@ function CandidateRow({
         rejected ? ' candidate--rejected' : ''
       }`}
     >
-      <span className="candidate__name">{humanise(candidate.profile)}</span>
+      <span className="candidate__name" title={PROFILE_BLURB[candidate.profile] ?? candidate.profile}>
+        {profileLabel(candidate.profile)}
+      </span>
       <span className="candidate__cost">
         {candidate.total_cost === null ? (
           <span className="faint">no score</span>
@@ -77,7 +88,7 @@ function CandidateRow({
       </span>
       {rejected && (
         <span className="candidate__breakdown" style={{ color: 'var(--critical)' }}>
-          {candidate.hard_constraint_violations.map((v) => humanise(v)).join(' · ')}
+          {candidate.hard_constraint_violations.map((v) => readable(v)).join(' · ')}
         </span>
       )}
     </div>
@@ -97,9 +108,16 @@ export function PriorityDecisionCentre({
       step={4}
       actions={
         proposal ? (
-          <Badge tone={proposal.status === 'ACCEPTED' ? 'success' : 'critical'} dot>
-            {humanise(proposal.status)}
-          </Badge>
+          <>
+            {proposal.preemptive && (
+              <Badge tone="warning" dot>
+                Early switch: Model 2 alarm
+              </Badge>
+            )}
+            <Badge tone={proposal.status === 'ACCEPTED' ? 'success' : 'critical'} dot>
+              {humanise(proposal.status)}
+            </Badge>
+          </>
         ) : (
           <Badge tone="muted">Idle</Badge>
         )
@@ -113,8 +131,8 @@ export function PriorityDecisionCentre({
       ) : (
         <>
           {inputs && (
-            <>
-              <div className="small faint">Inputs considered</div>
+            <details className="disclosure">
+              <summary>Inputs considered</summary>
               <KeyValue
                 rows={[
                   [
@@ -156,7 +174,7 @@ export function PriorityDecisionCentre({
                   ],
                 ]}
               />
-            </>
+            </details>
           )}
 
           {proposal && (
@@ -174,25 +192,24 @@ export function PriorityDecisionCentre({
                 ))}
               </div>
 
-              <Notice>{proposal.explanation}</Notice>
+              <Notice>{withProfileLabels(proposal.explanation)}</Notice>
 
               <div className="legend">
                 {proposal.reason_codes.map((code) => (
-                  <span className="legend__item" key={code}>
+                  <span className="legend__item" key={code} title={code}>
                     <span
                       className="legend__swatch"
                       style={{ background: 'var(--bronze)' }}
                       aria-hidden="true"
                     />
-                    {humanise(code)}
+                    {readable(code)}
                   </span>
                 ))}
               </div>
 
               <p className="small faint" style={{ margin: 0 }}>
-                A lower cost is better. Each component is computed from a measured quantity; a
-                component that could not be computed is left out of the total rather than
-                guessed. A hard constraint rejects a candidate whatever its score.
+                Lower cost is better. A candidate that breaks a hard limit is ruled out whatever
+                its score.
               </p>
             </>
           )}
@@ -227,7 +244,7 @@ export function SafetyGuardPanel({ proposal }: { proposal: PolicyProposal | null
         <>
           {!safety.accepted && (
             <Notice tone="critical">
-              Rejected on {safety.rejection_reasons.map((r) => humanise(r)).join(', ')}. The
+              Rejected on {safety.rejection_reasons.map((r) => readable(r)).join(', ')}. The
               previous safe state is retained.
             </Notice>
           )}
@@ -248,6 +265,7 @@ export function EnforcementPanel({
   installedRates: Record<string, number>;
 }) {
   const status = enforcement?.status;
+  const replayed = enforcement?.data_mode === 'REPLAY';
   const tone =
     status === 'APPLIED'
       ? 'success'
@@ -265,16 +283,22 @@ export function EnforcementPanel({
       title="Policy enforcement"
       step={6}
       actions={
-        <Badge tone={tone} dot>
-          {status ? humanise(status) : 'Nothing installed'}
+        <Badge tone={replayed ? 'muted' : tone} dot>
+          {status ? `${humanise(status)}${replayed ? ' (recorded)' : ''}` : 'Nothing installed'}
         </Badge>
       }
     >
+      {replayed && (
+        <Notice tone="warning">
+          Recorded on the Linux laboratory. This is the record of what was installed and read
+          back at the time of the recording. Nothing is applied to any network now.
+        </Notice>
+      )}
       {status === 'SIMULATED' && (
         <Notice tone="warning">
-          Applied to the deterministic simulator, not to Linux traffic control. A real
-          application is only reported once an Ubuntu laboratory agent has installed the named
-          profile and the actual queue discipline state has been read back.
+          Simulation only: applied to the simulator, not to Linux traffic control. &ldquo;Applied&rdquo;
+          appears only after the Ubuntu laboratory installs the profile and reads the kernel
+          state back.
         </Notice>
       )}
       {status && status !== 'SIMULATED' && status !== 'APPLIED' && (
@@ -306,9 +330,8 @@ export function EnforcementPanel({
 
       {proposal && proposal.class_allocations.length > 0 && (
         <p className="small faint" style={{ margin: 0 }}>
-          Ceilings are derived from the usable capacity estimate and the measured per-class
-          demand, not from a fixed percentage split. Guaranteed floors are the firm commitment;
-          spare capacity is lent between classes.
+          Caps follow the measured capacity and demand. Each class has a guaranteed minimum;
+          unused capacity is lent to the others.
         </p>
       )}
 

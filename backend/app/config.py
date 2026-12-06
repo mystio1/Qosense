@@ -11,6 +11,8 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+
 # The checked-in Model 1 artifact, written by ml/train_model1.py. It is trained
 # on the observer's window features, so it runs in SIMULATION and LIVE alike.
 _DEFAULT_TRAFFIC_CLASSIFIER_PATH = str(
@@ -21,6 +23,16 @@ _DEFAULT_TRAFFIC_CLASSIFIER_PATH = str(
     / "model.txt"
 )
 
+# The Model 2 artifact, written by ml/model2/final.py. Used only if it is
+# there; the registry then still refuses it unless it passed its offline tests.
+_CONGESTION_PREDICTOR_PATH = (
+    Path(__file__).resolve().parent / "models" / "artifacts" / "congestion_predictor" / "model.txt"
+)
+
+
+def _default_congestion_predictor_path() -> str:
+    return str(_CONGESTION_PREDICTOR_PATH) if _CONGESTION_PREDICTOR_PATH.is_file() else ""
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -28,7 +40,7 @@ class Settings(BaseSettings):
     )
 
     env: str = "development"
-    build_version: str = "0.1.0-phase1"
+    build_version: str = "0.2.0-round2"
     data_mode: str = "SIMULATION"
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -69,9 +81,23 @@ class Settings(BaseSettings):
     bulk_minimum_floor_mbps: float = Field(default=2.0, ge=0)
     verification_window_seconds: float = Field(default=4.0, gt=0)
 
+    # Recording and replay. Every LIVE run is recorded so it can be replayed
+    # for review (REPLAY data mode); curated recordings are checked in for
+    # demonstrations where no laboratory is reachable.
+    record_live_runs: bool = True
+    recordings_dir: str = Field(default_factory=lambda: str(_BACKEND_DIR / "recordings"))
+    curated_replays_dir: str = Field(default_factory=lambda: str(_BACKEND_DIR / "replays"))
+
     # Model artifacts. Empty means the model is NOT_CONFIGURED.
     traffic_classifier_path: str = Field(default_factory=lambda: _DEFAULT_TRAFFIC_CLASSIFIER_PATH)
-    congestion_predictor_path: str = ""
+    congestion_predictor_path: str = Field(default_factory=_default_congestion_predictor_path)
+    # Mode 4: at most this many switches driven by a Model 2 alarm in any 60 s.
+    max_preemptive_switches_per_minute: int = Field(default=2, ge=0, le=10)
+    # Fixed-shaping baseline: the shaped rate as a share of the plan rate a
+    # user would type into a router. Set once per run and never adapted.
+    fixed_shaping_fraction: float = Field(default=0.95, gt=0.5, le=1.0)
+    # A Model 2 prediction older than this may not drive a switch.
+    max_prediction_age_seconds: float = Field(default=2.5, gt=0, le=10)
 
     @property
     def origin_list(self) -> list[str]:

@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { Notice } from '@/components/primitives';
 import { NetworkOverview } from '@/pages/NetworkOverview';
+import { Results } from '@/pages/Results';
+import { Welcome } from '@/pages/Welcome';
 import {
   AIIntelligence,
   Experiments,
@@ -30,8 +32,12 @@ export default function App() {
 
   if (!bootstrapped) {
     return (
-      <div className="empty-state" style={{ height: '100%', justifyContent: 'center' }}>
-        Connecting to the QoSense API…
+      <div className="splash" role="status">
+        <span className="sidebar__mark splash__mark" aria-hidden="true">
+          Qo
+        </span>
+        <span className="splash__title">QoSense</span>
+        <span className="splash__note">Connecting to the QoSense API…</span>
       </div>
     );
   }
@@ -44,7 +50,9 @@ export default function App() {
           backend with <code>uvicorn app.main:app --reload</code> and reload this page.
         </Notice>
       )}
+      {page === 'start' && <Welcome />}
       {page === 'overview' && <NetworkOverview />}
+      {page === 'results' && <Results />}
       {page === 'traffic' && <LiveTraffic />}
       {page === 'intelligence' && <AIIntelligence />}
       {page === 'controller' && <QoSController />}

@@ -1,0 +1,349 @@
+{
+  "generated_at": "2026-12-04T12:04:57+00:00",
+  "status": "PILOT: sizes the full collection; not a Model 2 result",
+  "label_spec": {
+    "delay_threshold_ms": 30.0,
+    "utilisation_threshold": 0.9,
+    "queue_threshold_percent": 25.0,
+    "persistence_ticks": 3,
+    "refractory_ticks": 10,
+    "horizon_ticks": [
+      2,
+      3,
+      5,
+      10
+    ],
+    "version": "label-spec-draft",
+    "key": "9045410e429b1e0d"
+  },
+  "valid_runs": 30,
+  "invalid_runs": 0,
+  "adequacy": {
+    "by_split": {
+      "train": {
+        "runs": 18,
+        "independent_onsets": 11,
+        "runs_without_onset": 10,
+        "by_horizon": {
+          "2": {
+            "windows": 1637,
+            "positive_share": 0.0134
+          },
+          "3": {
+            "windows": 1623,
+            "positive_share": 0.0179
+          },
+          "5": {
+            "windows": 1595,
+            "positive_share": 0.027
+          },
+          "10": {
+            "windows": 1530,
+            "positive_share": 0.0471
+          }
+        }
+      },
+      "validation": {
+        "runs": 6,
+        "independent_onsets": 4,
+        "runs_without_onset": 2,
+        "by_horizon": {
+          "2": {
+            "windows": 396,
+            "positive_share": 0.0202
+          },
+          "3": {
+            "windows": 393,
+            "positive_share": 0.028
+          },
+          "5": {
+            "windows": 387,
+            "positive_share": 0.0439
+          },
+          "10": {
+            "windows": 372,
+            "positive_share": 0.0806
+          }
+        }
+      },
+      "test": {
+        "runs": 6,
+        "independent_onsets": 5,
+        "runs_without_onset": 1,
+        "by_horizon": {
+          "2": {
+            "windows": 459,
+            "positive_share": 0.0218
+          },
+          "3": {
+            "windows": 455,
+            "positive_share": 0.0264
+          },
+          "5": {
+            "windows": 447,
+            "positive_share": 0.0358
+          },
+          "10": {
+            "windows": 427,
+            "positive_share": 0.0562
+          }
+        }
+      }
+    },
+    "coverage": {
+      "scenario": {
+        "bottleneck_drop": {
+          "runs": 11,
+          "onsets": 12
+        },
+        "iso_during_call": {
+          "runs": 10,
+          "onsets": 3
+        },
+        "three_streams_gaming": {
+          "runs": 9,
+          "onsets": 5
+        }
+      },
+      "mode": {
+        "CLASSIFIER_ONLY": {
+          "runs": 13,
+          "onsets": 10
+        },
+        "TRADITIONAL_ADAPTIVE": {
+          "runs": 9,
+          "onsets": 3
+        },
+        "NO_QOS": {
+          "runs": 8,
+          "onsets": 7
+        }
+      },
+      "download_mbps": {
+        "10.0": {
+          "runs": 5,
+          "onsets": 6
+        },
+        "20.0": {
+          "runs": 7,
+          "onsets": 7
+        },
+        "100.0": {
+          "runs": 11,
+          "onsets": 4
+        },
+        "50.0": {
+          "runs": 7,
+          "onsets": 3
+        }
+      },
+      "base_rtt_ms": {
+        "18.0": {
+          "runs": 11,
+          "onsets": 10
+        },
+        "40.0": {
+          "runs": 7,
+          "onsets": 5
+        },
+        "10.0": {
+          "runs": 9,
+          "onsets": 3
+        },
+        "100.0": {
+          "runs": 3,
+          "onsets": 2
+        }
+      },
+      "buffer_packets": {
+        "900.0": {
+          "runs": 16,
+          "onsets": 8
+        },
+        "150.0": {
+          "runs": 4,
+          "onsets": 4
+        },
+        "3000.0": {
+          "runs": 10,
+          "onsets": 8
+        }
+      }
+    }
+  },
+  "sizing": {
+    "onsets": 20,
+    "onsets_per_run": 0.6666666666666666,
+    "minutes_per_run": 2.1234368063218394,
+    "split_shares": {
+      "train": 0.6,
+      "validation": 0.2,
+      "test": 0.2
+    },
+    "runs_needed": 250,
+    "lab_hours_needed": 8.84765335967433
+  },
+  "reaction_time": {
+    "min_actionable_lead_seconds": 4.0,
+    "source": "evaluation/results/reaction_time.json",
+    "measured_at": "2026-12-04T12:04:01+00:00",
+    "selection": {
+      "since": "2026-12-04T11:00:00",
+      "until": "2026-12-04T12:00:00",
+      "recordings": 18,
+      "by_scenario_and_mode": {
+        "bottleneck_drop / CLASSIFIER_ONLY": 3,
+        "bottleneck_drop / TRADITIONAL_ADAPTIVE": 3,
+        "iso_during_call / CLASSIFIER_ONLY": 3,
+        "iso_during_call / TRADITIONAL_ADAPTIVE": 3,
+        "three_streams_gaming / CLASSIFIER_ONLY": 3,
+        "three_streams_gaming / TRADITIONAL_ADAPTIVE": 3
+      }
+    }
+  },
+  "comparison": {
+    "2": {
+      "B0_rules": {
+        "windows": 459,
+        "prevalence": 0.02178649237472767,
+        "pr_auc": 0.049676002158629794,
+        "brier": 0.13355622869877626,
+        "threshold": null
+      },
+      "B1_logistic": {
+        "windows": 459,
+        "prevalence": 0.02178649237472767,
+        "pr_auc": 0.22594335809847133,
+        "brier": 0.08438667179944871,
+        "threshold": 1.0,
+        "events": 5,
+        "event_recall": 0.0,
+        "event_precision": null,
+        "false_alarms_per_hour": 0.0,
+        "lead_time_median_s": null,
+        "lead_time_p10_s": null,
+        "lead_time_p90_s": null,
+        "actionable_share": null
+      },
+      "LightGBM": {
+        "windows": 459,
+        "prevalence": 0.02178649237472767,
+        "pr_auc": 0.1460894174704217,
+        "brier": 0.022028864813155368,
+        "threshold": null
+      }
+    },
+    "3": {
+      "B0_rules": {
+        "windows": 455,
+        "prevalence": 0.026373626373626374,
+        "pr_auc": 0.054179604810502574,
+        "brier": 0.13492999758248678,
+        "threshold": null
+      },
+      "B1_logistic": {
+        "windows": 455,
+        "prevalence": 0.026373626373626374,
+        "pr_auc": 0.24903798413441502,
+        "brier": 0.08925971910476414,
+        "threshold": 1.0,
+        "events": 5,
+        "event_recall": 0.0,
+        "event_precision": null,
+        "false_alarms_per_hour": 0.0,
+        "lead_time_median_s": null,
+        "lead_time_p10_s": null,
+        "lead_time_p90_s": null,
+        "actionable_share": null
+      },
+      "LightGBM": {
+        "windows": 455,
+        "prevalence": 0.026373626373626374,
+        "pr_auc": 0.12948216333601095,
+        "brier": 0.023210305805920244,
+        "threshold": null
+      }
+    },
+    "5": {
+      "B0_rules": {
+        "windows": 447,
+        "prevalence": 0.035794183445190156,
+        "pr_auc": 0.06348697808302524,
+        "brier": 0.13666860017635493,
+        "threshold": null
+      },
+      "B1_logistic": {
+        "windows": 447,
+        "prevalence": 0.035794183445190156,
+        "pr_auc": 0.2373712470603924,
+        "brier": 0.09768159419125867,
+        "threshold": 1.0,
+        "events": 5,
+        "event_recall": 0.0,
+        "event_precision": null,
+        "false_alarms_per_hour": 0.0,
+        "lead_time_median_s": null,
+        "lead_time_p10_s": null,
+        "lead_time_p90_s": null,
+        "actionable_share": null
+      },
+      "LightGBM": {
+        "windows": 447,
+        "prevalence": 0.035794183445190156,
+        "pr_auc": 0.17503483748876061,
+        "brier": 0.03289183417231499,
+        "threshold": 0.3518831356955245,
+        "events": 5,
+        "event_recall": 0.0,
+        "event_precision": null,
+        "false_alarms_per_hour": 0.0,
+        "lead_time_median_s": null,
+        "lead_time_p10_s": null,
+        "lead_time_p90_s": null,
+        "actionable_share": null
+      }
+    },
+    "10": {
+      "B0_rules": {
+        "windows": 427,
+        "prevalence": 0.05620608899297424,
+        "pr_auc": 0.08158335054102367,
+        "brier": 0.15332232763846929,
+        "threshold": null
+      },
+      "B1_logistic": {
+        "windows": 427,
+        "prevalence": 0.05620608899297424,
+        "pr_auc": 0.45907357502173934,
+        "brier": 0.12321943485813672,
+        "threshold": 1.0,
+        "events": 5,
+        "event_recall": 0.0,
+        "event_precision": null,
+        "false_alarms_per_hour": 0.0,
+        "lead_time_median_s": null,
+        "lead_time_p10_s": null,
+        "lead_time_p90_s": null,
+        "actionable_share": null
+      },
+      "LightGBM": {
+        "windows": 427,
+        "prevalence": 0.05620608899297424,
+        "pr_auc": 0.2850638630278554,
+        "brier": 0.049889916356523366,
+        "threshold": 0.21872445365633145,
+        "events": 5,
+        "event_recall": 0.4,
+        "event_precision": 0.5,
+        "false_alarms_per_hour": 15.031315240083506,
+        "lead_time_median_s": 1.0,
+        "lead_time_p10_s": 1.0,
+        "lead_time_p90_s": 1.0,
+        "actionable_share": 0.0
+      }
+    }
+  },
+  "not_yet_measured": [
+    "confidence intervals: too few runs"
+  ]
+}

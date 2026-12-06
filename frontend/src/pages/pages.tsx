@@ -40,11 +40,21 @@ import {
   VerificationPanel,
 } from '@/panels/decision';
 import { CLASS_COLOR, CLASS_LABEL, modelStateTone } from '@/lib/colors';
-import { humanise, num, seconds } from '@/lib/format';
+import { clockTime, humanise, num, seconds } from '@/lib/format';
+import { modelStateLabel, profileLabel, readable } from '@/lib/labels';
+import { modeInfo, modeLabel } from '@/lib/modes';
 import { selectFlowList, selectModels, useQoSenseStore } from '@/store/useQoSenseStore';
 import { useShallow } from 'zustand/react/shallow';
 
 // ---------------------------------------------------------------------------
+
+/** Project-relative artifact path; an absolute path would expose the host's folders. */
+function shortArtifactPath(path: string | null | undefined): string {
+  if (!path) return 'none loaded';
+  const parts = path.split(/[\\/]/);
+  const app = parts.lastIndexOf('app');
+  return app >= 0 ? parts.slice(app).join('/') : (parts[parts.length - 1] ?? path);
+}
 
 export function LiveTraffic() {
   const correctFlow = useQoSenseStore((s) => s.correctFlow);
@@ -136,7 +146,7 @@ export function AIIntelligence() {
             title={model.display_name}
             actions={
               <Badge tone={modelStateTone(model.state)} dot>
-                {humanise(model.state)}
+                {modelStateLabel(model.state)}
               </Badge>
             }
           >
@@ -148,15 +158,20 @@ export function AIIntelligence() {
                 ['Algorithm', model.algorithm],
                 ['Target', <span className="small">{model.target}</span>],
                 ['Version', model.version],
-                ['Artifact', model.artifact_path ?? 'none configured'],
+                [
+                  'Artifact',
+                  <span className="small mono">{shortArtifactPath(model.artifact_path)}</span>,
+                ],
                 ['Feature schema', model.feature_schema_version ?? 'not applicable'],
                 [
                   'Calibration',
                   model.calibration_available ? 'Available' : 'Not available',
                 ],
                 ['Inferences run', String(model.inference_count)],
-                ['Last inference', model.last_inference_at ?? 'never'],
-                ['Scheduled', `${model.implementation_phase} · ${model.round_allocation}`],
+                [
+                  'Last inference',
+                  model.last_inference_at ? clockTime(model.last_inference_at) : 'never',
+                ],
               ]}
             />
             <Notice tone={model.state === 'READY' ? 'success' : 'warning'}>{model.detail}</Notice>
@@ -211,7 +226,7 @@ export function AIIntelligence() {
                           : 'Safe fallback'}
                     </td>
                     <td className="small">{humanise(result.decision)}</td>
-                    <td className="small faint">{result.reason}</td>
+                    <td className="small faint" title={result.reason}>{readable(result.reason)}</td>
                     <td className="small">
                       {result.calibrated_confidence === null ? (
                         <span className="faint">not produced</span>
@@ -344,7 +359,7 @@ export function QoSController() {
                 {[...history].reverse().map((entry) => (
                   <tr key={entry.proposal.policy_id}>
                     <td className="mono">{entry.proposal.policy_id}</td>
-                    <td>{humanise(entry.proposal.profile)}</td>
+                    <td>{profileLabel(entry.proposal.profile)}</td>
                     <td
                       style={{
                         color:
@@ -362,7 +377,7 @@ export function QoSController() {
                       {entry.verification ? humanise(entry.verification.outcome) : '—'}
                     </td>
                     <td className="small faint">
-                      {entry.proposal.reason_codes.slice(0, 3).map(humanise).join(', ')}
+                      {entry.proposal.reason_codes.slice(0, 3).map(readable).join(', ')}
                     </td>
                   </tr>
                 ))}
@@ -421,8 +436,9 @@ export function Experiments() {
                     <tr key={item.config.experiment_id}>
                       <td className="mono">{item.config.experiment_id}</td>
                       <td className="small">{item.config.scenario_name}</td>
-                      <td className="small">
-                        {humanise(item.config.mode)}
+                      <td className="small" style={{ whiteSpace: 'nowrap' }}>
+                        {modeInfo(item.config.mode)?.number ?? item.config.mode}
+                        <div className="faint">{modeInfo(item.config.mode)?.short}</div>
                         {item.mode_availability.degraded && (
                           <span style={{ color: 'var(--warning)' }}> · degraded</span>
                         )}
@@ -472,7 +488,7 @@ function ReportPanel() {
       <KeyValue
         rows={[
           ['Scenario', report.config.scenario_name],
-          ['Mode', humanise(report.config.mode)],
+          ['Mode', modeLabel(report.config.mode)],
           ['Seed', String(report.config.seed)],
           ['Observed duration', seconds(report.duration_observed_seconds)],
           ['Samples', String(report.sample_count)],
@@ -718,9 +734,9 @@ export function SafetyLogs() {
                   {[...rejections].reverse().map((entry) => (
                     <tr key={entry.proposal.policy_id}>
                       <td className="mono">{entry.proposal.policy_id}</td>
-                      <td>{humanise(entry.proposal.profile)}</td>
+                      <td>{profileLabel(entry.proposal.profile)}</td>
                       <td className="small" style={{ color: 'var(--critical)' }}>
-                        {entry.proposal.safety?.rejection_reasons.map(humanise).join(', ')}
+                        {entry.proposal.safety?.rejection_reasons.map(readable).join(', ')}
                       </td>
                     </tr>
                   ))}
@@ -796,9 +812,10 @@ export function SettingsPage() {
             ]}
           />
           <Notice tone="warning">
-            Only SIMULATION is available in this build. LIVE requires a connected Ubuntu
-            laboratory agent and REPLAY requires recorded runs; neither is implemented yet, and
-            the interface will not offer them until they are.
+            SIMULATION is always available. LIVE is offered only while an Ubuntu laboratory
+            agent is connected and live enforcement is enabled. REPLAY is offered once a
+            laboratory run has been recorded; it plays the recording back and applies nothing.
+            Modes the backend does not report as supported are never offered.
           </Notice>
         </Panel>
 
@@ -832,7 +849,7 @@ export function SettingsPage() {
               rows={[
                 ['Experiment', experiment.config.experiment_id],
                 ['Scenario', experiment.config.scenario_id],
-                ['Mode', humanise(experiment.config.mode)],
+                ['Mode', modeLabel(experiment.config.mode)],
                 ['Seed', String(experiment.config.seed)],
                 ['Tick', `${experiment.config.tick_seconds} s`],
                 ['Policy weights', experiment.config.weights_version],

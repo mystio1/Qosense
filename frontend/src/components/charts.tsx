@@ -68,7 +68,7 @@ function ChartFrame({
 }) {
   if (data.length === 0) {
     return (
-      <div style={{ height }}>
+      <div style={{ height, flex: 'none' }}>
         <EmptyState
           title="No samples yet."
           hint="Start an experiment to begin collecting measurements."
@@ -77,7 +77,7 @@ function ChartFrame({
     );
   }
   return (
-    <div style={{ height, width: '100%' }}>
+    <div style={{ height, width: '100%', flex: 'none' }}>
       <ResponsiveContainer width="100%" height="100%">
         {children}
       </ResponsiveContainer>
@@ -104,7 +104,7 @@ export function ThroughputChart({
 
   return (
     <ChartFrame data={data} height={height}>
-      <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
+      <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
         <defs>
           <linearGradient id="grad-download" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={THEME.info} stopOpacity={0.45} />
@@ -117,7 +117,7 @@ export function ThroughputChart({
         </defs>
         <CartesianGrid stroke={THEME.grid} strokeDasharray="2 4" vertical={false} />
         <XAxis dataKey="t" {...AXIS} unit="s" minTickGap={28} />
-        <YAxis {...AXIS} width={44} unit="M" />
+        <YAxis {...AXIS} width={52} unit="M" />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
           labelFormatter={(value) => `t = ${value} s`}
@@ -183,10 +183,10 @@ export function DelayJitterChart({
 
   return (
     <ChartFrame data={data} height={height}>
-      <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
+      <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={THEME.grid} strokeDasharray="2 4" vertical={false} />
         <XAxis dataKey="t" {...AXIS} unit="s" minTickGap={28} />
-        <YAxis {...AXIS} width={44} unit="ms" />
+        <YAxis {...AXIS} width={56} unit=" ms" />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
           labelFormatter={(value) => `t = ${value} s`}
@@ -260,7 +260,7 @@ export function QueueLossChart({
 
   return (
     <ChartFrame data={data} height={height}>
-      <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
+      <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={THEME.grid} strokeDasharray="2 4" vertical={false} />
         <XAxis dataKey="t" {...AXIS} unit="s" minTickGap={28} />
         <YAxis {...AXIS} width={44} yAxisId="left" unit="%" domain={[0, 100]} />

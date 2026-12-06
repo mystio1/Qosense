@@ -126,8 +126,9 @@ LOSS_EWMA_ALPHA = 0.25
 # Congestion state thresholds, in milliseconds of delay above the idle baseline.
 ADDED_DELAY_BUILDING_MS = 10.0
 ADDED_DELAY_CONGESTED_MS = 30.0
+# Bufferbloat is judged from delay alone: without shaping the queue sits in
+# the provider's buffer, which a home gateway cannot read.
 ADDED_DELAY_BUFFERBLOAT_MS = 90.0
-BUFFERBLOAT_OCCUPANCY_PERCENT = 65.0
 BUFFERBLOAT_PERSISTENCE_SECONDS = 2.0
 
 MBPS = 1_000_000.0
@@ -178,9 +179,12 @@ class DirectionSample:
     dropped_packets: int
     dropped_bits: float
     aqm_marked_bits: float
-    # Where the queue actually is. ``backlog_bits`` above reports the larger of
-    # the two, which is what the laboratory source reports from its kernel
-    # counters, so the controller sees the same quantity in both data modes.
+    # ``queue_packets`` and ``queue_occupancy_percent`` are the gateway's own
+    # queue: the only queue a real home gateway can read, and the only one
+    # the controller is given in either data mode. ``backlog_bits`` and
+    # ``queue_delay_ms`` are the simulator's physical state, including the
+    # provider's queue; they drive the round-trip model and are ground truth
+    # for evaluation, never controller inputs.
     gateway_backlog_bits: float = 0.0
     bottleneck_backlog_bits: float = 0.0
     # Delay a sparse packet (a probe) sees at the gateway, and the largest
@@ -210,6 +214,10 @@ class TickResult:
     shaping_active: bool
     impairment_note: str | None
     loss_observed: bool
+    # False when this tick has no usable delay measurement: the laboratory
+    # agent was unreachable or the probe window was empty. Its zeros are then
+    # placeholders, not observations, and the controller must not act on them.
+    measurement_valid: bool = True
 
 
 @dataclass
@@ -275,6 +283,7 @@ class SimulationEngine:
             parameters.get("bottleneck_upload_mbps", scenario.default_upload_mbps)
         )
 
+        self._configured_download_mbps = download_mbps
         self.links: dict[Direction, _LinkRuntime] = {
             Direction.DOWNLOAD: _LinkRuntime(Direction.DOWNLOAD, download_mbps),
             Direction.UPLOAD: _LinkRuntime(Direction.UPLOAD, upload_mbps),
@@ -298,8 +307,11 @@ class SimulationEngine:
         # Buffer size in bits, derived from the configured packet limit and a
         # representative packet size so queue occupancy has a real basis.
         self._representative_packet_bytes = 1400.0
+        self.queue_limit_packets = int(
+            parameters.get("queue_limit_packets", scenario.queue_limit_packets)
+        )
         self.backlog_limit_bits = (
-            scenario.queue_limit_packets * self._representative_packet_bytes * 8.0
+            self.queue_limit_packets * self._representative_packet_bytes * 8.0
         )
 
         self.tick_index = 0
@@ -352,16 +364,30 @@ class SimulationEngine:
         start_override = self.parameters.get("download_start_after_seconds")
         if start_override is not None and spec.demand_model == "GREEDY":
             return spec.model_copy(update={"start_seconds": float(start_override)})
+        shift = float(self.parameters.get("event_shift_seconds", 0.0))
+        if shift and spec.demand_model == "GREEDY":
+            # Bulk transfers are the scenario's traffic events; move them together.
+            return spec.model_copy(
+                update={
+                    "start_seconds": spec.start_seconds + shift,
+                    "stop_seconds": (
+                        None if spec.stop_seconds is None else spec.stop_seconds + shift
+                    ),
+                }
+            )
         return spec
 
     def _resolve_impairments(self) -> list[tuple[float, float | None, float | None, str]]:
         """Build the impairment schedule, honouring bounded parameter overrides."""
         steps: list[tuple[float, float | None, float | None, str]] = []
+        shift = float(self.parameters.get("event_shift_seconds", 0.0))
         for step in self.scenario.impairments:
-            at = float(self.parameters.get("drop_at_seconds", step.at_seconds))
+            at = float(self.parameters.get("drop_at_seconds", step.at_seconds)) + shift
             download = step.download_mbps
             if download is not None:
                 download = float(self.parameters.get("dropped_download_mbps", download))
+            elif step.download_fraction is not None:
+                download = step.download_fraction * self._configured_download_mbps
             steps.append((at, download, step.upload_mbps, step.description))
         return sorted(steps, key=lambda s: s[0])
 
@@ -753,8 +779,9 @@ class SimulationEngine:
             served_bps=sum(allocation.values()),
             backlog_bits=link.backlog_bits,
             backlog_limit_bits=self.backlog_limit_bits,
-            queue_packets=self._packets(link.backlog_bits),
-            queue_occupancy_percent=self._occupancy(link.backlog_bits),
+            # Unshaped, the queue is in the provider's buffer: invisible.
+            queue_packets=0,
+            queue_occupancy_percent=0.0,
             queue_delay_ms=bottleneck_delay_ms,
             dropped_packets=dropped_packets_total,
             dropped_bits=dropped_bits,
@@ -882,8 +909,8 @@ class SimulationEngine:
             )
         self._tick_allocation.update(delivered)
 
-        # Report the larger of the two queues, as the laboratory source does,
-        # so occupancy means the same thing in SIMULATION and LIVE.
+        # Physical backlog for the round-trip model; the controller is given
+        # only the gateway's queue, as in the laboratory.
         reported_backlog = max(gateway_backlog_bits, link.backlog_bits)
         return DirectionSample(
             direction=direction,
@@ -892,8 +919,8 @@ class SimulationEngine:
             served_bps=sum(delivered.values()),
             backlog_bits=reported_backlog,
             backlog_limit_bits=self.backlog_limit_bits,
-            queue_packets=self._packets(reported_backlog),
-            queue_occupancy_percent=self._occupancy(reported_backlog),
+            queue_packets=self._packets(gateway_backlog_bits),
+            queue_occupancy_percent=self._occupancy(gateway_backlog_bits),
             queue_delay_ms=bottleneck_delay_ms + probe_delay_ms,
             dropped_packets=dropped_packets_total,
             dropped_bits=dropped_bits,
@@ -1018,13 +1045,13 @@ class SimulationEngine:
     def _classify_congestion(
         self, added_delay_ms: float, directions: dict[Direction, DirectionSample]
     ) -> CongestionState:
-        """Classify *currently measured* congestion. Never a prediction."""
-        occupancy = max(d.queue_occupancy_percent for d in directions.values())
+        """Classify *currently measured* congestion. Never a prediction.
 
-        severe = (
-            added_delay_ms >= ADDED_DELAY_BUFFERBLOAT_MS
-            and occupancy >= BUFFERBLOAT_OCCUPANCY_PERCENT
-        )
+        From the probe's added delay only, the same evidence in both data
+        modes. A queue reading would only be the gateway's own, which is
+        empty exactly when bufferbloat is worst: with no shaping installed.
+        """
+        severe = added_delay_ms >= ADDED_DELAY_BUFFERBLOAT_MS
         if severe:
             if self._bufferbloat_since is None:
                 self._bufferbloat_since = self.elapsed_seconds

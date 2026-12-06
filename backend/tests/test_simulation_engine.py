@@ -86,11 +86,15 @@ class TestBufferbloatAndRecovery:
         engine = build_engine()
         results = _run(engine, 45.0)
         peak_delay = max(r.added_delay_ms for r in results)
-        peak_occupancy = max(
-            r.directions[Direction.DOWNLOAD].queue_occupancy_percent for r in results
-        )
+        peak_backlog = max(r.directions[Direction.DOWNLOAD].backlog_bits for r in results)
         assert peak_delay > 50.0
-        assert peak_occupancy > 90.0
+        # The provider's buffer fills (physical state)...
+        assert peak_backlog > 0.9 * engine.backlog_limit_bits
+        # ...but the controller only sees the gateway's queue, which is empty
+        # without shaping, exactly as on a real home gateway.
+        assert max(
+            r.directions[Direction.DOWNLOAD].queue_occupancy_percent for r in results
+        ) == 0.0
         assert any(r.congestion_state is CongestionState.CONGESTED for r in results)
 
     def test_shaping_drains_the_queue_and_protects_delay(self) -> None:

@@ -230,6 +230,31 @@ def build(link: LinkProfile | None = None) -> LinkProfile:
     return profile
 
 
+# The emulator is swapped for a new one in a single kernel operation: a
+# ``replace`` naming a handle that does not exist yet creates the new qdisc and
+# grafts it in place of the old one. Deleting the old one first and then adding
+# the new one left a few milliseconds with no emulator on that direction, and a
+# probe crossing then saw only the other direction's delay: a 9.2 ms round
+# trip on an 18 ms path, which the controller took as the path's idle baseline
+# (2026-12-04). Alternating handles keeps the old behaviour otherwise: the new
+# emulator starts empty, as it did after the delete.
+EMULATOR_HANDLES = ("10:", "20:")
+
+
+def next_emulator_handle(current: str | None) -> str:
+    """The handle for the next emulator: whichever one is not installed now."""
+    return EMULATOR_HANDLES[1] if current == EMULATOR_HANDLES[0] else EMULATOR_HANDLES[0]
+
+
+def _root_handle(interface: str) -> str | None:
+    """The handle of the root qdisc on a provider interface, if one is installed."""
+    shown = in_namespace(
+        NS_ISP, ["tc", "qdisc", "show", "dev", interface, "root"], check=False
+    ).stdout.split()
+    # "qdisc netem 10: root refcnt 2 limit 900 delay 9ms rate 100Mbit"
+    return shown[2] if len(shown) > 2 and shown[0] == "qdisc" else None
+
+
 def apply_bottleneck(link: LinkProfile) -> LinkProfile:
     """Install the emulated connection on the provider namespace.
 
@@ -248,9 +273,9 @@ def apply_bottleneck(link: LinkProfile) -> LinkProfile:
         (IF_ISP_GW, profile.download_mbps),
         (IF_ISP_WAN, profile.upload_mbps),
     ):
-        in_namespace(NS_ISP, ["tc", "qdisc", "del", "dev", interface, "root"], check=False)
         argv = [
-            "tc", "qdisc", "add", "dev", interface, "root", "netem",
+            "tc", "qdisc", "replace", "dev", interface, "root",
+            "handle", next_emulator_handle(_root_handle(interface)), "netem",
             "rate", f"{rate:.3f}mbit",
             "delay", format_delay(one_way_delay),
             "limit", str(profile.queue_limit_packets),

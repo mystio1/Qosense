@@ -11,8 +11,9 @@ the team owns.
 
 ## Reference
 
-AQoSE — Adaptive Quality of Service Engine:
-https://github.com/shreyashsri79/AQoSE-Adaptive-Quality-of-Service-Engine-
+AQoSE — Adaptive Quality of Service Engine, the team's earlier prototype from
+a previous hackathon. Its repository link is kept by the team, not in this
+repository.
 
 Review the current repository contents before relying on these notes; they
 were compiled from a single README fetch and have not been independently

@@ -1,0 +1,69 @@
+# QoSense in five minutes: a guide for judges
+
+QoSense is an adaptive, intent-aware home QoS (Quality of Service) system. It keeps video calls and games smooth when someone else in the home starts a large download. It watches the pattern of each traffic flow, never its content. A machine-learning model sorts the flows into broad kinds. QoSense then reshapes the router's Linux traffic queues so delay-sensitive traffic is not stuck behind the download. Every change is safety-checked, applied, read back from the Linux kernel and then measured.
+
+You do not need to install anything. The website is enough.
+
+## Minute 1: the problem and the result
+
+Open the site. The **Start here** page shows the measured result for the main case-study scenario: a large download that starts during a work video call. Every number on it was measured on our Ubuntu Linux laboratory with real traffic and real Linux traffic control.
+
+## Minutes 2 and 3: watch it happen
+
+Still on **Start here**, press the two demo buttons in order:
+
+1. **The problem**: a real recorded laboratory run without QoS (Mode 1). About 20 seconds in, a download starts and the call's delay shoots up.
+2. **QoSense fixes it**: the same test with QoSense on. Watch it work through each step: **Detect** the download, **Classify** the flows, **Decide** to protect the call, run the **Safety check**, **Apply** the change and **Verify** it with a before-and-after measurement.
+
+Both are recordings of real laboratory runs, replayed at double speed and labelled `REPLAY`. The public website does not control any real network.
+
+## Minute 4: check our claims on the Results page
+
+Open **Results**. For each of the three case-study scenarios it shows every measured value for every mode, with a one-click replay for each.
+
+| Column | What it is |
+|---|---|
+| Mode 1 · No QoS | Reference: QoSense measures and never changes anything. |
+| Baseline · Fixed FQ-CoDel | What a well-set router does on its own. It uses one fair queue (FQ-CoDel, Fair Queuing with Controlled Delay) at 95% of the plan speed, set once. This answers "why not just switch on FQ-CoDel?" |
+| Mode 2 · Rule-based QoS | Our controller with fixed rules for sorting traffic. |
+| Mode 3 · Model 1 classifier | Our controller with the Model 1 machine-learning classifier. **This is the mode QoSense ships.** |
+| Mode 4 · Models 1 + 2 | Experimental. It adds Model 2, which tries to predict congestion a few seconds ahead. |
+
+Below the table:
+
+- **Does Model 2 help?** We agreed a test before measuring Mode 4. Mode 4 must beat Mode 3 on the worst-5% delay, on at least 10 paired runs, with a 95% interval that excludes zero. The panel shows the result. If Model 2 fails the test, we say so and ship Mode 3.
+- **How much do two identical runs differ?** This shows the laboratory's own noise. A gap between modes smaller than this is not evidence.
+- **Reading these results honestly** lists where QoSense costs something. The main cost: a download gets less speed while a call is protected, but it keeps moving.
+
+The "Calls and games: Quality of Outcome score" row follows RFC 10084, a 2026 IETF (Internet Engineering Task Force) method. It scores a network from 0 (unusable for this kind of application) to 100 (optimal).
+
+## Minute 5: look under the hood (optional)
+
+- **Network Overview** shows the 3D home network. Motion appears only when the system does something real.
+- **AI Models** shows what each model is, how it was tested, and its state.
+- **QoS Controller** and **Safety & Logs** show every decision, every Safety Guard check and every applied change. A change is marked `APPLIED` only after the Linux kernel's state has been read back and matches.
+- **Run a scenario** lets you run any scenario yourself in the simulator. Simulated values are always marked `SIMULATION`.
+
+## How to read the screen
+
+- `SIMULATION` means computed by the simulator. `REPLAY` means a recorded laboratory run played back. `LIVE` means measured right now on the Linux laboratory.
+- A dash (—) means "not measured". QoSense never fills a gap with an example value.
+- "Extra delay" is round-trip time above the link's idle round-trip time. It is not one-way delay.
+
+## What QoSense does not claim
+
+- It does not identify specific apps from encrypted traffic. It sorts flows into broad kinds (call, game, web, video, download) plus `unknown`.
+- The broadband link in the laboratory is emulated with Linux `netem` on a laptop. The results are not measurements of any internet provider.
+- Recovery after a sudden speed drop takes about 5.5 to 6 seconds. That is close to, but not under, our 5 s target.
+- QoSense is not the best on a steady link. CAKE (Common Applications Kept Enhanced, the queue many home routers ship) and a fixed FQ-CoDel queue both have lower 95th-percentile delay there. QoSense's advantage is the sudden speed drop: there it kept calls and games at 28 ms (95th percentile), against 107 ms for CAKE with the open-source cake-autorate and about 700 ms for fixed CAKE. The Results page shows both sides.
+
+## Where to find more
+
+| Topic | File |
+|---|---|
+| All measured numbers, generated from the raw result files | `docs/RESULTS.md` |
+| What is done and what is not | `PROJECT_STATUS.md` |
+| Model 1 (traffic classifier) evaluation | `docs/MODEL_1_REPORT.md` |
+| Model 2 (congestion predictor) evaluation | `docs/MODEL_2_REPORT.md` |
+| Safety and security boundary | `docs/SAFETY_SECURITY.md` |
+| Running the laboratory yourself | `lab/README.md` |

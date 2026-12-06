@@ -1,0 +1,91 @@
+{
+  "generated_at": "2026-12-04T18:17:58+00:00",
+  "data_mode": "LIVE",
+  "status": "PASSED_OFFLINE",
+  "model_version": "m2-20261204-803c7f7d",
+  "horizon_seconds": 5.0,
+  "min_actionable_lead_seconds": 4.0,
+  "false_alarm_budget_per_hour": 30.0,
+  "splits": {
+    "train": {
+      "runs": 63,
+      "onsets": 84,
+      "windows": 7564,
+      "positive_share": 0.0541
+    },
+    "validation": {
+      "runs": 21,
+      "onsets": 33,
+      "windows": 2206,
+      "positive_share": 0.0748
+    },
+    "test": {
+      "runs": 21,
+      "onsets": 20,
+      "windows": 2683,
+      "positive_share": 0.0373
+    }
+  },
+  "b0_params": {
+    "delay_slope_ms_per_s": 2.0,
+    "busy_utilisation": 0.85,
+    "busy_on_arrival": 0.7
+  },
+  "b0_tuned_within_budget": false,
+  "calibration": {
+    "method": "platt",
+    "a": 2.916380227635294,
+    "b": 3.2371766843560863
+  },
+  "thresholds": {
+    "B0_rules": null,
+    "B1_logistic": 0.6885365706095231,
+    "LightGBM": 0.23398992901206558
+  },
+  "test": {
+    "B0_rules": {
+      "windows": 2683,
+      "prevalence": 0.03727171077152441,
+      "pr_auc": 0.05516879847282463,
+      "brier": 0.1406871296338348,
+      "threshold": null
+    },
+    "B1_logistic": {
+      "windows": 2683,
+      "prevalence": 0.03727171077152441,
+      "pr_auc": 0.1372712238338938,
+      "brier": 0.1522736306588167,
+      "threshold": 0.6885365706095231,
+      "events": 20,
+      "event_recall": 0.45,
+      "event_precision": 0.5294117647058824,
+      "false_alarms_per_hour": 10.359712230215827,
+      "lead_time_median_s": 3.0,
+      "lead_time_p10_s": 1.0,
+      "lead_time_p90_s": 5.0,
+      "actionable_share": 0.4444444444444444
+    },
+    "LightGBM": {
+      "windows": 2683,
+      "prevalence": 0.03727171077152441,
+      "pr_auc": 0.245792245291911,
+      "brier": 0.032221625131142295,
+      "threshold": 0.23398992901206558,
+      "events": 20,
+      "event_recall": 0.4,
+      "event_precision": 0.6153846153846154,
+      "false_alarms_per_hour": 6.474820143884892,
+      "lead_time_median_s": 2.0,
+      "lead_time_p10_s": 1.0,
+      "lead_time_p90_s": 4.0,
+      "actionable_share": 0.25
+    }
+  },
+  "base_rate_brier": 0.03616477736501541,
+  "acceptance": {
+    "more_events_than_B0_within_budget": true,
+    "higher_pr_auc_than_B0": true,
+    "brier_better_than_base_rate": true
+  },
+  "unseen": null
+}

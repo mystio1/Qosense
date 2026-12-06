@@ -8,38 +8,55 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import type { ExperimentMode, ScenarioDefinition } from '@/api/types';
+import type {
+  DataMode,
+  ExperimentCreateRequest,
+  ExperimentMode,
+  RecordingSummary,
+  ScenarioDefinition,
+} from '@/api/types';
 import { Badge, EmptyState, Notice, Panel } from '@/components/primitives';
 import { humanise } from '@/lib/format';
+import { MODES, modeLabel } from '@/lib/modes';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
 
-const MODES: { id: ExperimentMode; label: string; blurb: string }[] = [
+const DATA_SOURCES: { id: DataMode; label: string; blurb: string }[] = [
   {
-    id: 'NO_QOS',
-    label: 'Mode 1 · No QoS',
-    blurb: 'Reference condition. The controller observes and never shapes.',
+    id: 'SIMULATION',
+    label: 'Simulation',
+    blurb: 'The deterministic simulator. Nothing touches a real network.',
   },
   {
-    id: 'TRADITIONAL_ADAPTIVE',
-    label: 'Mode 2 · Traditional adaptive',
-    blurb: 'Deterministic rule classification with the shared estimator, policy engine and verifier.',
+    id: 'LIVE',
+    label: 'Live laboratory',
+    blurb:
+      'Real traffic and real Linux traffic control on the connected Ubuntu laboratory. ' +
+      'Offered only while a laboratory agent is connected.',
   },
   {
-    id: 'CLASSIFIER_ONLY',
-    label: 'Mode 3 · Classifier only',
-    blurb: 'Model 1 classification with every other component held constant.',
-  },
-  {
-    id: 'FULL_QOSENSE',
-    label: 'Mode 4 · Full QoSense',
-    blurb: 'Model 1 plus Model 2 congestion prediction, everything else held constant.',
+    id: 'REPLAY',
+    label: 'Replay a recorded run',
+    blurb:
+      'Plays back a recorded laboratory run exactly as it happened. Nothing is measured ' +
+      'or applied now.',
   },
 ];
 
+const SPEEDS = [1, 2, 4, 8];
+
+function describeRecording(r: RecordingSummary): string {
+  const when = r.recorded_at ? r.recorded_at.slice(0, 16).replace('T', ' ') : 'unknown time';
+  const mode = MODES.find((m) => m.id === r.mode)?.label ?? r.mode ?? 'unknown mode';
+  return `${r.scenario_name ?? r.scenario_id ?? 'Unknown scenario'} · ${mode} · ${when} UTC · ${Math.round(r.duration_seconds)} s${r.curated ? ' · curated' : ''}`;
+}
+
 export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
   const scenarios = useQoSenseStore((s) => s.scenarios);
+  const recordings = useQoSenseStore((s) => s.recordings);
+  const loadRecordings = useQoSenseStore((s) => s.loadRecordings);
   const system = useQoSenseStore((s) => s.system);
   const experiment = useQoSenseStore((s) => s.experiment);
+  const setPage = useQoSenseStore((s) => s.setPage);
   const busy = useQoSenseStore((s) => s.busy);
   const actionError = useQoSenseStore((s) => s.actionError);
   const clearActionError = useQoSenseStore((s) => s.clearActionError);
@@ -55,6 +72,21 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
   const [mode, setMode] = useState<ExperimentMode>('TRADITIONAL_ADAPTIVE');
   const [seed, setSeed] = useState(42);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
+  const [chosenSource, setDataSource] = useState<DataMode>('SIMULATION');
+  const [recordingId, setRecordingId] = useState('');
+  const [speed, setSpeed] = useState(1);
+
+  // A source the backend does not currently support is never offered or used:
+  // LIVE disappears when the laboratory agent does, REPLAY until a recording exists.
+  const supported = system?.supported_data_modes ?? ['SIMULATION'];
+  const dataSource: DataMode = supported.includes(chosenSource) ? chosenSource : 'SIMULATION';
+  const replayable = useMemo(() => recordings.filter((r) => r.complete), [recordings]);
+  const recording = replayable.find((r) => r.recording_id === recordingId) ?? replayable[0];
+  const replaying = dataSource === 'REPLAY';
+
+  useEffect(() => {
+    if (replaying) void loadRecordings();
+  }, [replaying, loadRecordings]);
 
   const scenario: ScenarioDefinition | undefined = useMemo(
     () => scenarios.find((s) => s.scenario_id === scenarioId),
@@ -75,25 +107,31 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
   const paused = status === 'PAUSED';
   const finished = status === 'COMPLETED' || status === 'STOPPED';
   const created = status === 'CREATED';
+  const active = experiment !== null && !finished;
+  const shownSource: DataMode = active ? experiment.config.data_mode : dataSource;
 
-  const create = () =>
-    createExperiment({
-      scenario_id: scenarioId,
-      mode,
-      data_mode: 'SIMULATION',
-      seed,
-      parameters: overrides,
-    });
+  const request = (): ExperimentCreateRequest =>
+    replaying && recording
+      ? {
+          scenario_id: recording.scenario_id ?? scenarioId,
+          mode: recording.mode ?? mode,
+          data_mode: 'REPLAY',
+          recording_id: recording.recording_id,
+          replay_speed: speed,
+        }
+      : { scenario_id: scenarioId, mode, data_mode: dataSource, seed, parameters: overrides };
+
+  // The CAKE baselines exist only on the laboratory link.
+  const needsLab = !replaying && Boolean(MODES.find((m) => m.id === mode)?.liveOnly) && dataSource !== 'LIVE';
+  const canCreate = (!replaying || recording !== undefined) && !needsLab;
+  const create = () => createExperiment(request());
 
   const configureAndStart = async () => {
-    const next = await createExperiment({
-      scenario_id: scenarioId,
-      mode,
-      data_mode: 'SIMULATION',
-      seed,
-      parameters: overrides,
-    });
-    if (next) await startExperiment();
+    const next = await createExperiment(request());
+    if (!next) return;
+    await startExperiment();
+    // The run is watched on the overview; jump there unless already on it.
+    if (!compact) setPage('overview');
   };
 
   if (scenarios.length === 0) {
@@ -134,6 +172,74 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
         </Notice>
       )}
 
+      {active ? (
+        // While a run is going, show what is actually running, not the next run's settings.
+        <dl className="run-summary">
+          <dt>Now running</dt>
+          <dd>{experiment.config.scenario_name ?? experiment.config.scenario_id}</dd>
+          <dt>Mode</dt>
+          <dd>{modeLabel(experiment.config.mode)}</dd>
+          <dt>Data</dt>
+          <dd>
+            {DATA_SOURCES.find((d) => d.id === experiment.config.data_mode)?.label ??
+              experiment.config.data_mode}
+          </dd>
+        </dl>
+      ) : (
+      <>
+      <label className="field">
+        <span className="field__label">Data source</span>
+        <select
+          value={dataSource}
+          onChange={(e) => setDataSource(e.target.value as DataMode)}
+          disabled={busy || running}
+        >
+          {DATA_SOURCES.filter((d) => supported.includes(d.id)).map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+        <span className="field__hint">{DATA_SOURCES.find((d) => d.id === dataSource)?.blurb}</span>
+      </label>
+
+      {replaying ? (
+        <>
+          <label className="field">
+            <span className="field__label">Recorded run</span>
+            <select
+              value={recording?.recording_id ?? ''}
+              onChange={(e) => setRecordingId(e.target.value)}
+              disabled={busy || running}
+            >
+              {replayable.map((r) => (
+                <option key={r.recording_id} value={r.recording_id}>
+                  {describeRecording(r)}
+                </option>
+              ))}
+            </select>
+            <span className="field__hint">
+              Recorded from experiment {recording?.source_experiment_id ?? '—'} on the Linux
+              laboratory. Scenario and mode are the recording&apos;s own.
+            </span>
+          </label>
+          <label className="field">
+            <span className="field__label">Playback speed</span>
+            <select
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              disabled={busy || running}
+            >
+              {SPEEDS.map((s) => (
+                <option key={s} value={s}>
+                  {s}×
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      ) : (
+      <>
       <label className="field">
         <span className="field__label">Scenario</span>
         <select
@@ -159,55 +265,70 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
         >
           {MODES.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.label}
+              {m.liveOnly ? `${m.label} (laboratory only)` : m.label}
             </option>
           ))}
         </select>
         <span className="field__hint">{MODES.find((m) => m.id === mode)?.blurb}</span>
       </label>
 
+      {needsLab && (
+        <Notice tone="info">
+          This baseline runs only on the laboratory link: choose the LIVE data source. The
+          simulator has no model of CAKE, so a simulated run would only be the fixed FQ-CoDel
+          baseline under another name.
+        </Notice>
+      )}
+
       {availability?.degraded && (
         <Notice tone="warning">{availability.detail}</Notice>
       )}
 
       {!compact && scenario && (
-        <div className="field-row">
-          {scenario.parameters.map((parameter) => (
-            <label className="field" key={parameter.name}>
-              <span className="field__label">
-                {parameter.label} ({parameter.unit})
-              </span>
+        <details className="disclosure">
+          <summary>Advanced settings: link speed, base delay, queue size, seed</summary>
+          <div className="field-row">
+            {scenario.parameters.map((parameter) => (
+              <label className="field" key={parameter.name}>
+                <span className="field__label">
+                  {parameter.label} ({parameter.unit})
+                </span>
+                <input
+                  type="number"
+                  min={parameter.minimum}
+                  max={parameter.maximum}
+                  step={(parameter.maximum - parameter.minimum) / 100 > 1 ? 1 : 0.5}
+                  value={overrides[parameter.name] ?? parameter.default}
+                  disabled={busy || running}
+                  onChange={(e) =>
+                    setOverrides((prev) => ({
+                      ...prev,
+                      [parameter.name]: Number(e.target.value),
+                    }))
+                  }
+                />
+                <span className="field__hint">
+                  {parameter.minimum} to {parameter.maximum} {parameter.unit}
+                </span>
+              </label>
+            ))}
+            <label className="field">
+              <span className="field__label">Seed</span>
               <input
                 type="number"
-                min={parameter.minimum}
-                max={parameter.maximum}
-                step={(parameter.maximum - parameter.minimum) / 100 > 1 ? 1 : 0.5}
-                value={overrides[parameter.name] ?? parameter.default}
+                min={0}
+                value={seed}
                 disabled={busy || running}
-                onChange={(e) =>
-                  setOverrides((prev) => ({
-                    ...prev,
-                    [parameter.name]: Number(e.target.value),
-                  }))
-                }
+                onChange={(e) => setSeed(Number(e.target.value))}
               />
-              <span className="field__hint">
-                {parameter.minimum} to {parameter.maximum} {parameter.unit}
-              </span>
+              <span className="field__hint">The same seed reproduces the same run.</span>
             </label>
-          ))}
-          <label className="field">
-            <span className="field__label">Seed</span>
-            <input
-              type="number"
-              min={0}
-              value={seed}
-              disabled={busy || running}
-              onChange={(e) => setSeed(Number(e.target.value))}
-            />
-            <span className="field__hint">The same seed reproduces the same run.</span>
-          </label>
-        </div>
+          </div>
+        </details>
+      )}
+      </>
+      )}
+      </>
       )}
 
       <div className="btn-row">
@@ -216,13 +337,13 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
             <button
               type="button"
               className="btn btn--primary"
-              disabled={busy}
+              disabled={busy || !canCreate}
               onClick={configureAndStart}
             >
-              {busy ? 'Working…' : 'Configure and start'}
+              {busy ? 'Working…' : replaying ? '▶ Start replay' : '▶ Start'}
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={create}>
-              Create without starting
+            <button type="button" className="btn" disabled={busy || !canCreate} onClick={create}>
+              Set up only
             </button>
           </>
         ) : (
@@ -278,8 +399,11 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
       )}
 
       <p className="small faint" style={{ margin: 0 }}>
-        Laboratory emulation. Stopping removes any shaping and returns the emulated link to its
-        baseline. All values are labelled SIMULATION.
+        {shownSource === 'REPLAY'
+          ? 'A replay shows a recorded laboratory run. It measures nothing and applies nothing; every value is labelled REPLAY.'
+          : shownSource === 'LIVE'
+            ? 'Real traffic on the isolated Ubuntu laboratory with an emulated broadband link. Stopping removes the shaping and verifies it. Values are labelled LIVE.'
+            : 'Laboratory emulation. Stopping removes any shaping and returns the emulated link to its baseline. All values are labelled SIMULATION.'}
       </p>
     </Panel>
   );

@@ -54,6 +54,7 @@ export function Panel({
   children,
   flush = false,
   style,
+  className,
 }: {
   title: string;
   step?: number;
@@ -62,9 +63,13 @@ export function Panel({
   children: ReactNode;
   flush?: boolean;
   style?: React.CSSProperties;
+  className?: string;
 }) {
   return (
-    <section className={`panel${flush ? ' panel--flush' : ''}`} style={style}>
+    <section
+      className={`panel${flush ? ' panel--flush' : ''}${className ? ` ${className}` : ''}`}
+      style={style}
+    >
       <header className="panel__head">
         <h2 className="panel__title">
           {step !== undefined && (
@@ -88,6 +93,8 @@ export function StatTile({
   note,
   accent,
   icon,
+  text = false,
+  hint,
 }: {
   label: string;
   value: string;
@@ -95,16 +102,21 @@ export function StatTile({
   note?: ReactNode;
   accent?: string;
   icon?: ReactNode;
+  /** A word rather than a number: set in the body face and allowed to wrap. */
+  text?: boolean;
+  /** A one-sentence explanation shown on hover. */
+  hint?: string;
 }) {
   const unavailable = value === NOT_MEASURED;
   return (
-    <div className="stat-tile">
+    <div className="stat-tile" title={hint}>
       <span className="stat-tile__label">
         {icon}
         {label}
       </span>
       <span
-        className="stat-tile__value"
+        className={text ? 'stat-tile__value stat-tile__value--text' : 'stat-tile__value'}
+        title={text ? value : undefined}
         style={{ color: unavailable ? 'var(--text-faint)' : (accent ?? 'var(--champagne)') }}
       >
         {value}
@@ -189,7 +201,8 @@ export function PathChain({ steps }: { steps: string[] }) {
   return (
     <div className="path-chain">
       {steps.map((step, index) => (
-        <span key={step} style={{ display: 'contents' }}>
+        // A path can pass the same kind of stage twice, so the position is part of the key.
+        <span key={`${index}-${step}`} style={{ display: 'contents' }}>
           {index > 0 && (
             <span className="path-chain__arrow" aria-hidden="true">
               →

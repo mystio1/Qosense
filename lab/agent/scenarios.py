@@ -32,6 +32,7 @@ PORT_STREAM_2 = 5206
 PORT_STREAM_3 = 5207
 PORT_WEB = 5208
 PORT_BULK = 5209
+PORT_BULK_2 = 5210
 
 
 # Real behaviour, not a constant rate. An adaptive video player fetches one
@@ -62,6 +63,8 @@ class FlowPlan:
     period_seconds: float | None = None
     # Set with ``period_seconds`` for small-segment, web-like transfers.
     write_bytes: int | None = None
+    # When the generator ends. None: it runs to the end of the run.
+    stop_seconds: float | None = None
 
     @property
     def burst_kbytes(self) -> float | None:
@@ -74,6 +77,9 @@ class FlowPlan:
 class ImpairmentPlan:
     at_seconds: float
     download_mbps: float | None = None
+    # Instead of a fixed rate: a fraction of the run's configured download
+    # rate (1.0 restores it). Mirrors the simulator's ``ImpairmentStep``.
+    download_fraction: float | None = None
     upload_mbps: float | None = None
     description: str = ""
 
@@ -123,10 +129,23 @@ class LabScenario:
                     "direction": f.direction,
                     "traffic_class": f.traffic_class,
                     "start_seconds": f.start_seconds,
+                    "stop_seconds": f.stop_seconds,
                     "rate_mbps": f.rate_mbps,
                     "period_seconds": f.period_seconds,
                 }
                 for f in self.flows
+            ],
+            # Published for scoring the capacity estimator offline. The
+            # controller reads only flow ports from this plan.
+            "impairments": [
+                {
+                    "at_seconds": i.at_seconds,
+                    "download_mbps": i.download_mbps,
+                    "download_fraction": i.download_fraction,
+                    "upload_mbps": i.upload_mbps,
+                    "description": i.description,
+                }
+                for i in self.impairments
             ],
             "parameters": [
                 {
@@ -144,7 +163,11 @@ class LabScenario:
 
 
 def _common_parameters(
-    download: float, upload: float, duration: float
+    download: float,
+    upload: float,
+    duration: float,
+    base_rtt: float = 18.0,
+    queue: int = 900,
 ) -> tuple[ParameterBound, ...]:
     return (
         ParameterBound(
@@ -158,6 +181,14 @@ def _common_parameters(
         ParameterBound(
             "duration_seconds", "Run duration", "s",
             20.0, 600.0, duration, "Total length of the run.",
+        ),
+        ParameterBound(
+            "base_rtt_ms", "Base round-trip time", "ms",
+            5.0, 200.0, base_rtt, "Round-trip delay of the emulated link with no queue.",
+        ),
+        ParameterBound(
+            "queue_limit_packets", "Provider buffer", "packets",
+            150.0, 3000.0, float(queue), "Size of the emulated provider's drop-tail buffer.",
         ),
     )
 
@@ -279,11 +310,55 @@ THREE_STREAMS_GAMING = LabScenario(
                  "WEB_VOICE", 2.0, rate_mbps=1.1,
                  period_seconds=WEB_BURST_SECONDS, write_bytes=WEB_WRITE_BYTES),
     ),
-    parameters=_common_parameters(45.0, 12.0, 90.0),
+    parameters=_common_parameters(45.0, 12.0, 90.0, 20.0, 700),
+)
+
+# Four congestion events in one run, for Model 2 data: two bulk starts and two
+# link drops. The same schedule as the simulator's ``congestion_events``.
+CONGESTION_EVENTS = LabScenario(
+    scenario_id="congestion_events",
+    name="Repeated congestion events",
+    summary=(
+        "A call, a game, a stream and web browsing run throughout. A bulk transfer "
+        "starts and stops, a second one starts, then the link drops to a fifth, "
+        "recovers, and drops to half. Built to collect congestion onsets for Model 2."
+    ),
+    duration_seconds=180.0,
+    download_mbps=100.0,
+    upload_mbps=20.0,
+    base_rtt_ms=18.0,
+    queue_limit_packets=900,
+    flows=(
+        *_call_flows(0.0),
+        *_game_flows(0.0),
+        FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "TCP", "DOWNLOAD",
+                 "STREAMING_LIKE", 4.0, rate_mbps=8.5,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
+        FlowPlan("web-phone", "phone", PORT_WEB, "TCP", "DOWNLOAD",
+                 "WEB_VOICE", 2.0, rate_mbps=1.1,
+                 period_seconds=WEB_BURST_SECONDS, write_bytes=WEB_WRITE_BYTES),
+        FlowPlan("bulk-burst", "desktop", PORT_BULK, "TCP", "DOWNLOAD", "BULK", 20.0,
+                 stop_seconds=45.0),
+        FlowPlan("bulk-sync", "desktop", PORT_BULK_2, "TCP", "DOWNLOAD", "BULK", 65.0),
+    ),
+    impairments=(
+        ImpairmentPlan(at_seconds=95.0, download_fraction=0.2,
+                       description="Emulated downstream rate reduced to a fifth."),
+        ImpairmentPlan(at_seconds=120.0, download_fraction=1.0,
+                       description="Emulated downstream rate restored."),
+        ImpairmentPlan(at_seconds=145.0, download_fraction=0.5,
+                       description="Emulated downstream rate reduced to half."),
+    ),
+    parameters=(
+        *_common_parameters(100.0, 20.0, 180.0),
+        ParameterBound("event_shift_seconds", "Event shift", "s", 0.0, 15.0, 0.0,
+                       "Moves every bulk start, bulk stop and link change later by this much."),
+    ),
 )
 
 SCENARIOS: dict[str, LabScenario] = {
-    s.scenario_id: s for s in (ISO_DURING_CALL, BOTTLENECK_DROP, THREE_STREAMS_GAMING)
+    s.scenario_id: s
+    for s in (ISO_DURING_CALL, BOTTLENECK_DROP, THREE_STREAMS_GAMING, CONGESTION_EVENTS)
 }
 
 

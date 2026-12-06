@@ -1,0 +1,601 @@
+{
+  "generated_at": "2026-12-03T20:43:40+00:00",
+  "data_mode": "LIVE",
+  "controller_code": {
+    "app/config.py": "e9c71ee388687cc3c367c123ac5acaae32852683968f8cd5beed0336660d978f",
+    "app/control/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/control/capacity.py": "235f31df2d8c6ef5a37c5449b4c7bbcc3b3ca2f0293acb11b33d3efb468afa07",
+    "app/control/classifier.py": "d17ea7c26c8581e9ffa161178486d1d8491b74afaa113066c5a49977e3ac0eb2",
+    "app/control/congestion.py": "9e1928c984fa8d16fe8a6ffd66773e3727482542ed91e928acd715467f79e162",
+    "app/control/enforcement.py": "e6b1759db7e16d2cad6d7c30cf638b9cd2ca7eec4453f847d39a21b24bd1dfcf",
+    "app/control/intent.py": "1123ec24666cd5c69f898f0a986500fab86b6cfd0f6cde245c45bc5a3567b5a9",
+    "app/control/lab_enforcer.py": "f4b6d02c622173734dce8182970bbbc0f4904e4435bda69964b0609fecd47b98",
+    "app/control/observer.py": "6c31e21498a444b9b76386f19ffcb86528b3b22fbf6a946ee25dc4275bd5f1ea",
+    "app/control/policy_engine.py": "7d81064c2987a1124a168539611ee1703c7a8057c6d2e98a17d07cacfd0209dd",
+    "app/control/safety_guard.py": "c97d5170b6071c6421c0e3d18ffcbe87911344080dcceac815a939fe4cefd730",
+    "app/control/verification.py": "628b3878747d4ebea8fa17a1c40e2a105658466a07af50c352db349080537a9c",
+    "app/lab/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/lab/client.py": "e6eb2087ae9ffd18c1b70852b1dec448efba94cd5b9d7b4ca8ba700b29794632",
+    "app/lab/source.py": "5774f1b98c469be0fd5316db905289e97773a9b3bebb749366739649d3e0a0a3",
+    "app/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/models/registry.py": "3f66e2ed569e98ebd6f973ab22ab0378cb3383defe6e3e5c250bd27398582d6a",
+    "app/models/window_features.py": "40b28f3bb88da271fa19eab855cb0251efecd8e3f14a7b0ac2ce6d89bf52b31f",
+    "app/runtime/experiment.py": "2f40e5c01b37197d22acae3f0581fe2615af1fc117bd41f6a3c2b62952fcb746",
+    "app/simulation/engine.py": "21fb8af836297fb1653faba03da407ea9e14eaa894aa983d4525679afe137022"
+  },
+  "batch_size": 6,
+  "runs": [
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50000,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 66.0,
+        "dropped_download_mbps": 5.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t194000z-bottleneck_drop-classifier_only-exp-0001.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:42:05.418569+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50001,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 46.0,
+        "dropped_download_mbps": 10.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t194206z-bottleneck_drop-classifier_only-exp-0002.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:44:13.245779+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50002,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 53.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t194414z-iso_during_call-classifier_only-exp-0003.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:46:21.546241+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50003,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t194622z-three_streams_gaming-classifier_only-exp-0004.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:48:30.388192+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50004,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 69.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t194831z-iso_during_call-traditional_adaptive-exp-0005.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:50:38.455705+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50005,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t195039z-three_streams_gaming-classifier_only-exp-0006.jsonl.gz",
+      "invalid_ticks": 2,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:52:46.371587+00:00",
+      "batch": 1
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50006,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t195247z-three_streams_gaming-traditional_adaptive-exp-0007.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:54:53.953377+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 50007,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 57.0,
+        "dropped_download_mbps": 5.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t195455z-bottleneck_drop-no_qos-exp-0008.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:57:01.647858+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "NO_QOS",
+      "seed": 50008,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t195702z-three_streams_gaming-no_qos-exp-0009.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T19:59:09.306344+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 50009,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 64.0,
+        "dropped_download_mbps": 5.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t195910z-bottleneck_drop-no_qos-exp-0010.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:01:16.978654+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50010,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 62.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t200118z-iso_during_call-traditional_adaptive-exp-0011.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:03:25.081225+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "NO_QOS",
+      "seed": 50011,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t200326z-three_streams_gaming-no_qos-exp-0012.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:05:34.905371+00:00",
+      "batch": 2
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50012,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t200536z-three_streams_gaming-traditional_adaptive-exp-0013.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:07:42.718307+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 50013,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 38.0,
+        "dropped_download_mbps": 50.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t200743z-bottleneck_drop-no_qos-exp-0014.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:09:50.225239+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50014,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t200951z-three_streams_gaming-classifier_only-exp-0015.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:11:58.045796+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50015,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 41.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t201159z-iso_during_call-traditional_adaptive-exp-0016.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:14:06.074024+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50016,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 66.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t201407z-iso_during_call-classifier_only-exp-0017.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:16:13.956781+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50017,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 59.0,
+        "dropped_download_mbps": 25.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t201615z-bottleneck_drop-classifier_only-exp-0018.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:18:22.556404+00:00",
+      "batch": 3
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50018,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 40.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t201823z-iso_during_call-classifier_only-exp-0019.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:20:30.056376+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50019,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 51.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t202031z-iso_during_call-classifier_only-exp-0020.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:22:35.737462+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 50020,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 37.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t202237z-iso_during_call-no_qos-exp-0021.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:24:41.520961+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50021,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 49.0,
+        "dropped_download_mbps": 10.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t202442z-bottleneck_drop-classifier_only-exp-0022.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:26:47.433358+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50022,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 10.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 34.0,
+        "dropped_download_mbps": 50.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t202648z-bottleneck_drop-classifier_only-exp-0023.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:28:53.414323+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 50023,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 35.0,
+        "dropped_download_mbps": 20.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t202854z-bottleneck_drop-no_qos-exp-0024.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:30:59.436893+00:00",
+      "batch": 4
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50024,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 63.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t203100z-iso_during_call-traditional_adaptive-exp-0025.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:33:06.201038+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 50025,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 150.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t203307z-three_streams_gaming-classifier_only-exp-0026.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:35:12.508737+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50026,
+      "parameters": {
+        "bottleneck_download_mbps": 100.0,
+        "bottleneck_upload_mbps": 20.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 30.0,
+        "dropped_download_mbps": 20.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t203513z-bottleneck_drop-traditional_adaptive-exp-0027.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:37:20.279640+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50027,
+      "parameters": {
+        "bottleneck_download_mbps": 10.0,
+        "bottleneck_upload_mbps": 2.0,
+        "base_rtt_ms": 100.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0,
+        "download_start_after_seconds": 38.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t203721z-iso_during_call-traditional_adaptive-exp-0028.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:39:28.060036+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "NO_QOS",
+      "seed": 50028,
+      "parameters": {
+        "bottleneck_download_mbps": 50.0,
+        "bottleneck_upload_mbps": 10.0,
+        "base_rtt_ms": 40.0,
+        "queue_limit_packets": 900.0,
+        "duration_seconds": 120.0,
+        "drop_at_seconds": 49.0,
+        "dropped_download_mbps": 10.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t203929z-bottleneck_drop-no_qos-exp-0029.jsonl.gz",
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:41:33.833691+00:00",
+      "batch": 5
+    },
+    {
+      "scenario_id": "three_streams_gaming",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 50029,
+      "parameters": {
+        "bottleneck_download_mbps": 20.0,
+        "bottleneck_upload_mbps": 4.0,
+        "base_rtt_ms": 18.0,
+        "queue_limit_packets": 3000.0,
+        "duration_seconds": 120.0
+      },
+      "status": "COMPLETED",
+      "recording": "20261203t204135z-three_streams_gaming-traditional_adaptive-exp-0030.jsonl.gz",
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "finished_at": "2026-12-03T20:43:40.198612+00:00",
+      "batch": 5
+    }
+  ]
+}

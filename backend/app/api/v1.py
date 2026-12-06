@@ -16,7 +16,9 @@ and are not reachable from here.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
@@ -50,6 +52,7 @@ from app.domain.metrics import (
 from app.domain.policy import IntentLease, PolicyHistoryEntry, PolicyProposal
 from app.domain.topology import Topology
 from app.models.registry import ModelStatus
+from app.runtime import retention
 from app.runtime.experiment import (
     ExperimentManager,
     ExperimentRuntime,
@@ -57,6 +60,8 @@ from app.runtime.experiment import (
 )
 from app.simulation.scenarios import SCENARIOS
 from app.state import AppState, get_state
+from evaluation.model2_verdict import model2_verdict
+from evaluation.qoo import run_qoo
 
 router = APIRouter(prefix="/api/v1")
 
@@ -144,7 +149,11 @@ def _resolve(state: AppState, experiment_id: str | None) -> ExperimentRuntime:
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Unknown experiment '{experiment_id}'.",
+            detail=(
+                f"Unknown experiment '{experiment_id}'. The server keeps only its "
+                f"{retention.KEEP_FINISHED} most recent finished runs in memory; recorded "
+                "laboratory runs stay available as replays."
+            ),
         ) from None
 
 
@@ -174,6 +183,8 @@ def system_status(state: StateDep, settings: SettingsDep) -> SystemStatus:
     supported = [DataMode.SIMULATION]
     if live_available:
         supported.append(DataMode.LIVE)
+    if state.manager.library.has_replayable():
+        supported.append(DataMode.REPLAY)
     return SystemStatus(
         build_version=settings.build_version,
         data_mode=(
@@ -300,6 +311,138 @@ def policy_history(
 # ---------------------------------------------------------------------------
 
 
+# The published LIVE comparison, read from the file the evaluation script wrote.
+# Nothing here measures or computes a result; it serves the recorded numbers so
+# the dashboard shows exactly what docs/RESULTS.md shows.
+_LIVE_RESULTS = (
+    Path(__file__).resolve().parents[2] / "evaluation" / "results" / "mode_comparison_live.json"
+)
+_CAKE_RESULTS = _LIVE_RESULTS.with_name("mode_comparison_live_cake.json")
+_RESULT_METRICS = (
+    "added_delay_median_ms",
+    "added_delay_p95_ms",
+    "jitter_median_ms",
+    "delay_sensitive_loss_percent",
+    "streaming_delivery",
+    "stream_fairness_jain",
+    "bulk_transferred_megabytes",
+    "recovery_seconds_after_drop",
+    "classification_accuracy",
+    "bulk_share_percent",
+    "capacity_error_median_percent",
+    "policy_changes_per_minute",
+    "safety_rejections",
+    "rollbacks",
+)
+
+
+def _qoo_cell(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """RFC 10084 Quality of Outcome for calls and games: per run, then the median."""
+    scores = sorted(q.score for r in runs if (q := run_qoo(r)) is not None)
+    if not scores:
+        return None
+    mid = len(scores) // 2
+    median = scores[mid] if len(scores) % 2 else (scores[mid - 1] + scores[mid]) / 2
+    return {"runs": len(scores), "median": median, "min": scores[0], "max": scores[-1]}
+
+
+@router.get("/results/live", tags=["experiments"])
+def live_results(state: StateDep) -> dict[str, Any]:
+    """Medians of the published LIVE laboratory comparison, plus a curated replay per cell."""
+    if not _LIVE_RESULTS.is_file():
+        return {"available": False, "reason": "No LIVE comparison has been published."}
+    data = json.loads(_LIVE_RESULTS.read_text(encoding="utf-8"))
+    runs = data.get("runs", [])
+    curated = {
+        (r.get("scenario_id"), r.get("mode")): r["recording_id"]
+        for r in reversed(state.manager.library.list(curated_only=True))
+        if r.get("curated") and r.get("complete")
+    }
+    scenarios = _result_scenarios(data, curated)
+    return {
+        "available": True,
+        "data_mode": data.get("data_mode", "LIVE"),
+        "generated_at": data.get("generated_at"),
+        "repeats_per_cell": data.get("repeats_requested"),
+        "total_runs": len(runs),
+        "scenarios": scenarios,
+        # The pre-agreed rule for keeping Model 2, applied to these same runs.
+        "model_2_verdict": model2_verdict(data),
+        # Run-to-run noise of the testbed, from A/A runs, when the batch has them.
+        "aa_noise": data.get("aa_noise"),
+        # The CAKE baselines come from their own batch, with same-session controls.
+        "cake": _cake_results(curated),
+    }
+
+
+def _cake_results(curated: dict[tuple[Any, Any], str]) -> dict[str, Any] | None:
+    """The CAKE batch, served the same way, or None until it has been measured."""
+    if not _CAKE_RESULTS.is_file():
+        return None
+    data = json.loads(_CAKE_RESULTS.read_text(encoding="utf-8"))
+    if not any(
+        r.get("mode") in ("FIXED_CAKE", "ADAPTIVE_CAKE") and r.get("status") == "COMPLETED"
+        for r in data.get("runs", [])
+    ):
+        return None
+    return {
+        "generated_at": data.get("generated_at"),
+        "repeats_per_cell": data.get("repeats_requested"),
+        "scenarios": _result_scenarios(data, curated),
+    }
+
+
+def _result_scenarios(
+    data: dict[str, Any], curated: dict[tuple[Any, Any], str]
+) -> list[dict[str, Any]]:
+    runs = data.get("runs", [])
+    scenarios = []
+    for scenario_id, by_mode in data.get("summary", {}).items():
+        modes = {}
+        for mode, metrics in by_mode.items():
+            # A/A copies measure the testbed's noise; they are not extra runs.
+            valid = [
+                r
+                for r in runs
+                if r.get("scenario_id") == scenario_id
+                and r.get("mode") == mode
+                and r.get("status") == "COMPLETED"
+                and not r.get("aa_replicate")
+            ]
+            cell_metrics = {
+                name: metrics.get(name)
+                for name in _RESULT_METRICS
+                if metrics.get(name) is not None
+            }
+            if (qoo := _qoo_cell(valid)) is not None:
+                cell_metrics["qoo_interactive"] = qoo
+            if not valid:
+                continue
+            modes[mode] = {
+                "metrics": cell_metrics,
+                "valid_runs": len(valid),
+                "recording_id": curated.get((scenario_id, mode)),
+            }
+        if modes:
+            scenarios.append({"scenario_id": scenario_id, "modes": modes})
+    return scenarios
+
+
+@router.get("/recordings", tags=["experiments"])
+def list_recordings(state: StateDep) -> list[dict[str, Any]]:
+    """Recorded LIVE runs that can be replayed (REPLAY data mode), curated first."""
+    return state.manager.library.list()
+
+
+def _writable(runtime: Any) -> None:
+    if runtime.data_mode is DataMode.REPLAY:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is a replay of a recorded run. It shows what happened and cannot "
+            "be changed.",
+        )
+
+
 @router.post(
     "/experiments",
     response_model=ExperimentState,
@@ -310,8 +453,15 @@ def create_experiment(state: StateDep, request: ExperimentCreateRequest) -> Expe
     try:
         runtime = state.manager.create(request)
     except KeyError as exc:
+        detail = (
+            f"No replayable recording '{request.recording_id}'."
+            if request.data_mode is DataMode.REPLAY
+            else str(exc)
+        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail) from None
+    except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from None
     except LiveModeUnavailable as exc:
         raise HTTPException(
@@ -412,6 +562,7 @@ def create_intent(
     state: StateDep, request: Annotated[IntentCreateRequest, Body()]
 ) -> IntentLease:
     runtime = _resolve(state, request.experiment_id)
+    _writable(runtime)
     try:
         lease = runtime.intents.create(
             experiment_id=runtime.experiment_id,
@@ -449,6 +600,7 @@ def cancel_intent(
     state: StateDep, intent_id: str, experiment_id: str | None = None
 ) -> IntentLease:
     runtime = _resolve(state, experiment_id)
+    _writable(runtime)
     try:
         lease = runtime.intents.cancel(intent_id)
     except KeyError:
@@ -500,6 +652,7 @@ def correct_flow(
             detail="A correction must name a class; cancel the correction instead.",
         )
     runtime = _resolve(state, experiment_id)
+    _writable(runtime)
     try:
         return runtime.correct_flow(flow_id, request.traffic_class, request.reason)
     except KeyError:
@@ -511,6 +664,7 @@ def correct_flow(
 @router.delete("/experiments/{experiment_id}/flows/{flow_id}/correction", tags=["intent"])
 def cancel_correction(state: StateDep, experiment_id: str, flow_id: str) -> dict[str, Any]:
     runtime = _resolve(state, experiment_id)
+    _writable(runtime)
     try:
         return runtime.cancel_correction(flow_id)
     except KeyError:

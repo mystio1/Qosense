@@ -17,6 +17,7 @@ project:
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
@@ -34,9 +35,11 @@ from .safety import (
     BURST_KBYTES,
     BURST_PERIOD_SECONDS,
     DURATION_SECONDS,
+    IF_GW_LAN,
     IF_GW_WAN,
     IF_IFB,
     IF_ISP_GW,
+    IF_ISP_WAN,
     IP_WAN,
     NS_GATEWAY,
     NS_HOME,
@@ -420,9 +423,10 @@ def _parse_qdisc(text: str) -> dict[str, Any]:
 def queue_stats() -> dict[str, Any]:
     """Read queue depth from the kernel's own counters.
 
-    The gateway entries are what the controller manages. The bottleneck entry
-    is recorded for the experiment record only; the controller never sees it,
-    because discovering the link rate is the capacity estimator's job.
+    The gateway entries are what the controller manages. The bottleneck
+    entries are the emulated provider's queues: a real home gateway cannot see
+    them, so :func:`gateway_queues` and :func:`emulator_truth` keep the two
+    apart and only the gateway entries are ever handed to the controller.
     """
     gateway_upload = in_namespace(
         NS_GATEWAY, ["tc", "-s", "qdisc", "show", "dev", IF_GW_WAN], check=False
@@ -430,15 +434,105 @@ def queue_stats() -> dict[str, Any]:
     gateway_download = in_namespace(
         NS_GATEWAY, ["tc", "-s", "qdisc", "show", "dev", IF_IFB], check=False
     ).stdout
-    bottleneck = in_namespace(
+    bottleneck_download = in_namespace(
         NS_ISP, ["tc", "-s", "qdisc", "show", "dev", IF_ISP_GW], check=False
+    ).stdout
+    bottleneck_upload = in_namespace(
+        NS_ISP, ["tc", "-s", "qdisc", "show", "dev", IF_ISP_WAN], check=False
     ).stdout
 
     return {
         "gateway_upload": _parse_qdisc(gateway_upload),
         "gateway_download": _parse_qdisc(gateway_download),
-        "bottleneck_download": _parse_qdisc(bottleneck),
+        "bottleneck_download": _parse_qdisc(bottleneck_download),
+        "bottleneck_upload": _parse_qdisc(bottleneck_upload),
     }
+
+
+GATEWAY_QUEUE_KEYS = ("gateway_upload", "gateway_download")
+EMULATOR_QUEUE_KEYS = ("bottleneck_download", "bottleneck_upload")
+
+
+def gateway_queues(queues: dict[str, Any]) -> dict[str, Any]:
+    """Only the queues a real home gateway can read: its own."""
+    return {key: queues[key] for key in GATEWAY_QUEUE_KEYS if key in queues}
+
+
+def emulator_truth(queues: dict[str, Any]) -> dict[str, Any]:
+    """The emulated provider's queues, for labels and validation only."""
+    return {key: queues[key] for key in EMULATOR_QUEUE_KEYS if key in queues}
+
+
+# ---------------------------------------------------------------------------
+# Directional rates at the gateway
+# ---------------------------------------------------------------------------
+
+# (time, {interface: (rx_bytes, tx_bytes)}) from the previous reading.
+_LAST_INTERFACE_BYTES: list[tuple[float, dict[str, tuple[int, int]]]] = []
+
+
+def _interface_bytes() -> dict[str, tuple[int, int]]:
+    """Received and transmitted byte totals of the gateway's two interfaces."""
+    output = in_namespace(
+        NS_GATEWAY, ["ip", "-j", "-s", "link", "show"], check=False
+    ).stdout
+    try:
+        links = json.loads(output or "[]")
+    except json.JSONDecodeError:
+        return {}
+    totals: dict[str, tuple[int, int]] = {}
+    for link in links:
+        name = link.get("ifname")
+        stats = link.get("stats64") or {}
+        if name in (IF_GW_LAN, IF_GW_WAN) and "rx" in stats and "tx" in stats:
+            totals[name] = (int(stats["rx"]["bytes"]), int(stats["tx"]["bytes"]))
+    return totals
+
+
+def direction_rates() -> dict[str, dict[str, float | None]]:
+    """Offered and served rate per direction, measured where they happen.
+
+    * Download offered: bytes arriving on the gateway's provider-facing side,
+      before our shaper. Served: bytes leaving towards the home, after it.
+    * Upload offered: bytes arriving from the home, before the shaper.
+      Served: bytes leaving towards the provider, after it.
+
+    Offered here is demand on *our* shaper. For download the provider's
+    bottleneck has already limited what arrives, so it is not the senders'
+    true demand. Both sides of a direction count the same packets (data,
+    acknowledgements and probes), so their difference is what the gateway
+    dropped or held. A first reading has no rate yet and reports ``None``.
+    """
+    now = time.monotonic()
+    totals = _interface_bytes()
+    empty: dict[str, float | None] = {"offered_mbps": None, "served_mbps": None}
+    result = {"download": dict(empty), "upload": dict(empty)}
+
+    previous = _LAST_INTERFACE_BYTES[0] if _LAST_INTERFACE_BYTES else None
+    _LAST_INTERFACE_BYTES[:] = [(now, totals)]
+    if previous is None or IF_GW_LAN not in totals or IF_GW_WAN not in totals:
+        return result
+    elapsed = now - previous[0]
+    before = previous[1]
+    if elapsed <= 0.05 or IF_GW_LAN not in before or IF_GW_WAN not in before:
+        return result
+
+    def rate(interface: str, index: int) -> float | None:
+        delta = totals[interface][index] - before[interface][index]
+        if delta < 0:  # counter reset, for example a rebuilt interface
+            return None
+        return round(delta * 8 / elapsed / 1e6, 4)
+
+    rx, tx = 0, 1
+    result["download"] = {
+        "offered_mbps": rate(IF_GW_WAN, rx),
+        "served_mbps": rate(IF_GW_LAN, tx),
+    }
+    result["upload"] = {
+        "offered_mbps": rate(IF_GW_LAN, rx),
+        "served_mbps": rate(IF_GW_WAN, tx),
+    }
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -478,10 +572,22 @@ def _last_interval(log_path: Path) -> dict[str, Any] | None:
             "throughput_mbps": round(float(match.group("rate")) * scale, 4),
         }
         if match.group("jitter") is not None:
-            lost = int(match.group("lost"))
+            lost: int | None = int(match.group("lost"))
             total = int(match.group("total"))
+            if lost is not None and lost > total:
+                # Packets reordered across an interval boundary make iperf3
+                # count a negative loss for the interval, which it can print
+                # as a wrapped unsigned number (about 1.8e19). The interval's
+                # loss is unknown, not huge and not zero.
+                lost = None
             entry["jitter_ms"] = float(match.group("jitter"))
-            entry["packet_loss_percent"] = round(lost / total * 100.0, 4) if total else None
+            entry["packet_loss_percent"] = (
+                round(lost / total * 100.0, 4) if total and lost is not None else None
+            )
+            # Counts as well as the percentage, so an evaluation can add up
+            # whole intervals instead of averaging percentages.
+            entry["lost_packets"] = lost
+            entry["total_packets"] = total
             window = max(
                 0.001, entry["window_end_seconds"] - entry["window_start_seconds"]
             )
@@ -507,6 +613,11 @@ def flow_rates() -> dict[str, dict[str, Any]]:
             "jitter_ms": (interval or {}).get("jitter_ms"),
             "packet_loss_percent": (interval or {}).get("packet_loss_percent"),
             "packets_per_second": (interval or {}).get("packets_per_second"),
+            # Which report interval these figures came from. Two samples with
+            # the same start are the same interval read twice.
+            "interval_start_seconds": (interval or {}).get("window_start_seconds"),
+            "lost_packets": (interval or {}).get("lost_packets"),
+            "total_packets": (interval or {}).get("total_packets"),
         }
     return rates
 

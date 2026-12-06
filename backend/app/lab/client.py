@@ -46,10 +46,31 @@ class LabAgentHealth:
 class LabAgentClient:
     """Typed calls to the agent's allow-listed operations."""
 
-    def __init__(self, base_url: str, token: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self._token = token
         self._timeout = timeout
+        # One pooled, keep-alive connection per client. A LIVE run makes
+        # several requests a second for as long as it runs; opening a fresh
+        # TCP connection for each one leaves thousands of sockets in
+        # TIME_WAIT and, on Windows, exhausted the local ports during a
+        # 55-minute batch. The pool is thread-safe, so the control loop and
+        # an API request may share it.
+        self._http = httpx.Client(
+            transport=transport,
+            limits=httpx.Limits(max_connections=4, max_keepalive_connections=2),
+        )
+
+    def close(self) -> None:
+        """Release the pooled connection. Safe to call more than once."""
+        self._http.close()
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -67,7 +88,7 @@ class LabAgentClient:
     ) -> Any:
         url = f"{self.base_url}{path}"
         try:
-            response = httpx.request(
+            response = self._http.request(
                 method,
                 url,
                 json=body,
@@ -150,6 +171,10 @@ class LabAgentClient:
 
     def read_tc_state(self) -> dict[str, Any]:
         return self._request("GET", "/tc-state")
+
+    def heartbeat(self) -> dict[str, Any]:
+        """Tell the agent's watchdog the controller is alive and in control."""
+        return self._request("POST", "/watchdog/heartbeat")
 
     def audit(self, limit: int = 50) -> dict[str, Any]:
         return self._request("GET", f"/audit?limit={limit}")

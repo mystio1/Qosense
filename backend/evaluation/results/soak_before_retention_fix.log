@@ -1,0 +1,39 @@
+     2.2 min  iso_during_call        COMPLETED  backend 172.9 MB  agent 56.71 MB fds 21 children 0 shaping left False leases active 0
+     4.5 min  bottleneck_drop        COMPLETED  backend 182.64 MB  agent 57.09 MB fds 20 children 0 shaping left False leases active 0
+     6.6 min  three_streams_gaming   COMPLETED  backend 190.23 MB  agent 57.22 MB fds 20 children 0 shaping left False leases active 0
+     8.9 min  iso_during_call        COMPLETED  backend 197.55 MB  agent 57.22 MB fds 20 children 0 shaping left False leases active 0
+    11.1 min  bottleneck_drop        COMPLETED  backend 202.12 MB  agent 57.6 MB fds 20 children 0 shaping left False leases active 0
+    13.3 min  three_streams_gaming   COMPLETED  backend 208.13 MB  agent 57.73 MB fds 20 children 0 shaping left False leases active 0
+    15.5 min  iso_during_call        COMPLETED  backend 216.33 MB  agent 57.99 MB fds 20 children 0 shaping left False leases active 0
+    17.7 min  bottleneck_drop        COMPLETED  backend 222.61 MB  agent 58.37 MB fds 20 children 0 shaping left False leases active 0
+    19.9 min  three_streams_gaming   COMPLETED  backend 228.81 MB  agent 58.5 MB fds 20 children 0 shaping left False leases active 0
+    22.1 min  iso_during_call        COMPLETED  backend 236.63 MB  agent 58.5 MB fds 20 children 0 shaping left False leases active 0
+    24.4 min  bottleneck_drop        COMPLETED  backend 242.84 MB  agent 58.76 MB fds 21 children 0 shaping left False leases active 0
+    26.6 min  three_streams_gaming   COMPLETED  backend 249.25 MB  agent 58.88 MB fds 21 children 0 shaping left False leases active 0
+    28.8 min  iso_during_call        COMPLETED  backend 255.79 MB  agent 58.88 MB fds 21 children 0 shaping left False leases active 0
+    30.9 min  bottleneck_drop        COMPLETED  backend 262.86 MB  agent 59.27 MB fds 20 children 0 shaping left False leases active 0
+    33.1 min  three_streams_gaming   COMPLETED  backend 268.54 MB  agent 59.78 MB fds 20 children 0 shaping left False leases active 0
+    35.2 min  iso_during_call        COMPLETED  backend 276.71 MB  agent 60.04 MB fds 20 children 0 shaping left False leases active 0
+    37.4 min  bottleneck_drop        COMPLETED  backend 283.0 MB  agent 60.04 MB fds 21 children 0 shaping left False leases active 0
+    39.6 min  three_streams_gaming   COMPLETED  backend 288.45 MB  agent 60.16 MB fds 20 children 0 shaping left False leases active 0
+    41.7 min  iso_during_call        COMPLETED  backend 296.01 MB  agent 60.55 MB fds 21 children 0 shaping left False leases active 0
+    43.9 min  bottleneck_drop        COMPLETED  backend 302.58 MB  agent 60.68 MB fds 20 children 0 shaping left False leases active 0
+    46.1 min  three_streams_gaming   COMPLETED  backend 308.92 MB  agent 60.93 MB fds 21 children 0 shaping left False leases active 0
+    48.3 min  iso_during_call        COMPLETED  backend 316.69 MB  agent 61.19 MB fds 20 children 0 shaping left False leases active 0
+    50.5 min  bottleneck_drop        COMPLETED  backend 323.02 MB  agent 61.44 MB fds 20 children 0 shaping left False leases active 0
+    52.7 min  three_streams_gaming   COMPLETED  backend 329.39 MB  agent 61.57 MB fds 21 children 0 shaping left False leases active 0
+    54.9 min  iso_during_call        COMPLETED  backend 336.11 MB  agent 61.7 MB fds 20 children 0 shaping left False leases active 0
+    57.0 min  bottleneck_drop        COMPLETED  backend 342.61 MB  agent 61.96 MB fds 21 children 0 shaping left False leases active 0
+    59.1 min  three_streams_gaming   COMPLETED  backend 348.59 MB  agent 62.34 MB fds 21 children 0 shaping left False leases active 0
+    61.3 min  iso_during_call        COMPLETED  backend 355.68 MB  agent 62.47 MB fds 20 children 0 shaping left False leases active 0
+28 runs in 61.3 min -> evaluation\results\soak.json
+  backend_rss_mb_growth        138.56     FAIL
+  agent_rss_mb_growth          4.48       pass
+  agent_open_fds_growth        0          pass
+  agent_threads_growth         0          pass
+  agent_child_processes_growth 0          pass
+  leftover_shaping             0          pass
+  stuck_leases                 0          pass
+  watchdog_recoveries          0          pass
+  invalid_runs                 0          pass
+SOAK FAILED

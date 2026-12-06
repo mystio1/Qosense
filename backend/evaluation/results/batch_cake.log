@@ -1,0 +1,165 @@
+Model 2 m2-20261204-803c7f7d loaded: Mode 4 included.
+  rep 0 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.3099999999999987 p95 2.8699999999999974 recovery None
+  rep 0 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 1.290899999999997 p95 9.799999999999997 recovery None
+  rep 0 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.7899999999999991 p95 1.8499999999999979 recovery None
+  rep 0 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 13.566699999999997 p95 63.49999999999999 recovery None
+  rep 0 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 377.4 p95 711.1 recovery None
+  rep 0 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 0.9599999999999973 p95 34.12 recovery 6.3
+  rep 0 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 383.53639999999996 p95 697.6 recovery None
+  rep 0 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 33.8 p95 111.1636 recovery None
+  rep 0 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 2.1099999999999994 p95 6.554499999999997 recovery None
+  rep 0 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.879999999999999 p95 20.740000000000002 recovery None
+  rep 0 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.2199999999999989 p95 2.129999999999999 recovery None
+  rep 0 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.1999999999999993 p95 2.4599999999999973 recovery None
+  rep 1 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.1799999999999997 p95 2.533299999999997 recovery None
+  rep 1 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.16000000000000014 p95 5.399999999999999 recovery None
+  rep 1 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5999999999999979 p95 1.4399999999999977 recovery None
+  rep 1 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 271.3545 p95 310.4556 recovery None
+  rep 1 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 363.9 p95 693.9 recovery None
+  rep 1 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 1.1199999999999974 p95 32.39 recovery 5.8
+  rep 1 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 371.5 p95 701.5667 recovery None
+  rep 1 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 18.5 p95 107.56 recovery 13.8
+  rep 1 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.9599999999999973 p95 5.579999999999998 recovery None
+  rep 1 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.4499999999999993 p95 16.7091 recovery None
+  rep 1 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.3499999999999979 p95 3.299999999999997 recovery None
+  rep 1 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.2699999999999996 p95 2.469999999999999 recovery None
+  rep 2 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.2099999999999973 p95 2.509999999999998 recovery None
+  rep 2 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.10999999999999943 p95 15.137499999999996 recovery None
+  rep 2 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5799999999999983 p95 1.5999999999999979 recovery None
+  rep 2 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 15.449999999999996 p95 64.75 recovery None
+  rep 2 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 339.65 p95 714.3444 recovery None
+  rep 2 bottleneck_drop        CLASSIFIER_ONLY              INVALID_INFRASTRUCTURE delay p50 1.7799999999999976 p95 18.43 recovery 6.4
+  rep 2 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 374.79999999999995 p95 702.65 recovery None
+  rep 2 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 24.809999999999995 p95 109.13 recovery None
+  rep 2 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 2.2749999999999986 p95 4.52 recovery None
+  rep 2 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.7199999999999989 p95 16.119999999999997 recovery None
+  rep 2 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.1499999999999986 p95 2.919999999999998 recovery None
+  rep 2 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.1199999999999974 p95 2.1499999999999986 recovery None
+  rep 3 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.3299999999999983 p95 3.139999999999997 recovery None
+  rep 3 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 1.0599999999999987 p95 11.709999999999997 recovery None
+  rep 3 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5899999999999999 p95 1.6908999999999992 recovery None
+  rep 3 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 12.049999999999997 p95 57.419999999999995 recovery None
+  rep 3 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 378.2 p95 715.1 recovery None
+  rep 3 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 1.4726999999999997 p95 23.839999999999996 recovery 5.2
+  rep 3 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 311.6273 p95 671.4714 recovery None
+  rep 3 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 22.18 p95 104.28999999999999 recovery None
+  rep 3 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.9199999999999982 p95 4.02 recovery None
+  rep 3 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.639999999999997 p95 24.0 recovery None
+  rep 3 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.2199999999999989 p95 2.349999999999998 recovery None
+  rep 3 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.3399999999999999 p95 2.5199999999999996 recovery None
+  rep 4 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.2299999999999969 p95 2.3599999999999994 recovery None
+  rep 4 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.389999999999997 p95 19.35 recovery None
+  rep 4 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5799999999999983 p95 1.4110999999999976 recovery None
+  rep 4 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 15.43 p95 55.23 recovery None
+  rep 4 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 378.56669999999997 p95 700.9 recovery None
+  rep 4 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 1.3099999999999987 p95 19.1727 recovery 5.8
+  rep 4 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 351.29999999999995 p95 701.3 recovery None
+  rep 4 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 31.68 p95 107.4273 recovery None
+  rep 4 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.7399999999999984 p95 9.009999999999998 recovery None
+  rep 4 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.36999999999999744 p95 13.857099999999996 recovery None
+  rep 4 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.2699999999999996 p95 2.84 recovery None
+  rep 4 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.0 p95 3.5599999999999987 recovery None
+  rep 5 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.2799999999999976 p95 2.7399999999999984 recovery None
+  rep 5 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.13999999999999702 p95 2.3454999999999977 recovery None
+  rep 5 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5 p95 1.4899999999999984 recovery None
+  rep 5 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 15.199999999999996 p95 53.9 recovery None
+  rep 5 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 402.9 p95 702.9 recovery None
+  rep 5 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 1.2699999999999996 p95 34.48 recovery 7.3
+  rep 5 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 325.09999999999997 p95 690.9909 recovery None
+  rep 5 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 29.82 p95 107.1909 recovery None
+  rep 5 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 2.009999999999998 p95 6.09 recovery None
+  rep 5 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.29999999999999716 p95 24.085699999999996 recovery None
+  rep 5 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.1499999999999986 p95 2.299999999999997 recovery None
+  rep 5 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.1099999999999994 p95 2.2799999999999976 recovery None
+  rep 6 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.2799999999999976 p95 2.849999999999998 recovery None
+  rep 6 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.5899999999999999 p95 5.579999999999998 recovery None
+  rep 6 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.509999999999998 p95 1.5499999999999972 recovery None
+  rep 6 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 12.82 p95 61.23 recovery None
+  rep 6 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 426.2 p95 705.3285999999999 recovery None
+  rep 6 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 1.4499999999999993 p95 16.119999999999997 recovery 5.9
+  rep 6 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 335.4 p95 710.7889 recovery None
+  rep 6 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 27.61 p95 113.2182 recovery None
+  rep 6 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.9499999999999993 p95 5.359999999999999 recovery None
+  rep 6 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.389999999999997 p95 17.97 recovery None
+  rep 6 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.1635999999999989 p95 2.9899999999999984 recovery None
+  rep 6 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.0700000000000003 p95 2.0700000000000003 recovery None
+  rep 7 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.1600000000000001 p95 2.8099999999999987 recovery None
+  rep 7 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.07000000000000028 p95 14.411099999999998 recovery None
+  rep 7 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5 p95 1.5799999999999983 recovery None
+  rep 7 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 10.583299999999998 p95 55.37 recovery None
+  rep 7 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 354.0818 p95 703.8 recovery None
+  rep 7 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 0.7099999999999973 p95 31.57 recovery 5.3
+  rep 7 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 337.17269999999996 p95 718.65 recovery None
+  rep 7 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 24.35 p95 103.30000000000001 recovery None
+  rep 7 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 2.1199999999999974 p95 4.918199999999999 recovery None
+  rep 7 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.3299999999999983 p95 16.589999999999996 recovery None
+  rep 7 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.0499999999999972 p95 2.1099999999999994 recovery None
+  rep 7 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.25 p95 4.729999999999997 recovery None
+  rep 8 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.0899999999999999 p95 3.009999999999998 recovery None
+  rep 8 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.8599999999999994 p95 10.439999999999998 recovery None
+  rep 8 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.6499999999999986 p95 1.5299999999999976 recovery None
+  rep 8 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 14.369999999999997 p95 67.4091 recovery None
+  rep 8 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 340.4455 p95 708.15 recovery None
+  rep 8 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 0.8999999999999986 p95 42.6545 recovery 5.5
+  rep 8 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 342.4 p95 693.1999999999999 recovery None
+  rep 8 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 28.972699999999996 p95 98.41 recovery None
+  rep 8 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.7099999999999973 p95 5.59 recovery None
+  rep 8 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.639999999999997 p95 16.009099999999997 recovery None
+  rep 8 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.2624999999999993 p95 2.8200000000000003 recovery None
+  rep 8 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.2999999999999972 p95 3.5273000000000003 recovery None
+  rep 9 iso_during_call        FIXED_SHAPING                COMPLETED  delay p50 1.259999999999998 p95 2.979999999999997 recovery None
+  rep 9 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.11999999999999744 p95 14.299999999999997 recovery None
+  rep 9 iso_during_call        FIXED_CAKE                   COMPLETED  delay p50 0.5299999999999976 p95 1.4499999999999993 recovery None
+  rep 9 iso_during_call        ADAPTIVE_CAKE                COMPLETED  delay p50 15.39 p95 57.93 recovery None
+  rep 9 bottleneck_drop        FIXED_SHAPING                COMPLETED  delay p50 404.56669999999997 p95 691.7889 recovery None
+  rep 9 bottleneck_drop        CLASSIFIER_ONLY              COMPLETED  delay p50 0.9199999999999982 p95 16.82 recovery 5.2
+  rep 9 bottleneck_drop        FIXED_CAKE                   COMPLETED  delay p50 416.0818 p95 706.7182 recovery None
+  rep 9 bottleneck_drop        ADAPTIVE_CAKE                COMPLETED  delay p50 32.6 p95 106.25999999999999 recovery None
+  rep 9 three_streams_gaming   FIXED_SHAPING                COMPLETED  delay p50 1.7799999999999976 p95 5.509999999999998 recovery None
+  rep 9 three_streams_gaming   CLASSIFIER_ONLY              COMPLETED  delay p50 0.36999999999999744 p95 15.829999999999998 recovery None
+  rep 9 three_streams_gaming   FIXED_CAKE                   COMPLETED  delay p50 1.0399999999999991 p95 2.34 recovery None
+  rep 9 three_streams_gaming   ADAPTIVE_CAKE                COMPLETED  delay p50 1.0199999999999996 p95 4.439999999999998 recovery None
+120 LIVE runs in 15704 s -> evaluation\results\mode_comparison_live_cake.json
+
+iso_during_call (LIVE, medians)
+                                         FIXED_SHAPING       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE
+  added delay, median (ms)                       1.245                 0.275                  0.58                14.785
+  added delay, p95 (ms)                           2.83                11.075                  1.54                 59.58
+  jitter, median (ms)                             0.84                 0.311                 0.433                 3.206
+  call and game loss (%)                           0.0                 0.013                   0.0                 0.001
+  streams delivered / planned                    1.099                 0.989                   1.1                 1.095
+  bulk transferred (MB)                          852.7                605.05                833.65                1034.9
+  bulk stalled (s)                                 0.0                   0.0                   0.0                   0.0
+  bulk share of delivered (%)                    78.38                 77.18                77.995                 81.56
+  capacity error, median (%)                         -                15.655                     -                     -
+  policy changes per minute                      0.498                 5.976                 0.499                 0.497
+  classification accuracy                            -                 0.935                     -                     -
+
+bottleneck_drop (LIVE, medians)
+                                         FIXED_SHAPING       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE
+  added delay, median (ms)                       377.8                  1.12                346.85                28.291
+  added delay, p95 (ms)                        704.564                 31.57               701.433               107.309
+  jitter, median (ms)                            7.056                 0.978                 6.894                 6.067
+  call and game loss (%)                         0.455                 0.028                 0.529                 1.625
+  streams delivered / planned                    0.592                  0.73                 0.588                 0.753
+  stream fairness (Jain)                         0.999                   1.0                   1.0                   1.0
+  bulk transferred (MB)                         394.35                 295.3                388.85                 417.2
+  bulk stalled (s)                                 0.0                   0.0                   0.0                   0.0
+  recovery after drop (s)                            -                   5.8                     -                  13.8
+  bulk share of delivered (%)                    64.65                 51.34                  64.6                61.205
+  capacity error, median (%)                         -                  13.8                     -                     -
+  policy changes per minute                      0.498                 8.973                 0.497                 0.497
+  classification accuracy                            -                 0.758                     -                     -
+
+three_streams_gaming (LIVE, medians)
+                                         FIXED_SHAPING       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE
+  added delay, median (ms)                       1.955                  0.42                 1.192                  1.16
+  added delay, p95 (ms)                          5.545                 16.65                 2.585                 2.495
+  jitter, median (ms)                            2.306                 0.433                 1.189                 1.172
+  call and game loss (%)                           0.0                 0.011                   0.0                   0.0
+  streams delivered / planned                    0.836                 0.687                 0.834                 0.833
+  stream fairness (Jain)                           1.0                 0.979                   1.0                   1.0
+  bulk share of delivered (%)                      0.0                   0.0                   0.0                   0.0
+  capacity error, median (%)                         -                 20.62                     -                     -
+  policy changes per minute                      0.498                 8.715                 0.498                 0.497
+  classification accuracy                            -                 0.631                     -                     -

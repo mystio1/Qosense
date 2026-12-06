@@ -26,6 +26,16 @@ were set at or above the real link rate, the queue would stay in the provider
 and nothing would improve. The capacity estimator's headroom factor is what
 keeps the total below the line.
 
+The CAKE baseline
+-----------------
+
+A policy may instead ask for ``queue="CAKE"``: one Common Applications Kept
+Enhanced (CAKE) queue per direction at a fixed rate, with no classes and no
+flow filters. It is the widely used home-router answer to the same problem and
+is here only as a comparison baseline. CAKE has a single rate per direction, so
+its read-back reports that rate under the default class; every check that
+asks "is anything shaped" works unchanged.
+
 Transaction shape
 -----------------
 
@@ -40,11 +50,13 @@ from __future__ import annotations
 import itertools
 import logging
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from .autorate import AUTORATE, AutorateLimits
 from .commands import CommandError, in_namespace
 from .safety import (
     CLASS_MINORS,
@@ -67,6 +79,9 @@ from .safety import (
 logger = logging.getLogger("qosense.lab.enforcement")
 
 _transaction_counter = itertools.count(1)
+# One change to the gateway's traffic control at a time. The controller's
+# requests and the watchdog's recovery arrive on different threads.
+TC_LOCK = threading.RLock()
 _snapshot_counter = itertools.count(1)
 
 # A read-back rate may differ from the request by this much and still count as
@@ -79,6 +94,11 @@ READ_BACK_TOLERANCE_FRACTION = 0.01
 # delay it aims to hold; the interval is the window over which it decides.
 CODEL_TARGET_MS = 5
 CODEL_INTERVAL_MS = 100
+
+# The two queue layouts a policy may ask for. Nothing else is accepted.
+QUEUE_HTB_FQ_CODEL = "HTB_FQ_CODEL"
+QUEUE_CAKE = "CAKE"
+QUEUES = (QUEUE_HTB_FQ_CODEL, QUEUE_CAKE)
 
 # Filter preference for the ingress redirect. Counting filters occupy the
 # lower preferences so a packet is counted before it is redirected.
@@ -163,15 +183,45 @@ class PolicyRequest:
     download: DirectionProfile
     upload: DirectionProfile
     flows: tuple[FlowSelector, ...] = ()
+    queue: str = QUEUE_HTB_FQ_CODEL
+    # Set only for the adaptive CAKE baseline: cake-autorate then moves each
+    # direction's rate within these limits, starting from the totals above.
+    autorate: AutorateLimits | None = None
 
     def validated(self) -> PolicyRequest:
-        return PolicyRequest(
+        if self.queue not in QUEUES:
+            raise ValidationError(f"Queue must be one of {', '.join(QUEUES)}.")
+        request = PolicyRequest(
             policy_id=validate_identifier(self.policy_id, "policy identifier"),
             profile=validate_profile(self.profile),
             download=self.download.validated(),
             upload=self.upload.validated(),
             flows=tuple(f.validated() for f in self.flows),
+            queue=self.queue,
         )
+        if self.autorate is not None:
+            if self.queue != QUEUE_CAKE:
+                raise ValidationError("cake-autorate can only drive a CAKE policy.")
+            request = PolicyRequest(
+                **{
+                    **request.__dict__,
+                    "autorate": self.autorate.validated(
+                        request.download.total_mbps, request.upload.total_mbps
+                    ),
+                }
+            )
+        if request.queue == QUEUE_CAKE:
+            # CAKE has one rate per direction and no classes to direct flows
+            # into, so anything more than that would be silently ignored.
+            for direction in (request.download, request.upload):
+                names = [c.traffic_class for c in direction.classes]
+                if names != [DEFAULT_CLASS]:
+                    raise ValidationError(
+                        f"A CAKE policy has exactly one class, {DEFAULT_CLASS}, per direction."
+                    )
+            if request.flows:
+                raise ValidationError("A CAKE policy has no flow selectors.")
+        return request
 
 
 @dataclass
@@ -184,10 +234,12 @@ class TrafficControlState:
     filters: str
     class_rates_mbps: dict[str, float] = field(default_factory=dict)
     class_ceilings_mbps: dict[str, float] = field(default_factory=dict)
+    queue: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "interface": self.interface,
+            "queue": self.queue,
             "qdisc": self.qdisc,
             "classes": self.classes,
             "filters": self.filters,
@@ -221,6 +273,17 @@ def read_state(interface: str) -> TrafficControlState:
 
     rates: dict[str, float] = {}
     ceilings: dict[str, float] = {}
+    queue: str | None = None
+    cake = re.search(r"qdisc cake \S+ root\b[^\n]*?\bbandwidth (\S+)", qdisc)
+    if cake:
+        # CAKE's one rate is the whole direction's rate: reported under the
+        # default class, as a one-class HTB policy would be.
+        queue = QUEUE_CAKE
+        parsed = parse_rate_to_mbps(cake.group(1))
+        if parsed is not None:
+            rates[DEFAULT_CLASS] = ceilings[DEFAULT_CLASS] = round(parsed, 4)
+    elif re.search(r"qdisc htb 1: root", qdisc):
+        queue = QUEUE_HTB_FQ_CODEL
     for line in classes.splitlines():
         if "htb" not in line or "class" not in line:
             continue
@@ -249,6 +312,7 @@ def read_state(interface: str) -> TrafficControlState:
         filters=filters.strip(),
         class_rates_mbps=rates,
         class_ceilings_mbps=ceilings,
+        queue=queue,
     )
 
 
@@ -257,6 +321,7 @@ def read_all_state() -> dict[str, Any]:
     return {
         "upload": read_state(IF_GW_WAN).as_dict(),
         "download": read_state(IF_IFB).as_dict(),
+        "autorate": AUTORATE.describe(),
         "read_at": datetime.now(UTC).isoformat(),
     }
 
@@ -267,6 +332,12 @@ def read_all_state() -> dict[str, Any]:
 
 
 def clear_shaping() -> None:
+    """Remove this agent's shaping; serialised with every other change."""
+    with TC_LOCK:
+        return _clear_shaping_unlocked()
+
+
+def _clear_shaping_unlocked() -> None:
     """Remove the shaping this agent installs, and nothing else.
 
     Two things are deliberately left alone. The emulated bottleneck belongs
@@ -274,7 +345,11 @@ def clear_shaping() -> None:
     qdiscs carry the per-flow measurement counters, so tearing them down with
     the shaping would blind the observer every time a policy changed; only
     the redirect filter is removed from them.
+
+    A running cake-autorate is stopped first, so nothing changes a rate
+    behind the next policy's back.
     """
+    AUTORATE.stop()
     in_namespace(NS_GATEWAY, ["tc", "qdisc", "del", "dev", IF_GW_WAN, "root"], check=False)
     in_namespace(NS_GATEWAY, ["tc", "qdisc", "del", "dev", IF_IFB, "root"], check=False)
     in_namespace(
@@ -338,6 +413,23 @@ def _install_htb(interface: str, direction: DirectionProfile) -> None:
         )
 
 
+def _install_cake(interface: str, direction: DirectionProfile, ingress: bool) -> None:
+    """One CAKE queue at the direction's total rate.
+
+    ``ingress`` is set on the download path: CAKE then counts the packets it
+    drops against the rate too, which is right when shaping traffic that has
+    already crossed the bottleneck. Flow isolation, round-trip time and
+    overhead stay at CAKE's defaults, as an ordinary router would ship them.
+    """
+    command = [
+        "tc", "qdisc", "add", "dev", interface, "root", "cake",
+        "bandwidth", format_rate(direction.total_mbps), "besteffort",
+    ]
+    if ingress:
+        command.append("ingress")
+    in_namespace(NS_GATEWAY, command)
+
+
 def _install_filters(
     interface: str, flows: tuple[FlowSelector, ...], match_source_port: bool
 ) -> None:
@@ -385,6 +477,12 @@ def install(request: PolicyRequest) -> None:
     """Install a validated policy on both directions."""
     clear_shaping()
 
+    if request.queue == QUEUE_CAKE:
+        _install_cake(IF_GW_WAN, request.upload, ingress=False)
+        _install_ingress_redirect()
+        _install_cake(IF_IFB, request.download, ingress=True)
+        return
+
     # Upload: ordinary egress shaping on the wide area network interface.
     _install_htb(IF_GW_WAN, request.upload)
     _install_filters(IF_GW_WAN, request.flows, match_source_port=False)
@@ -421,6 +519,19 @@ class Snapshot:
 _SNAPSHOTS: dict[str, Snapshot] = {}
 # The last successfully applied request, so a restore can rebuild it exactly.
 _APPLIED: dict[str, PolicyRequest] = {}
+# How many of each to keep. Every policy change adds one of each, and a
+# snapshot holds the kernel's full read-back text: kept for ever, they made the
+# agent grow by about 0.2 MB per laboratory run in the soak test (6 December
+# 2026). A restore only ever needs a recent snapshot and the latest request.
+KEEP_RECENT = 64
+
+
+def _remember(store: dict[str, Any], key: str, value: Any) -> None:
+    """Store as the newest entry, dropping the oldest beyond ``KEEP_RECENT``."""
+    store.pop(key, None)  # a re-applied policy becomes the newest again
+    store[key] = value
+    while len(store) > KEEP_RECENT:
+        del store[next(iter(store))]
 
 
 def take_snapshot() -> Snapshot:
@@ -433,7 +544,7 @@ def take_snapshot() -> Snapshot:
         download=download,
         had_shaping=bool(upload.class_rates_mbps or download.class_rates_mbps),
     )
-    _SNAPSHOTS[snapshot.snapshot_id] = snapshot
+    _remember(_SNAPSHOTS, snapshot.snapshot_id, snapshot)
     return snapshot
 
 
@@ -457,6 +568,12 @@ def _rates_match(intended: DirectionProfile, observed: dict[str, float]) -> list
 
 
 def apply_policy(request: PolicyRequest) -> dict[str, Any]:
+    """Apply a policy transactionally, one change at a time."""
+    with TC_LOCK:
+        return _apply_policy_unlocked(request)
+
+
+def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
     """Apply a policy transactionally and verify it against the kernel.
 
     Returns ``APPLIED`` only when the read-back matches. On any mismatch or
@@ -472,9 +589,21 @@ def apply_policy(request: PolicyRequest) -> dict[str, Any]:
     def finish(status: str, error: str | None, mismatches: list[str]) -> dict[str, Any]:
         upload_state = read_state(IF_GW_WAN)
         download_state = read_state(IF_IFB)
+        cake = validated.queue == QUEUE_CAKE
+        queue_steps = (
+            ["one Common Applications Kept Enhanced (CAKE) queue at a fixed rate"]
+            if cake
+            else [
+                "classified by traffic-control filter",
+                "Hierarchical Token Bucket class",
+                "Fair Queuing Controlled Delay queue",
+            ]
+        )
         return {
             "policy_id": validated.policy_id,
             "profile": validated.profile,
+            "queue": validated.queue,
+            "autorate": AUTORATE.describe(),
             "transaction_id": transaction_id,
             "snapshot_id": snapshot.snapshot_id,
             "status": status,
@@ -493,18 +622,16 @@ def apply_policy(request: PolicyRequest) -> dict[str, Any]:
                 "upload_path": [
                     "home device",
                     "qos-g0 ingress",
-                    "classified by traffic-control filter",
-                    "Hierarchical Token Bucket class on qos-g1 egress",
-                    "Fair Queuing Controlled Delay queue",
+                    "qos-g1 egress",
+                    *queue_steps,
                     "provider",
                 ],
                 "download_path": [
                     "provider",
                     "qos-g1 ingress",
-                    "classified by traffic-control filter",
                     "redirect to Intermediate Functional Block qos-ifb0",
-                    "Hierarchical Token Bucket class on qos-ifb0 egress",
-                    "Fair Queuing Controlled Delay queue",
+                    "qos-ifb0 egress",
+                    *queue_steps,
                     "home device",
                 ],
             },
@@ -513,25 +640,81 @@ def apply_policy(request: PolicyRequest) -> dict[str, Any]:
     try:
         install(validated)
     except (CommandError, ValidationError) as exc:
-        restore_snapshot(snapshot.snapshot_id)
-        return finish("FAILED_ROLLED_BACK", str(exc), [])
+        status, detail = _roll_back(snapshot.snapshot_id)
+        return finish(status, f"{exc}{detail}", [])
 
     upload_state = read_state(IF_GW_WAN)
     download_state = read_state(IF_IFB)
     mismatches = _rates_match(validated.upload, upload_state.class_ceilings_mbps)
     mismatches += _rates_match(validated.download, download_state.class_ceilings_mbps)
+    for state in (upload_state, download_state):
+        if state.queue != validated.queue:
+            mismatches.append(
+                f"{state.interface}: asked for a {validated.queue} queue, "
+                f"kernel reports {state.queue or 'none'}"
+            )
 
     if mismatches:
         logger.warning("read-back mismatch, rolling back: %s", mismatches)
-        restore = restore_snapshot(snapshot.snapshot_id)
-        status = "FAILED_ROLLED_BACK" if restore["restored"] else "FAILED_SAFE_MODE"
-        return finish(status, "Read-back did not match the requested state.", mismatches)
+        status, detail = _roll_back(snapshot.snapshot_id)
+        return finish(status, f"Read-back did not match the requested state.{detail}", mismatches)
 
-    _APPLIED[validated.policy_id] = validated
+    if validated.autorate is not None:
+        # Started only now: the read-back above checked the base rates, and
+        # from here on the rate is cake-autorate's to move.
+        try:
+            _start_autorate(validated)
+        except (OSError, ValidationError) as exc:
+            status, detail = _roll_back(snapshot.snapshot_id)
+            return finish(status, f"cake-autorate did not start: {exc}{detail}", [])
+
+    _remember(_APPLIED, validated.policy_id, validated)
     return finish("APPLIED", None, [])
 
 
+def _start_autorate(request: PolicyRequest) -> None:
+    assert request.autorate is not None
+    AUTORATE.start(
+        request.policy_id,
+        request.autorate,
+        request.download.total_mbps,
+        request.upload.total_mbps,
+    )
+
+
+def _roll_back(snapshot_id: str) -> tuple[str, str]:
+    """Undo a failed apply, and say honestly how far that got.
+
+    ``FAILED_ROLLED_BACK`` only when the previous state was restored *and*
+    verified by read-back. Otherwise the gateway may be half-configured, so
+    the shaping is removed altogether and that, too, is verified: an
+    unshaped gateway is the one state that cannot starve anything.
+    ``FAILED_SAFE_MODE`` then reports where it ended up.
+    """
+    restore = _restore_snapshot_unlocked(snapshot_id)
+    if restore["restored"] and restore["verified"]:
+        return "FAILED_ROLLED_BACK", ""
+    logger.error("rollback not verified (%s); removing shaping", restore.get("error"))
+    try:
+        _clear_shaping_unlocked()
+        unshaped = not (
+            read_state(IF_GW_WAN).class_ceilings_mbps or read_state(IF_IFB).class_ceilings_mbps
+        )
+    except (CommandError, ValidationError):
+        unshaped = False
+    return "FAILED_SAFE_MODE", (
+        " The previous state could not be restored; shaping was removed and the "
+        + ("gateway verified unshaped." if unshaped else "removal could NOT be verified.")
+    )
+
+
 def restore_snapshot(snapshot_id: str) -> dict[str, Any]:
+    """Restore a snapshot, one change at a time."""
+    with TC_LOCK:
+        return _restore_snapshot_unlocked(snapshot_id)
+
+
+def _restore_snapshot_unlocked(snapshot_id: str) -> dict[str, Any]:
     """Restore a snapshot and verify the restore itself."""
     validate_identifier(snapshot_id, "snapshot identifier")
     snapshot = _SNAPSHOTS.get(snapshot_id)
@@ -562,7 +745,9 @@ def restore_snapshot(snapshot_id: str) -> dict[str, Any]:
             )
             if previous is not None:
                 install(previous)
-    except (CommandError, ValidationError) as exc:
+                if previous.autorate is not None:
+                    _start_autorate(previous)
+    except (CommandError, ValidationError, OSError) as exc:
         return {
             "snapshot_id": snapshot_id,
             "restored": False,

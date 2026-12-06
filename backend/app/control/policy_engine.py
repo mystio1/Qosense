@@ -65,6 +65,7 @@ from app.domain.enums import (
     ExperimentMode,
     PolicyProfile,
     PolicyStatus,
+    PredictionDecision,
     RiskBand,
     TrafficClass,
 )
@@ -138,6 +139,11 @@ OVERSUBSCRIPTION_FULL_RISK = 0.25
 _policy_counter = itertools.count(1)
 
 
+def new_policy_id() -> str:
+    """A fresh policy identifier, shared by every source of proposals."""
+    return f"policy-{next(_policy_counter):04d}"
+
+
 def _with_headroom(demand_mbps: float) -> float:
     """Demand plus the larger of proportional and absolute headroom."""
     return max(demand_mbps * PROTECT_HEADROOM, demand_mbps + MIN_HEADROOM_MBPS)
@@ -171,6 +177,20 @@ class PolicyInputs:
     source_event_ids: list[str] = field(default_factory=list)
     # The shaped total now installed, when one is. Bounds how fast it may rise.
     current_shaped_total_mbps: float | None = None
+
+
+# Profiles a Model 2 alarm may switch to before the 4 s hold ends.
+PROTECTIVE_PROFILES = (PolicyProfile.PROTECT_INTERACTIVE, PolicyProfile.LIMIT_BULK)
+
+
+def _alarm(inputs: PolicyInputs) -> bool:
+    """A Model 2 alarm that the policy may act on: Mode 4 only, HIGH and USED."""
+    prediction = inputs.congestion_prediction
+    return (
+        inputs.mode is ExperimentMode.FULL_QOSENSE
+        and prediction.risk_band is RiskBand.HIGH
+        and prediction.decision is PredictionDecision.USED
+    )
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -558,6 +578,16 @@ class PolicyEngine:
                 inputs.added_delay_ms / self._settings.added_delay_target_ms
             )
             notes.append("Interactive risk measured from current delay above the idle baseline.")
+            if _alarm(inputs):
+                # Mode 4: Model 2 predicts congestion within its horizon. Staying
+                # put is scored as if delay will reach the target; whether to
+                # act is still decided by the same costs and the Safety Guard.
+                interactive_risk = 1.0
+                notes.append(
+                    "Model 2 alarm: congestion predicted within "
+                    f"{inputs.congestion_prediction.prediction_horizon_seconds or 0:.0f} s, so "
+                    "keeping the current policy is scored as if delay reaches the target."
+                )
         elif usable is None:
             interactive_risk = None
             notes.append("No usable capacity estimate, so interactive risk cannot be projected.")
@@ -606,6 +636,10 @@ class PolicyEngine:
 
         # ---- churn -------------------------------------------------------------
         if not changes_policy:
+            churn = 0.0
+        elif _alarm(inputs) and profile in PROTECTIVE_PROFILES:
+            # The Safety Guard exempts this switch from the hold (within the
+            # early-switch budget); scoring it as churn would undo that.
             churn = 0.0
         else:
             cooldown = max(self._settings.policy_cooldown_seconds, 1e-9)
@@ -805,14 +839,23 @@ class PolicyEngine:
             or []
         )
 
-        policy_id = f"policy-{next(_policy_counter):04d}"
+        policy_id = new_policy_id()
         valid_until: datetime | None = None
         if self._intent_boost:
             valid_until = inputs.now + timedelta(seconds=self._settings.policy_min_hold_seconds)
 
+        preemptive = (
+            _alarm(inputs)
+            and chosen_profile is not PolicyProfile.KEEP_CURRENT
+            and chosen_profile is not inputs.current_profile
+        )
+        if preemptive:
+            reason_codes.append("PREEMPTIVE_SWITCH")
+
         return PolicyProposal(
             policy_id=policy_id,
             experiment_id=inputs.experiment_id,
+            preemptive=preemptive,
             profile=chosen_profile,
             created_at=inputs.now,
             data_mode=inputs.data_mode,
@@ -855,6 +898,8 @@ class PolicyEngine:
             codes.append("CONGESTION_PREDICTION_UNAVAILABLE")
         elif inputs.congestion_prediction.risk_band in (RiskBand.ELEVATED, RiskBand.HIGH):
             codes.append("CONGESTION_RISK_ELEVATED")
+        if _alarm(inputs):
+            codes.append("CONGESTION_ALARM")
         if inputs.intent_valid:
             codes.append("USER_INTENT_ACTIVE")
         if not self._capacity_usable(inputs.download_capacity):

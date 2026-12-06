@@ -51,6 +51,7 @@ OUT = Path("evaluation/results/mode_comparison_sim.json")
 
 MODES = (
     ExperimentMode.NO_QOS,
+    ExperimentMode.FIXED_SHAPING,
     ExperimentMode.TRADITIONAL_ADAPTIVE,
     ExperimentMode.CLASSIFIER_ONLY,
 )
@@ -211,7 +212,8 @@ def run_once(
         "rollbacks": report.rollbacks,
         "classification_accuracy": (
             round(sum(classified) / len(classified), 4)
-            if classified and mode is not ExperimentMode.NO_QOS
+            if classified
+            and mode not in (ExperimentMode.NO_QOS, ExperimentMode.FIXED_SHAPING)
             else None
         ),
     }

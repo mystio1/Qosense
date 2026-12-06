@@ -7,6 +7,7 @@
  */
 
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { FlowTable } from '@/components/FlowTable';
@@ -22,8 +23,10 @@ import {
   TrafficClassifierPanel,
 } from '@/panels/observation';
 import { EnforcementPanel, PriorityDecisionCentre } from '@/panels/decision';
+import { ExperimentRunner } from '@/panels/ExperimentRunner';
 import { NOT_MEASURED, bytes, humanise, integer, num, seconds } from '@/lib/format';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
+import type { DataMode, ScenarioDefinition, SystemStatus } from '@/api/types';
 import * as fx from './fixtures';
 
 // ---------------------------------------------------------------- formatting
@@ -269,7 +272,7 @@ describe('model panels report real state', () => {
         flow={fx.flow()}
       />,
     );
-    expect(screen.getByText('Not configured')).toBeInTheDocument();
+    expect(screen.getByText('Not trained yet')).toBeInTheDocument();
     expect(screen.getByText(/not producing any prediction/)).toBeInTheDocument();
   });
 
@@ -316,14 +319,14 @@ describe('model panels report real state', () => {
     expect(screen.getByText('Congested')).toBeInTheDocument();
     expect(screen.getByText('Predicted ahead')).toBeInTheDocument();
     expect(screen.getByText('Unavailable')).toBeInTheDocument();
-    expect(screen.getByText(/never derived from one another/)).toBeInTheDocument();
+    expect(screen.getByText(/never mixed/)).toBeInTheDocument();
   });
 });
 
 describe('priority decision centre', () => {
   it('shows every candidate with its computed cost', () => {
     render(<PriorityDecisionCentre inputs={null} proposal={fx.proposal()} />);
-    expect(screen.getByText('Protect interactive')).toBeInTheDocument();
+    expect(screen.getByText('Protect calls and games')).toBeInTheDocument();
     expect(screen.getByText('0.017')).toBeInTheDocument();
   });
 
@@ -370,6 +373,38 @@ describe('enforcement panel', () => {
     expect(screen.getByText('Simulated')).toBeInTheDocument();
     expect(screen.queryByText('Applied')).not.toBeInTheDocument();
     expect(screen.getByText(/not to Linux traffic control/)).toBeInTheDocument();
+  });
+
+  it('presents a replayed application as recorded, never as applied now', () => {
+    render(
+      <EnforcementPanel
+        enforcement={{
+          policy_id: 'policy-0007',
+          transaction_id: 'txn-1',
+          status: 'APPLIED',
+          data_mode: 'REPLAY',
+          requested_at: '2026-12-03T15:00:21Z',
+          completed_at: '2026-12-03T15:00:21Z',
+          apply_duration_ms: 84,
+          snapshot_id: 'snap-0001',
+          read_back: {
+            data_mode: 'REPLAY',
+            source: 'Linux traffic control on the gateway namespace',
+            matches_intent: true,
+            upload_path: ['home device'],
+            download_path: ['provider'],
+            observed_class_rates_mbps: { INTERACTIVE: 4, BULK: 55 },
+            mismatch_detail: null,
+          },
+          error: null,
+        }}
+        proposal={fx.proposal()}
+        installedRates={{ INTERACTIVE: 4, BULK: 55 }}
+      />,
+    );
+    expect(screen.getByText('Applied (recorded)')).toBeInTheDocument();
+    expect(screen.queryByText('Applied')).not.toBeInTheDocument();
+    expect(screen.getByText(/Nothing is applied to any network now/)).toBeInTheDocument();
   });
 
   it('says "Not configured" when no policy rates exist', () => {
@@ -544,5 +579,63 @@ describe('a person can correct a misclassified flow', () => {
       />,
     );
     expect(screen.queryByLabelText('Correct the class of call-down')).toBeNull();
+  });
+});
+
+// ----------------------------------------------------------- data sources
+
+describe('the experiment runner offers only data sources the backend supports', () => {
+  const recording = {
+    recording_id: '20261203t154041z-iso_during_call-traditional_adaptive-exp-0001',
+    curated: true,
+    complete: true,
+    source_experiment_id: 'exp-0001',
+    source_data_mode: 'LIVE' as const,
+    recorded_at: '2026-12-03T15:40:41+00:00',
+    scenario_id: 'iso_during_call',
+    scenario_name: 'Disc image during a call',
+    mode: 'TRADITIONAL_ADAPTIVE' as const,
+    duration_seconds: 120,
+    event_count: 300,
+  };
+
+  function withModes(modes: DataMode[]) {
+    useQoSenseStore.setState({
+      system: { supported_data_modes: modes, modes: [] } as unknown as SystemStatus,
+      scenarios: [
+        {
+          scenario_id: 'iso_during_call',
+          name: 'Disc image during a call',
+          summary: 'A large download starts during a work call.',
+          parameters: [],
+        } as unknown as ScenarioDefinition,
+      ],
+      recordings: [recording],
+      loadRecordings: async () => {},
+      experiment: null,
+    });
+  }
+
+  function sourceOptions(): string[] {
+    const select = screen.getByLabelText(/Data source/i) as HTMLSelectElement;
+    return Array.from(select.options).map((o) => o.text);
+  }
+
+  it('offers neither live nor replay when only simulation is supported', () => {
+    withModes(['SIMULATION']);
+    render(<ExperimentRunner />);
+    expect(sourceOptions()).toEqual(['Simulation']);
+  });
+
+  it('offers replay with the recorded runs once one exists', async () => {
+    withModes(['SIMULATION', 'REPLAY']);
+    const user = userEvent.setup();
+    render(<ExperimentRunner />);
+    expect(sourceOptions()).toEqual(['Simulation', 'Replay a recorded run']);
+    await user.selectOptions(screen.getByLabelText(/Data source/i), 'REPLAY');
+    expect(screen.getByText(/Disc image during a call/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start replay/ })).toBeEnabled();
+    // The scenario and mode come from the recording, not from these controls.
+    expect(screen.queryByLabelText(/Comparison mode/i)).not.toBeInTheDocument();
   });
 });

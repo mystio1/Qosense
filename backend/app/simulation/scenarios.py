@@ -34,7 +34,11 @@ DEVICE_CATALOGUE: dict[str, tuple[str, DeviceKind, str, float, float]] = {
 
 
 def _common_parameters(
-    download_default: float, upload_default: float, duration_default: float
+    download_default: float,
+    upload_default: float,
+    duration_default: float,
+    base_rtt_default: float = 18.0,
+    queue_default: int = 900,
 ) -> list[ParameterBound]:
     return [
         ParameterBound(
@@ -63,6 +67,24 @@ def _common_parameters(
             maximum=600.0,
             default=duration_default,
             description="Total length of the run.",
+        ),
+        ParameterBound(
+            name="base_rtt_ms",
+            label="Base round-trip time",
+            unit="ms",
+            minimum=5.0,
+            maximum=200.0,
+            default=base_rtt_default,
+            description="Round-trip delay of the emulated link with no queue.",
+        ),
+        ParameterBound(
+            name="queue_limit_packets",
+            label="Provider buffer",
+            unit="packets",
+            minimum=150.0,
+            maximum=3000.0,
+            default=float(queue_default),
+            description="Size of the emulated provider's drop-tail buffer.",
         ),
     ]
 
@@ -283,7 +305,64 @@ THREE_STREAMS_GAMING = ScenarioDefinition(
         _streaming_flow("tv3-stream", "tv3", 16.0, start=10.0, period=6.0),
         _web_voice_flow(start=2.0),
     ],
-    parameters=_common_parameters(45.0, 12.0, 120.0),
+    parameters=_common_parameters(45.0, 12.0, 120.0, 20.0, 700),
+)
+
+# Model 2 needs many separate congestion onsets. The pilot measured 0.67 per
+# run with one event per run; this scenario puts four in one run (two bulk
+# starts, two link drops), spaced so each can clear before the next.
+# ``event_shift_seconds`` moves every event together, so runs differ in timing.
+CONGESTION_EVENTS = ScenarioDefinition(
+    scenario_id="congestion_events",
+    name="Repeated congestion events",
+    summary=(
+        "A call, a game, a stream and web browsing run throughout. A bulk transfer "
+        "starts and stops, a second one starts, then the link drops to a fifth of its "
+        "speed, recovers, and drops to half. Built to collect congestion onsets for "
+        "Model 2."
+    ),
+    default_duration_seconds=180.0,
+    default_download_mbps=100.0,
+    default_upload_mbps=20.0,
+    default_base_rtt_ms=18.0,
+    queue_limit_packets=900,
+    flows=[
+        *_video_call_flows(start=0.0),
+        *_gaming_flows(start=0.0),
+        _streaming_flow("tv1-stream", "tv1", 8.5, start=4.0, period=6.0),
+        _web_voice_flow(start=2.0),
+        _bulk_flow("bulk-burst", start=20.0, stop=45.0),
+        _bulk_flow("bulk-sync", start=65.0),
+    ],
+    impairments=[
+        ImpairmentStep(
+            at_seconds=95.0,
+            download_fraction=0.2,
+            description="Emulated downstream rate reduced to a fifth.",
+        ),
+        ImpairmentStep(
+            at_seconds=120.0,
+            download_fraction=1.0,
+            description="Emulated downstream rate restored.",
+        ),
+        ImpairmentStep(
+            at_seconds=145.0,
+            download_fraction=0.5,
+            description="Emulated downstream rate reduced to half.",
+        ),
+    ],
+    parameters=[
+        *_common_parameters(100.0, 20.0, 180.0),
+        ParameterBound(
+            name="event_shift_seconds",
+            label="Event shift",
+            unit="s",
+            minimum=0.0,
+            maximum=15.0,
+            default=0.0,
+            description="Moves every bulk start, bulk stop and link change later by this much.",
+        ),
+    ],
 )
 
 CUSTOM_BOUNDED = ScenarioDefinition(
@@ -305,7 +384,7 @@ CUSTOM_BOUNDED = ScenarioDefinition(
         _bulk_flow("bulk-custom", start=15.0),
     ],
     parameters=[
-        *_common_parameters(60.0, 15.0, 90.0),
+        *_common_parameters(60.0, 15.0, 90.0, 22.0, 800),
         ParameterBound(
             name="base_rtt_ms",
             label="Baseline round-trip time",
@@ -329,7 +408,13 @@ CUSTOM_BOUNDED = ScenarioDefinition(
 
 SCENARIOS: dict[str, ScenarioDefinition] = {
     s.scenario_id: s
-    for s in (ISO_DURING_CALL, BOTTLENECK_DROP, THREE_STREAMS_GAMING, CUSTOM_BOUNDED)
+    for s in (
+        ISO_DURING_CALL,
+        BOTTLENECK_DROP,
+        THREE_STREAMS_GAMING,
+        CONGESTION_EVENTS,
+        CUSTOM_BOUNDED,
+    )
 }
 
 

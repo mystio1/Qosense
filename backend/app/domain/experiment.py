@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import Field, model_validator
 
 from app.domain.enums import (
+    CAKE_MODES,
     DataMode,
     DeviceKind,
     Direction,
@@ -62,6 +63,10 @@ class ImpairmentStep(StrictModel):
 
     at_seconds: float = Field(ge=0)
     download_mbps: float | None = None
+    # Instead of a fixed rate: a fraction of the run's configured download
+    # rate, so a scenario can drop and restore a link whose speed is a
+    # parameter. 1.0 restores the configured rate.
+    download_fraction: float | None = Field(default=None, gt=0, le=1)
     upload_mbps: float | None = None
     base_rtt_ms: float | None = None
     description: str = ""
@@ -95,15 +100,29 @@ class ExperimentCreateRequest(StrictModel):
     duration_seconds: float | None = Field(default=None, gt=0)
     parameters: dict[str, float] = Field(default_factory=dict)
     repeat_label: str | None = Field(default=None, max_length=64)
+    # REPLAY only: which recording, and how fast to play it. The recording
+    # decides the scenario and mode; ``scenario_id`` and ``mode`` are ignored.
+    recording_id: str | None = Field(
+        default=None, max_length=128, pattern=r"^[a-z0-9][a-z0-9_-]*$"
+    )
+    replay_speed: float = Field(default=1.0, ge=0.25, le=8.0)
 
     @model_validator(mode="after")
-    def _reject_unsupported_data_modes(self) -> ExperimentCreateRequest:
+    def _replay_needs_a_recording(self) -> ExperimentCreateRequest:
         # LIVE is accepted by the schema but the manager still refuses it
         # unless a laboratory agent is actually configured, reachable and
         # enabled. Schema validation cannot see any of that, so the real
         # check lives where the agent's health is known.
-        if self.data_mode is DataMode.REPLAY:
-            raise ValueError("REPLAY data mode is not implemented yet.")
+        if self.data_mode is DataMode.REPLAY and not self.recording_id:
+            raise ValueError("REPLAY needs the recording_id of a recorded run.")
+        if self.data_mode is not DataMode.REPLAY and self.recording_id:
+            raise ValueError("recording_id is only valid with the REPLAY data mode.")
+        if self.data_mode is DataMode.SIMULATION and self.mode in CAKE_MODES:
+            raise ValueError(
+                f"{self.mode.value} runs only in the laboratory (LIVE). The simulator has "
+                "no CAKE model, so a simulated run would be the fixed FQ-CoDel baseline "
+                "under another name."
+            )
         return self
 
 

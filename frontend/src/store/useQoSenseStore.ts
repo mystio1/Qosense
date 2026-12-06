@@ -27,6 +27,7 @@ import type {
   ModelStatus,
   PolicyHistoryEntry,
   PolicyProposal,
+  RecordingSummary,
   ScenarioDefinition,
   SystemStatus,
   Topology,
@@ -40,6 +41,8 @@ const SERIES_LIMIT = 600;
 const EVENT_LIMIT = 400;
 
 export type PageId =
+  | 'start'
+  | 'results'
   | 'overview'
   | 'traffic'
   | 'intelligence'
@@ -87,6 +90,8 @@ interface QoSenseState {
   // Static and slow-moving
   system: SystemStatus | null;
   scenarios: ScenarioDefinition[];
+  /** Recorded LIVE runs available for REPLAY. */
+  recordings: RecordingSummary[];
   topology: Topology | null;
 
   // Experiment
@@ -125,6 +130,7 @@ interface QoSenseState {
 
   // Actions
   bootstrap: () => Promise<void>;
+  loadRecordings: () => Promise<void>;
   setPage: (page: PageId) => void;
   selectFlow: (flowId: string | null) => void;
   selectDevice: (deviceId: string | null) => void;
@@ -132,6 +138,13 @@ interface QoSenseState {
   reportWebglFailure: () => void;
 
   createExperiment: (request: ExperimentCreateRequest) => Promise<ExperimentState | null>;
+  /** Replay a recorded laboratory run and open the overview to watch it. */
+  playRecording: (input: {
+    recordingId: string;
+    scenarioId: string;
+    mode: ExperimentMode;
+    speed?: number;
+  }) => Promise<void>;
   startExperiment: () => Promise<void>;
   pauseExperiment: () => Promise<void>;
   resumeExperiment: () => Promise<void>;
@@ -159,6 +172,50 @@ let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempts = 0;
 let cueCounter = 0;
+// Flow rates change every tick but the server publishes a flow only when it is
+// first detected, so the flow list is re-read from the server at this interval
+// while a run produces snapshots.
+const FLOW_REFRESH_MS = 2000;
+let lastFlowRefresh = 0;
+let flowRefreshInFlight = false;
+
+/**
+ * Put each flow on its device in the topology.
+ *
+ * Laboratory recordings name a flow's device after the flow ("call" for
+ * "call-down") because the agent reports no device. The scenario definition
+ * says which device each planned flow belongs to, so that is used whenever the
+ * reported device is not in the topology. Nothing else about the flow changes.
+ */
+export function placeFlow(
+  flow: FlowState,
+  topology: Topology | null,
+  scenario: ScenarioDefinition | undefined,
+): FlowState {
+  const devices = topology?.devices ?? [];
+  if (devices.length === 0 || devices.some((d) => d.device_id === flow.device_id)) return flow;
+  const planned = scenario?.flows?.find((f) => f.flow_id === flow.flow_id)?.device_id;
+  const device = planned ? devices.find((d) => d.device_id === planned) : undefined;
+  return device ? { ...flow, device_id: device.device_id, device_label: device.label } : flow;
+}
+
+function currentScenario(state: {
+  experiment: ExperimentState | null;
+  scenarios: ScenarioDefinition[];
+}): ScenarioDefinition | undefined {
+  const id = state.experiment?.config.scenario_id;
+  return state.scenarios.find((s) => s.scenario_id === id);
+}
+
+function flowMap(
+  flows: FlowState[],
+  state: { topology: Topology | null; experiment: ExperimentState | null; scenarios: ScenarioDefinition[] },
+): Record<string, FlowState> {
+  const scenario = currentScenario(state);
+  return Object.fromEntries(
+    flows.map((f) => [f.flow_id, placeFlow(f, state.topology, scenario)]),
+  );
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -181,6 +238,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
 
   system: null,
   scenarios: [],
+  recordings: [],
   topology: null,
 
   experiment: null,
@@ -206,7 +264,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
   events: [],
   cues: [],
 
-  page: 'overview',
+  page: 'start',
   selectedFlowId: null,
   selectedDeviceId: null,
   prefer2D: false,
@@ -222,6 +280,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
         api.listExperiments(),
       ]);
       set({ system, scenarios, experiments, bootstrapped: true, bootstrapError: null });
+      void get().loadRecordings();
 
       const active = system.active_experiment_id;
       if (active) {
@@ -230,13 +289,22 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
         await Promise.allSettled([
           api.topology(active).then((topology) => set({ topology })),
           api.flows(active).then((flows) =>
-            set({ flows: Object.fromEntries(flows.map((f) => [f.flow_id, f])) }),
+            set({ flows: flowMap(flows, get()) }),
           ),
           get().refreshPolicy(),
         ]);
       }
     } catch (error) {
       set({ bootstrapError: errorMessage(error), bootstrapped: true });
+    }
+  },
+
+  loadRecordings: async () => {
+    try {
+      set({ recordings: await api.recordings() });
+    } catch {
+      // Recordings are optional: a backend without any simply offers no replay.
+      set({ recordings: [] });
     }
   },
 
@@ -291,6 +359,19 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     } finally {
       set({ busy: false });
     }
+  },
+
+  playRecording: async ({ recordingId, scenarioId, mode, speed = 2 }) => {
+    const created = await get().createExperiment({
+      scenario_id: scenarioId,
+      mode,
+      data_mode: 'REPLAY',
+      recording_id: recordingId,
+      replay_speed: speed,
+    });
+    if (!created) return;
+    await get().startExperiment();
+    set({ page: 'overview' });
   },
 
   startExperiment: async () => {
@@ -455,7 +536,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
         await api.correctFlow(id, flowId, trafficClass, 'Corrected from the flow table');
       }
       const flows = await api.flows(id);
-      set({ flows: Object.fromEntries(flows.map((f) => [f.flow_id, f])) });
+      set({ flows: flowMap(flows, get()) });
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
@@ -532,6 +613,11 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
 
   ingest: (event) => {
     const state = get();
+    // A reconnect can deliver an event this client already holds. Applying it
+    // twice would duplicate the timeline and repeat its scene cue.
+    if (event.type !== 'metrics.snapshot' && state.events.some((e) => e.event_id === event.event_id)) {
+      return;
+    }
     const patch: Partial<QoSenseState> = {};
 
     // Metrics snapshots are high frequency and carry no narrative, so they are
@@ -545,11 +631,41 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
         const snapshot = event.payload as unknown as MetricsSnapshot;
         patch.snapshot = snapshot;
         patch.series = [...state.series, snapshot].slice(-SERIES_LIMIT);
+        // The experiment record is fetched once; the snapshot carries the clock.
+        const running = state.experiment;
+        const current = running !== null && running.config.experiment_id === event.experiment_id;
+        if (current) {
+          patch.experiment = {
+            ...running,
+            elapsed_seconds: Math.max(running.elapsed_seconds, snapshot.elapsed_seconds),
+          };
+        }
+        const now = Date.now();
+        if (current && !flowRefreshInFlight && now - lastFlowRefresh >= FLOW_REFRESH_MS) {
+          lastFlowRefresh = now;
+          flowRefreshInFlight = true;
+          const id = event.experiment_id;
+          api
+            .flows(id)
+            .then((flows) => {
+              if (get().experiment?.config.experiment_id === id) set({ flows: flowMap(flows, get()) });
+            })
+            .catch(() => {
+              // A missed refresh is replaced by the next one.
+            })
+            .finally(() => {
+              flowRefreshInFlight = false;
+            });
+        }
         break;
       }
 
       case 'flow.detected': {
-        const flow = event.payload as unknown as FlowState;
+        const flow = placeFlow(
+          event.payload as unknown as FlowState,
+          state.topology,
+          currentScenario(state),
+        );
         patch.flows = { ...state.flows, [flow.flow_id]: flow };
         break;
       }
@@ -563,6 +679,19 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
           ...state.classifications,
           [payload.classification.flow_id]: payload.classification,
         };
+        // Show the new class at once rather than at the next flow refresh.
+        const known = state.flows[payload.classification.flow_id];
+        if (known && known.classification_source !== 'USER_CORRECTION') {
+          patch.flows = {
+            ...state.flows,
+            [known.flow_id]: {
+              ...known,
+              traffic_class: payload.classification.predicted_class,
+              classification_source: payload.classification.source,
+              confidence: payload.classification.calibrated_confidence,
+            },
+          };
+        }
         patch.featureWindows = {
           ...state.featureWindows,
           [payload.window.flow_id]: payload.window,

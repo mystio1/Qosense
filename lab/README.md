@@ -140,6 +140,57 @@ status otherwise.
 A class the policy did not mention falls through to a default class with the
 full link as its ceiling, so a shaping gap can never black-hole a flow.
 
+Changes are serialised: the controller's requests and the watchdog's recovery
+run on different threads, and only one may change traffic control at a time.
+
+### CAKE baselines
+
+For comparison only, a policy may ask for `queue: "CAKE"` instead of the class
+layout: one CAKE (Common Applications Kept Enhanced) queue per direction at a
+fixed rate, no classes and no flow filters. The read-back checks CAKE's own
+`bandwidth` and that the kernel really holds a CAKE queue.
+
+With `autorate` limits as well, the agent then starts **cake-autorate**, which
+moves the CAKE rate from its own delay pings to the far side of the provider
+link (10.200.3.2). It is GPL-2.0 and never copied into this repository:
+
+```bash
+sudo bash scripts/build-cake-module-wsl.sh     # WSL only: build and load sch_cake
+sudo bash scripts/install-cake-autorate.sh     # pinned release into /opt/cake-autorate
+```
+
+The agent runs only `/opt/cake-autorate/cake-autorate.sh`, only if root owns
+it and no one else can write to it, with a configuration it writes itself
+from fixed interface names and whole-number rates. It starts cake-autorate
+after the read-back has passed and stops it before any other change.
+
+## Enforcement watchdog
+
+The controller runs in a different process from this agent. If it crashes or
+hangs while a prioritising policy is installed, that policy would otherwise
+stay in the kernel indefinitely. So the watchdog lives here, beside the state
+it protects (`agent/watchdog.py`):
+
+- It **arms** when a controller policy is applied and verified.
+- The controller sends `POST /watchdog/heartbeat` after every tick it
+  completes. The call takes no arguments.
+- If heartbeats stop for more than **3 s** while armed, it installs the
+  **known-safe profile**: one class at the last verified total rate, with
+  FQ-CoDel underneath. It prioritises nothing and starves nothing. This goes
+  through the same transactional apply and read-back as any other change.
+- If that cannot be verified, it removes the shaping and verifies the gateway
+  is unshaped.
+- A deliberate stop, reset or clear **disarms** it, because no recovery is
+  owed.
+- **At start-up**, any shaping left by an earlier agent process is removed and
+  verified, because nothing is watching it.
+
+It never chooses a policy, never raises a rate above what was last verified,
+and never acts on anything but heartbeat silence. `GET /watchdog` and the
+`watchdog` field of `/metrics` report its state and every recovery. The
+controller reads that field and resynchronises after a recovery rather than
+assuming its old policy is still installed.
+
 ## Measurement
 
 Everything is kernel truth or a real probe:
@@ -151,7 +202,16 @@ Everything is kernel truth or a real probe:
   offered load; the distinction is reported as `measures`.
 - **Per-class throughput** differenced from the Hierarchical Token Bucket
   byte counters.
-- **Queue depth and drops** from the queue discipline counters.
+- **Offered and served rate per direction** from the gateway's own interface
+  counters. Download offered is what arrives on the provider-facing side,
+  before our shaper; served is what leaves towards the home. Upload is the
+  reverse. Offered is demand on *our* shaper: for download, the provider's
+  bottleneck has already limited what arrives.
+- **Queue depth and drops** from the gateway's queue discipline counters.
+- **Emulator truth.** The emulated provider's queues (both directions) are
+  read too, but returned separately as `emulator_truth`, never in `queues`. A
+  real home gateway cannot see its provider's buffer, so these values are for
+  labels and validation only. The controller never reads them.
 - **Round-trip time and jitter** from one continuous `ping`, read as a
   trailing window so a metrics call returns immediately instead of waiting a
   second for a fresh probe.
@@ -166,9 +226,15 @@ A value with no sample yet is `null`, never zero.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/test_safety.py tests/test_service.py   # 111, no root
-sudo .venv/bin/python -m pytest tests/test_laboratory.py                # 18, needs root
+.venv/bin/python -m pytest -m "not laboratory"         # validation, interface, watchdog logic; no root
+sudo .venv/bin/python -m pytest tests/test_laboratory.py  # real kernel, needs root
 ```
+
+The root suite includes fault injection on the real kernel: heartbeat silence,
+an injected read-back mismatch, a `tc` error part-way through an apply, and
+shaping left behind by an earlier agent. Each must end in a verified state.
+`backend/evaluation/fault_injection.py` repeats the first and last with real
+processes: a LIVE controller killed mid-run, and the agent itself restarted.
 
 The first group tests the validation layer and the agent's interface and runs
 anywhere. The second builds namespaces, moves real traffic and installs real
@@ -186,6 +252,7 @@ actually removes the standing queue.
    the provider's buffer still builds transiently under bursts.
 3. **Upload per-flow figures are offered load, not delivered.** Counting
    delivered upload would need a hook on the provider side.
-4. **CAKE is not available** on this kernel, so the Round 2 queue-management
-   benchmark cannot run here.
+4. **CAKE is not built into the WSL kernel.** On WSL its module must be built
+   first (`sudo bash scripts/build-cake-module-wsl.sh`, about half an hour);
+   an ordinary Ubuntu host only needs `sudo modprobe sch_cake`.
 5. **One run at a time.** The agent refuses a second concurrent scenario.

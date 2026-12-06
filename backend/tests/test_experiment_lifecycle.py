@@ -142,8 +142,8 @@ class TestDataModeHonesty:
         assert available is False
         assert reason
 
-    def test_replay_mode_is_refused(self) -> None:
-        with pytest.raises(ValueError, match="REPLAY"):
+    def test_replay_without_a_recording_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="REPLAY needs the recording_id"):
             ExperimentCreateRequest(
                 scenario_id="iso_during_call",
                 mode=ExperimentMode.NO_QOS,
@@ -405,3 +405,19 @@ class TestFairnessReporting:
         report = runtime.report()
         if report.jain_fairness_index is None:
             assert "Not computed" in report.fairness_basis
+
+
+def test_base_delay_and_buffer_are_scenario_parameters() -> None:
+    from app.simulation.engine import SimulationEngine
+    from app.simulation.scenarios import clamp_parameters, get_scenario
+
+    scenario = get_scenario("iso_during_call")
+    parameters, _ = clamp_parameters(scenario, {"base_rtt_ms": 60.0, "queue_limit_packets": 300})
+    assert parameters["base_rtt_ms"] == 60.0 and parameters["queue_limit_packets"] == 300.0
+    engine = SimulationEngine(scenario=scenario, parameters=parameters, seed=1,
+                              tick_seconds=0.2, duration_seconds=10.0)
+    assert engine.base_rtt_ms == 60.0
+    assert engine.queue_limit_packets == 300
+    defaults, _ = clamp_parameters(scenario, {})
+    assert defaults["base_rtt_ms"] == scenario.default_base_rtt_ms
+    assert defaults["queue_limit_packets"] == scenario.queue_limit_packets
