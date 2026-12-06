@@ -661,7 +661,7 @@ class PolicyEngine:
         else:
             weight_sum = sum(usable_weights.values())
             total_cost = round(
-                sum(POLICY_WEIGHTS[n] * components[n] for n in usable_weights) / weight_sum, 6  # type: ignore[operator]
+                sum(POLICY_WEIGHTS[n] * components[n] for n in usable_weights) / weight_sum, 6  # type: ignore[operator, misc]
             )
 
         return CandidateCost(
@@ -910,7 +910,7 @@ class PolicyEngine:
         self, inputs: PolicyInputs, selected: CandidateCost, candidates: list[CandidateCost]
     ) -> str:
         scored = [c for c in candidates if c.total_cost is not None and c.eligible]
-        runner_up = sorted(scored, key=lambda c: c.total_cost)[1:2]  # type: ignore[arg-type]
+        runner_up = sorted(scored, key=lambda c: c.total_cost)[1:2]  # type: ignore[arg-type, return-value]
         parts = [
             f"Selected {selected.profile.value} with a computed cost of {selected.total_cost:.3f}."
         ]

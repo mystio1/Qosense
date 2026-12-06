@@ -262,8 +262,14 @@ class ReplayRuntime:
 
     # -- the REST-visible state ------------------------------------------
 
+    def _footer(self) -> dict[str, Any]:
+        footer = self.recording.footer
+        if footer is None:
+            raise ValueError(f"Recording {self.experiment_id!r} has no footer; it was interrupted.")
+        return footer
+
     def state(self) -> ExperimentState:
-        recorded = self._view.get("state") or self._relabel(self.recording.footer["state"])
+        recorded = self._view.get("state") or self._relabel(self._footer()["state"])
         return ExperimentState.model_validate(
             {
                 **recorded,
@@ -279,7 +285,7 @@ class ReplayRuntime:
         )
 
     def report(self) -> ExperimentReport:
-        report = self._relabel(self.recording.footer["report"])
+        report = self._relabel(self._footer()["report"])
         report["limitations"] = [self.notice, *report.get("limitations", [])]
         return ExperimentReport.model_validate(report)
 

@@ -281,7 +281,7 @@ class ModelRegistry:
             return
 
         self._loaded[MODEL_1.key] = LoadedTrafficClassifier(
-            booster=booster, meta=meta, temperature=float(temperature)
+            booster=booster, meta=meta, temperature=float(temperature),  # type: ignore[arg-type]  # validated above
         )
         logger.info(
             "Model 1 traffic classifier loaded: version=%s classes=%s",

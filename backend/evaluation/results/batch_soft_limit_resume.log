@@ -1,0 +1,47 @@
+Model 2 m2-20261204-803c7f7d loaded: Mode 4 included.
+resuming with 90 completed runs
+  rep 0 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 0.9100000000000001 p95 8.75 recovery None
+91 LIVE runs in 123 s -> evaluation\results\mode_comparison_live_soft_limit.json
+
+iso_during_call (LIVE, medians)
+                                         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY
+  added delay, median (ms)                        1.26                  0.15                 0.755
+  added delay, p95 (ms)                          2.793                 2.918                 9.337
+  jitter, median (ms)                            0.878                 0.178                 0.617
+  call and game loss (%)                           0.0                 0.002                 0.016
+  streams delivered / planned                    1.101                   1.1                 1.013
+  bulk transferred (MB)                         804.65                482.05                760.75
+  bulk stalled (s)                                 0.0                   0.0                   0.0
+  bulk share of delivered (%)                   78.325                 69.38                78.545
+  capacity error, median (%)                         -                 3.415                  9.23
+  policy changes per minute                      0.498                 0.499                 7.732
+  classification accuracy                            -                 0.788                 0.976
+
+bottleneck_drop (LIVE, medians)
+                                         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY
+  added delay, median (ms)                      353.55                 0.485                  0.99
+  added delay, p95 (ms)                        670.909                 11.74                15.234
+  jitter, median (ms)                            7.292                 0.567                 0.817
+  call and game loss (%)                         0.465                 0.017                  0.02
+  streams delivered / planned                    0.597                 0.642                 0.695
+  stream fairness (Jain)                           1.0                   1.0                 0.971
+  bulk transferred (MB)                          369.3                 190.6                223.95
+  bulk stalled (s)                                 0.0                   0.0                   0.0
+  recovery after drop (s)                            -                   5.9                  5.85
+  bulk share of delivered (%)                   64.385                43.875                47.525
+  capacity error, median (%)                         -                 1.765                 3.465
+  policy changes per minute                      0.498                 5.977                  8.22
+  classification accuracy                            -                 0.665                 0.739
+
+three_streams_gaming (LIVE, medians)
+                                         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY
+  added delay, median (ms)                       2.195                 2.446                 0.385
+  added delay, p95 (ms)                           5.99                10.355                17.708
+  jitter, median (ms)                            2.439                 2.398                 0.417
+  call and game loss (%)                           0.0                 0.008                 0.012
+  streams delivered / planned                     0.83                 0.769                 0.649
+  stream fairness (Jain)                           1.0                 0.999                 0.968
+  bulk share of delivered (%)                      0.0                   0.0                   0.0
+  capacity error, median (%)                         -                 5.025                 25.41
+  policy changes per minute                      0.498                 9.214                  9.24
+  classification accuracy                            -                 0.385                 0.634

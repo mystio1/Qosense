@@ -106,7 +106,7 @@ from app.replay.recording import (
 )
 from app.replay.runtime import ReplayRuntime
 from app.runtime.event_bus import EventBus
-from app.simulation.engine import SimulationEngine, jain_fairness_index
+from app.simulation.engine import SimulationEngine, TickResult, jain_fairness_index
 from app.simulation.scenarios import build_topology, clamp_parameters, get_scenario
 
 logger = logging.getLogger("qosense.runtime")
@@ -935,7 +935,7 @@ class ExperimentRuntime:
             return float("inf")
         return max(0.0, (now - self._last_valid_measurement_at).total_seconds())
 
-    def _notice_agent_watchdog(self, result) -> None:  # noqa: ANN001
+    def _notice_agent_watchdog(self, result: TickResult) -> None:
         """Resynchronise if the agent's watchdog replaced our policy.
 
         The watchdog installs the known-safe profile on its own when our
@@ -975,7 +975,7 @@ class ExperimentRuntime:
 
     # ------------------------------------------------------------------
 
-    def _update_flow_states(self, result, now: datetime) -> None:
+    def _update_flow_states(self, result: TickResult, now: datetime) -> None:
         seen: set[str] = set()
         for sample in result.flows:
             seen.add(sample.flow_id)
@@ -1029,7 +1029,7 @@ class ExperimentRuntime:
             if flow_id not in seen:
                 self.flow_states.pop(flow_id)
 
-    def _build_snapshot(self, result, now: datetime) -> MetricsSnapshot:
+    def _build_snapshot(self, result: TickResult, now: datetime) -> MetricsSnapshot:
         download = result.directions[Direction.DOWNLOAD]
         upload = result.directions[Direction.UPLOAD]
         capacity = self.capacity[Direction.DOWNLOAD].current(now)
@@ -1085,7 +1085,7 @@ class ExperimentRuntime:
             per_direction=per_direction,
         )
 
-    def _class_goodput(self, result) -> dict[TrafficClass, float]:
+    def _class_goodput(self, result: TickResult) -> dict[TrafficClass, float]:
         totals: dict[TrafficClass, float] = {}
         for sample in result.flows:
             state = self.flow_states.get(sample.flow_id)
@@ -1096,7 +1096,7 @@ class ExperimentRuntime:
         return totals
 
     def _accumulate_window(
-        self, window: MeasurementWindow, result, snapshot: MetricsSnapshot
+        self, window: MeasurementWindow, result: TickResult, snapshot: MetricsSnapshot
     ) -> None:
         window.add(
             added_delay_ms=result.added_delay_ms,
@@ -1118,7 +1118,7 @@ class ExperimentRuntime:
             if len(series) > limit:
                 del series[:-limit]
 
-    def _record_samples(self, snapshot: MetricsSnapshot, result) -> None:
+    def _record_samples(self, snapshot: MetricsSnapshot, result: TickResult) -> None:
         def add(key: str, value: float | None) -> None:
             if value is not None:
                 self._samples.setdefault(key, []).append(value)
@@ -1168,7 +1168,7 @@ class ExperimentRuntime:
         fraction = self.settings.fixed_shaping_fraction
         return plan_down, plan_up, round(plan_down * fraction, 4), round(plan_up * fraction, 4)
 
-    def _install_fixed_shaping(self, result, now: datetime) -> None:  # noqa: ANN001
+    def _install_fixed_shaping(self, result: TickResult, now: datetime) -> None:
         """The fixed-shaping baseline: one FQ-CoDel queue at a fixed rate, once.
 
         It is the same single-class shape as the watchdog's known-safe profile,
@@ -1300,7 +1300,7 @@ class ExperimentRuntime:
             "Read-back matches the intended shaping state.",
         )
 
-    def _evaluate_policy(self, result, now: datetime) -> None:
+    def _evaluate_policy(self, result: TickResult, now: datetime) -> None:
         download_capacity = self.capacity[Direction.DOWNLOAD].current(now)
         upload_capacity = self.capacity[Direction.UPLOAD].current(now)
 
@@ -1545,7 +1545,7 @@ class ExperimentRuntime:
                 EventSeverity.CRITICAL,
             )
 
-    def _maybe_complete_verification(self, result, now: datetime) -> None:
+    def _maybe_complete_verification(self, result: TickResult, now: datetime) -> None:
         if self._pending_verification is None:
             return
         policy_id, before, after, applied_at, snapshot_id = self._pending_verification
@@ -1851,7 +1851,7 @@ class ExperimentManager:
             return running[-1]
         return list(self._runs.values())[-1] if self._runs else None
 
-    def reset(self, experiment_id: str) -> ExperimentRuntime:
+    def reset(self, experiment_id: str) -> ExperimentRuntime | ReplayRuntime:
         """Return the laboratory to a known baseline and rebuild the run."""
         existing = self._runs[experiment_id]
         existing.stop()

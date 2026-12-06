@@ -140,19 +140,6 @@ COLLAPSE_STEADY_FRACTION = 0.15
 # queue is known to have built; elsewhere it held delay above target longer.
 DRAINING_FRACTION = 0.9
 DRAINING_AFTER_COLLAPSE_SECONDS = 10.0
-# Soft limit. Delay between the probing limit (5 ms) and the backoff threshold
-# (15 ms), while this direction is busy near our own rate, is the link's early
-# warning that it is about to queue. Without acting on it, probing paused while
-# delay sat at 7 to 9 ms and then carried on once it dipped: in the laboratory
-# (5 December 2026) a 100 Mbps link was shaped at 104 Mbps, the provider's
-# buffer filled slowly, and the 95th-percentile delay was worse than a fixed
-# FQ-CoDel queue at 95 Mbps. Two such ticks in a row mark the rate we were
-# applying as the link's limit, as a backoff does, but without backing off:
-# for REPROBE_AFTER_SECONDS, probing may not take the estimate past just below
-# it. The estimate itself is never lowered by this: our own FQ-CoDel queue can
-# hold delay near its 5 ms target while it is the bottleneck, and lowering on
-# that would ratchet the estimate down.
-SOFT_LIMIT_TICKS = 2
 
 
 class CapacityEstimator:
@@ -180,8 +167,6 @@ class CapacityEstimator:
         self._pre_collapse_estimate_mbps: float | None = None
         self._peak_delay_since_collapse_ms = 0.0
         self._collapse_restored_at: datetime | None = None
-        self._soft_limit_ticks = 0
-        self._limit_seen_at: datetime | None = None
 
     def observe(
         self,
@@ -291,17 +276,6 @@ class CapacityEstimator:
             self._reason = "DELAY_ABOVE_TARGET_WHILE_SHAPING_BACKED_OFF"
             return self.current(now=now)
 
-        if self._soft_limit_reached(served_mbps, added_delay_ms, shaped_total_mbps):
-            assert shaped_total_mbps is not None
-            limit = shaped_total_mbps / self._settings.capacity_headroom_fraction
-            if (
-                self._backoff_point_mbps is None
-                or limit < self._backoff_point_mbps
-                or not self._limit_recent(now)
-            ):
-                self._backoff_point_mbps = limit
-            self._limit_seen_at = now
-
         if saturated and served_mbps > 0:
             self._recent_samples.append(served_mbps)
             self._valid_sample_count += 1
@@ -327,7 +301,11 @@ class CapacityEstimator:
             factor = PROBE_FACTOR_NEAR_LIMIT if near_limit else PROBE_FACTOR
             applied_equivalent = shaped_total_mbps / self._settings.capacity_headroom_fraction
             ceiling = applied_equivalent * (1.0 + MAX_PROBE_LEAD_FRACTION)
-            if self._backoff_point_mbps is not None and self._limit_recent(now):
+            if (
+                self._backoff_point_mbps is not None
+                and self._last_backoff_at is not None
+                and (now - self._last_backoff_at).total_seconds() < REPROBE_AFTER_SECONDS
+            ):
                 ceiling = min(ceiling, self._backoff_point_mbps * KNOWN_LIMIT_FRACTION)
             self._estimate_mbps = max(
                 self._estimate_mbps, min(self._estimate_mbps * factor, ceiling)
@@ -364,35 +342,11 @@ class CapacityEstimator:
 
         return self.current(now=now)
 
-    def _limit_recent(self, now: datetime) -> bool:
-        """Whether a backoff or a soft limit marked the link's limit recently."""
-        seen = [t for t in (self._last_backoff_at, self._limit_seen_at) if t is not None]
-        return bool(seen) and (now - max(seen)).total_seconds() < REPROBE_AFTER_SECONDS
-
-    def _soft_limit_reached(
-        self, served_mbps: float, added_delay_ms: float, shaped_total_mbps: float | None
-    ) -> bool:
-        """Two busy ticks in a row with early queueing delay at the rate we apply."""
-        early = (
-            self._estimate_mbps is not None
-            and shaped_total_mbps is not None
-            and shaped_total_mbps > 0
-            and served_mbps >= shaped_total_mbps * BACKOFF_BUSY_FRACTION
-            and PROBE_DELAY_MS <= added_delay_ms < BACKOFF_DELAY_MS
-        )
-        self._soft_limit_ticks = self._soft_limit_ticks + 1 if early else 0
-        if self._soft_limit_ticks < SOFT_LIMIT_TICKS:
-            return False
-        self._soft_limit_ticks = 0
-        return True
-
     def _collapse_unconfirmed(self, added_delay_ms: float, now: datetime) -> bool:
         """True once a collapse has failed to bring delay down in time."""
         if self._pre_collapse_estimate_mbps is None or self._collapse_at is None:
             return False
-        self._peak_delay_since_collapse_ms = max(
-            self._peak_delay_since_collapse_ms, added_delay_ms
-        )
+        self._peak_delay_since_collapse_ms = max(self._peak_delay_since_collapse_ms, added_delay_ms)
         if added_delay_ms <= self._peak_delay_since_collapse_ms * COLLAPSE_CONFIRM_DELAY_FRACTION:
             self._pre_collapse_estimate_mbps = None  # confirmed: the link did shrink
             return False
