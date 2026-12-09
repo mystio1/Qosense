@@ -41,6 +41,8 @@ The voice call quality row gives an estimated MOS (Mean Opinion Score), the usua
 
 At the end of the page, **Real-world conditions** repeats the test on links and traffic taken from public measurements: 4G traces, Indian and US broadband statistics, and recorded real app traffic. Every number there was measured live in our laboratory.
 
+To run one of those yourself, open **Real data run** in the sidebar. It keeps the four public datasets apart from our own invented scenarios, names each dataset's publisher, licence and stated limits, and runs it on one click. The two datasets made of recorded packets need the Ubuntu laboratory; the two that describe line speed and delay also run in the simulator.
+
 ## Minute 5: look under the hood (optional)
 
 - **Network Overview** shows the 3D home network. Motion appears only when the system does something real.

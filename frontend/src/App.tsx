@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { Notice } from '@/components/primitives';
 import { NetworkOverview } from '@/pages/NetworkOverview';
+import { RealDataRun } from '@/pages/RealDataRun';
 import { Results } from '@/pages/Results';
 import { Welcome } from '@/pages/Welcome';
 import {
@@ -57,6 +58,7 @@ export default function App() {
       {page === 'intelligence' && <AIIntelligence />}
       {page === 'controller' && <QoSController />}
       {page === 'experiments' && <Experiments />}
+      {page === 'realdata' && <RealDataRun />}
       {page === 'performance' && <Performance />}
       {page === 'safety' && <SafetyLogs />}
       {page === 'settings' && <SettingsPage />}

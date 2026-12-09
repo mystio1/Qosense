@@ -427,6 +427,20 @@ export interface ScenarioDefinition {
   flows?: { flow_id: string; device_id: string; address_family?: 'IPv4' | 'IPv6' }[];
   /** True when the scenario runs only on the laboratory (LIVE or REPLAY). */
   live_only?: boolean;
+  /** Scheduled link changes; a scenario with any keeps its own link. */
+  impairments?: unknown[];
+}
+
+/** A predefined link taken from public measurements (M-Lab, FCC). */
+export interface LinkProfile {
+  profile_id: string;
+  label: string;
+  parameters: Record<string, number>;
+  dataset: string;
+  period: string;
+  licence: string;
+  url: string;
+  adjustments: string[];
 }
 
 export interface ModeAvailability {

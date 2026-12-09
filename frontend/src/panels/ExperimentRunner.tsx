@@ -8,10 +8,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { api } from '@/api/client';
 import type {
   DataMode,
   ExperimentCreateRequest,
   ExperimentMode,
+  LinkProfile,
   RecordingSummary,
   ScenarioDefinition,
 } from '@/api/types';
@@ -75,6 +77,14 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
   const [chosenSource, setDataSource] = useState<DataMode>('SIMULATION');
   const [recordingId, setRecordingId] = useState('');
   const [speed, setSpeed] = useState(1);
+  const [linkProfiles, setLinkProfiles] = useState<LinkProfile[]>([]);
+  const [linkProfileId, setLinkProfileId] = useState('');
+
+  // Links taken from public measurements (M-Lab India, FCC US DSL). Optional:
+  // if the list cannot be loaded the Run page works exactly as before.
+  useEffect(() => {
+    api.linkProfiles().then(setLinkProfiles, () => setLinkProfiles([]));
+  }, []);
 
   // A source the backend does not currently support is never offered or used:
   // LIVE disappears when the laboratory agent does, REPLAY until a recording exists.
@@ -93,9 +103,29 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
     [scenarios, scenarioId],
   );
 
+  // A scenario with scheduled link changes (a speed drop, a 4G trace) keeps its own link.
+  const linkFixed = (scenario?.impairments?.length ?? 0) > 0;
+  const linkProfile = linkFixed
+    ? undefined
+    : linkProfiles.find((l) => l.profile_id === linkProfileId);
+
+  const chooseLink = (profileId: string) => {
+    setLinkProfileId(profileId);
+    if (!scenario) return;
+    const profile = linkProfiles.find((l) => l.profile_id === profileId);
+    const names = new Set(scenario.parameters.map((p) => p.name));
+    setOverrides({
+      ...Object.fromEntries(scenario.parameters.map((p) => [p.name, p.default])),
+      ...Object.fromEntries(
+        Object.entries(profile?.parameters ?? {}).filter(([name]) => names.has(name)),
+      ),
+    });
+  };
+
   // Reset parameter overrides to the chosen scenario's declared defaults.
   useEffect(() => {
     if (!scenario) return;
+    setLinkProfileId('');
     setOverrides(
       Object.fromEntries(scenario.parameters.map((p) => [p.name, p.default])),
     );
@@ -278,6 +308,43 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
           ))}
         </select>
         <span className="field__hint">{MODES.find((m) => m.id === mode)?.blurb}</span>
+      </label>
+
+      <label className="field">
+        <span className="field__label">Network link</span>
+        <select
+          value={linkProfile ? linkProfileId : ''}
+          onChange={(e) => chooseLink(e.target.value)}
+          disabled={busy || running || linkFixed || linkProfiles.length === 0}
+        >
+          <option value="">Scenario's own laboratory link</option>
+          {linkProfiles.map((l) => (
+            <option key={l.profile_id} value={l.profile_id}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+        {linkFixed ? (
+          <span className="field__hint">
+            This scenario changes its link on a schedule, so it keeps its own link.
+          </span>
+        ) : linkProfile ? (
+          <span className="field__hint">
+            {linkProfile.parameters.bottleneck_download_mbps} Mbps down,{' '}
+            {linkProfile.parameters.bottleneck_upload_mbps} Mbps up,{' '}
+            {linkProfile.parameters.base_rtt_ms} ms base round trip
+            {linkProfile.parameters.queue_limit_packets
+              ? `, ${linkProfile.parameters.queue_limit_packets}-packet provider buffer`
+              : ''}
+            . Source: {linkProfile.dataset}, {linkProfile.period}.
+            {linkProfile.adjustments.length > 0 && ` ${linkProfile.adjustments.join(' ')}`}
+          </span>
+        ) : (
+          <span className="field__hint">
+            Or run on a link taken from public measurements: M-Lab speed tests from India or
+            the FCC's US DSL figures.
+          </span>
+        )}
       </label>
 
       {needsLab && modeNeedsLab && (

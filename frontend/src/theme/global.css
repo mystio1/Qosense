@@ -427,6 +427,42 @@ a {
   min-width: 0;
 }
 
+/* Real data run: one block per runnable option, with its measured comparison. */
+.run-option {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run-option__head {
+  min-width: 0;
+}
+
+.run-option__action {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gap-sm, 12px);
+  flex-wrap: wrap;
+}
+
+.run-option__mode {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Real data run: dataset cards that grow with their text, never clipped. */
+.dataset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+  gap: var(--gap-md);
+  align-items: start;
+}
+
 .overview-grid__side {
   display: flex;
   flex-direction: column;

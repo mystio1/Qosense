@@ -20,6 +20,7 @@ const NAV: NavEntry[] = [
   { id: 'overview', label: 'Network Overview', glyph: '◉' },
   { id: 'results', label: 'Results', glyph: '▤' },
   { id: 'experiments', label: 'Run a scenario', glyph: '▶' },
+  { id: 'realdata', label: 'Real data run', glyph: '◆' },
 ];
 
 /** Every internal step, for a reader who wants the engineering detail. */

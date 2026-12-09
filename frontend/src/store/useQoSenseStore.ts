@@ -48,6 +48,7 @@ export type PageId =
   | 'intelligence'
   | 'controller'
   | 'experiments'
+  | 'realdata'
   | 'performance'
   | 'safety'
   | 'settings';

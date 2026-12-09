@@ -14,6 +14,7 @@ import type {
   PolicyHistoryEntry,
   QoSControllerView,
   LiveResults,
+  LinkProfile,
   RealWorldResults,
   RecordingSummary,
   ScenarioDefinition,
@@ -144,6 +145,9 @@ export const api = {
 
   /** LIVE runs on link conditions taken from public real-world measurements. */
   realWorldResults: () => request<RealWorldResults>('/api/v1/results/real-world'),
+
+  /** Predefined links from public measurements, offered on the Run page. */
+  linkProfiles: () => request<LinkProfile[]>('/api/v1/link-profiles'),
 
   createExperiment: (body: ExperimentCreateRequest) =>
     request<ExperimentState>('/api/v1/experiments', {

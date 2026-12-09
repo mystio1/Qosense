@@ -95,3 +95,33 @@ def test_the_results_endpoint_names_each_source(tmp_path, monkeypatch) -> None:
     assert test["trace_source"] is None
     cell = test["scenarios"][0]["modes"]["CLASSIFIER_ONLY"]
     assert cell["metrics"]["added_delay_p95_ms"] == 9.0
+
+
+def test_link_profiles_endpoint_lists_every_profile_within_scenario_bounds() -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from evaluation.real_world_links import LINK_PROFILES
+
+    with TestClient(app) as client:
+        profiles = client.get("/api/v1/link-profiles").json()
+        assert {p["profile_id"] for p in profiles} == set(LINK_PROFILES)
+        scenarios = client.get("/api/v1/scenarios").json()
+        iso = next(s for s in scenarios if s["scenario_id"] == "iso_during_call")
+        bounds = {b["name"]: b for b in iso["parameters"]}
+        for profile in profiles:
+            assert profile["dataset"] and profile["url"]
+            for name, value in profile["parameters"].items():
+                assert bounds[name]["minimum"] <= value <= bounds[name]["maximum"]
+            # A profile is accepted as ordinary, validated scenario parameters.
+            created = client.post(
+                "/api/v1/experiments",
+                json={
+                    "scenario_id": "iso_during_call",
+                    "mode": "TRADITIONAL_ADAPTIVE",
+                    "data_mode": "SIMULATION",
+                    "seed": 1,
+                    "parameters": profile["parameters"],
+                },
+            )
+            assert created.status_code in (200, 201), created.text

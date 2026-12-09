@@ -64,6 +64,7 @@ from app.state import AppState, get_state
 from evaluation.model2_verdict import model2_verdict
 from evaluation.mos import run_mos
 from evaluation.qoo import run_qoo
+from evaluation.real_world_links import LINK_PROFILES
 
 router = APIRouter(prefix="/api/v1")
 
@@ -398,6 +399,29 @@ _REAL_WORLD_RESULTS = (
 )
 
 _REAL_WORLD_TRACE_SOURCES = {"real_4g": TRACE_SOURCE, "real_apps": PACKET_TRACE_SOURCE}
+
+
+@router.get("/link-profiles", tags=["experiments"])
+def link_profiles() -> list[dict[str, Any]]:
+    """Predefined links taken from public measurements, for the Run page.
+
+    Each profile is only a set of scenario parameters (link speeds, base
+    delay, provider buffer). They are validated against the scenario's bounds
+    like any other parameter when an experiment is created.
+    """
+    return [
+        {
+            "profile_id": profile_id,
+            "label": profile["label"],
+            "parameters": dict(profile["parameters"]),
+            "dataset": profile["source"]["dataset"],
+            "period": profile["source"]["period"],
+            "licence": profile["source"]["licence"],
+            "url": profile["source"]["url"],
+            "adjustments": list(profile.get("adjustments", [])),
+        }
+        for profile_id, profile in LINK_PROFILES.items()
+    ]
 
 
 @router.get("/results/real-world", tags=["experiments"])
