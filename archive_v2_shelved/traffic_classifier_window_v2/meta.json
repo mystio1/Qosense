@@ -1,0 +1,110 @@
+{
+  "model_version": "model1-window-lgbm-v2-9484c703",
+  "model_name": "traffic_classifier",
+  "algorithm": "LightGBM multiclass",
+  "format": "lightgbm-text",
+  "features_version": "model1-window-features-v1",
+  "features": [
+    "mean_packet_bytes",
+    "std_packet_bytes",
+    "min_packet_bytes",
+    "max_packet_bytes",
+    "mean_interarrival_ms",
+    "std_interarrival_ms",
+    "packets_per_second",
+    "bytes_per_second",
+    "burst_count",
+    "active_time_ratio",
+    "is_upload",
+    "is_udp"
+  ],
+  "classes": [
+    "INTERACTIVE",
+    "GAMING_LIKE",
+    "STREAMING_LIKE",
+    "BULK",
+    "WEB_VOICE"
+  ],
+  "unknown_policy": "UNKNOWN when calibrated top-class probability < 0.45",
+  "calibration": {
+    "method": "temperature",
+    "temperature": 0.921961,
+    "fitted_temperature": 0.921961,
+    "fitted_on": "calibration",
+    "reported_on": "validation",
+    "validation_ece_uncalibrated": 0.0261,
+    "validation_ece_with_fitted_temperature": 0.0228,
+    "validation_nll_uncalibrated": 0.2408,
+    "validation_nll_with_fitted_temperature": 0.2388,
+    "decision": "Fitted temperature improved held-out calibration and is applied."
+  },
+  "dataset": {
+    "path": "ml/data/model1_sim_v1.csv",
+    "sha256": "9484c7032fb7015693601cd5be50146d6fd2ae493364cfbb3009583ef84cf30c",
+    "generator": "sim-household-v1",
+    "source": "SIMULATION + REAL_TRACE",
+    "real_dataset": {
+      "path": "ml/data/model1_real_v1.csv",
+      "source": "Encrypted VPN dataset, Naas and Fesl 2023, doi 10.1016/j.dib.2023.108945, CC BY 4.0 (ml/real_dataset.py)",
+      "windows": {
+        "train": 13324,
+        "validation": 5134,
+        "calibration": 3947,
+        "test_real": 5239
+      }
+    },
+    "windows": {
+      "train": 53752,
+      "calibration": 11276,
+      "validation": 14085,
+      "test": 10458,
+      "test_unseen_link": 8952,
+      "test_real": 5239
+    },
+    "runs": {
+      "train": 917,
+      "calibration": 146,
+      "validation": 161,
+      "test": 60,
+      "test_unseen_link": 50,
+      "test_real": 767
+    }
+  },
+  "params": {
+    "objective": "multiclass",
+    "num_class": 5,
+    "learning_rate": 0.05,
+    "lambda_l2": 1.0,
+    "bagging_fraction": 1.0,
+    "verbosity": -1,
+    "seed": 7,
+    "deterministic": true,
+    "force_row_wise": true,
+    "num_threads": 1,
+    "num_leaves": 31,
+    "min_child_samples": 20,
+    "feature_fraction": 0.8,
+    "trees": 89
+  },
+  "headline": {
+    "test": {
+      "model_macro_f1": 0.9786,
+      "rules_macro_f1": 0.7527
+    },
+    "test_unseen_link": {
+      "model_macro_f1": 0.9589,
+      "rules_macro_f1": 0.7046
+    },
+    "test_real": {
+      "model_macro_f1": 0.1877,
+      "rules_macro_f1": 0.1
+    }
+  },
+  "trained_at": "2026-12-07T20:53:13+00:00",
+  "libraries": {
+    "python": "3.12.2",
+    "lightgbm": "4.7.0",
+    "numpy": "2.5.4",
+    "scikit-learn": "1.9.1"
+  }
+}

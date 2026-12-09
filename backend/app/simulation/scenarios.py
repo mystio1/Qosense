@@ -17,6 +17,11 @@ from app.domain.experiment import (
     ScenarioDefinition,
 )
 from app.domain.topology import Topology, TopologyDevice, TopologyLink
+from app.simulation.traces import (
+    TRACE_STEP_SECONDS,
+    UCC_4G_STEADY_MBPS,
+    UCC_4G_VARIABLE_MBPS,
+)
 
 # Device catalogue shared by all scenarios. Scene coordinates are in
 # gateway-relative units: x is left/right, z is near/far.
@@ -406,6 +411,124 @@ CUSTOM_BOUNDED = ScenarioDefinition(
     ],
 )
 
+DUAL_STACK_CALL = ScenarioDefinition(
+    scenario_id="dual_stack_call",
+    name="Dual-stack home: IPv6 download during an IPv6 call",
+    summary=(
+        "The disc-image download scenario on a dual-stack home: the call, web browsing "
+        "and the greedy download run over IPv6, the game and the stream over IPv4. "
+        "Shows that classification, shaping and measurement treat both address "
+        "families alike. Laboratory only."
+    ),
+    default_duration_seconds=ISO_DURING_CALL.default_duration_seconds,
+    default_download_mbps=100.0,
+    default_upload_mbps=20.0,
+    default_base_rtt_ms=18.0,
+    queue_limit_packets=900,
+    flows=[
+        f.model_copy(
+            update={
+                "address_family": (
+                    "IPv6" if f.flow_id in ("call-down", "call-up", "web-phone", "iso-download")
+                    else "IPv4"
+                )
+            }
+        )
+        for f in ISO_DURING_CALL.flows
+    ],
+    parameters=ISO_DURING_CALL.parameters,
+    live_only=True,
+)
+
+
+def _real_4g(
+    scenario_id: str, name: str, rates: tuple[float, ...], label: str
+) -> ScenarioDefinition:
+    """The disc-image household on a link replaying a real 4G download trace."""
+    return ISO_DURING_CALL.model_copy(
+        update={
+            "scenario_id": scenario_id,
+            "name": name,
+            "summary": (
+                "The disc-image download household on a provider link whose download "
+                "rate follows a real 4G measurement every 2 s (Raca et al., MMSys 2018, "
+                "CC BY 4.0). Upload and base round-trip time stay at the laboratory "
+                "default. Laboratory only."
+            ),
+            "default_download_mbps": rates[0],
+            "impairments": [
+                ImpairmentStep(
+                    at_seconds=index * TRACE_STEP_SECONDS,
+                    download_mbps=rate,
+                    description=f"{label}: download {rate:g} Mbps",
+                )
+                for index, rate in enumerate(rates)
+                if index > 0
+            ],
+            "parameters": [
+                p.model_copy(update={"default": rates[0]})
+                if p.name == "bottleneck_download_mbps"
+                else p
+                for p in ISO_DURING_CALL.parameters
+            ],
+            "live_only": True,
+        }
+    )
+
+
+REAL_4G_STEADY = _real_4g(
+    "real_4g_steady",
+    "Real 4G link, steady (Irish operator A, 2017)",
+    UCC_4G_STEADY_MBPS,
+    "4G trace A",
+)
+REAL_4G_VARIABLE = _real_4g(
+    "real_4g_variable",
+    "Real 4G link, fluctuating (Irish operator B, 2018)",
+    UCC_4G_VARIABLE_MBPS,
+    "4G trace B",
+)
+
+
+def _replayed(flow: FlowSpec, mbps: float, packet_bytes: float) -> FlowSpec:
+    """A flow the laboratory replays from a real recording; values are its averages."""
+    return flow.model_copy(
+        update={
+            "protocol": Protocol.UDP,
+            "demand_model": "BURSTY" if flow.burst_period_seconds else "CONSTANT_BITRATE",
+            "nominal_demand_mbps": mbps,
+            "mean_packet_bytes": packet_bytes,
+        }
+    )
+
+
+_REPLAYED = {
+    # flow id -> (average Mbps, median packet bytes) of the recorded connection
+    "call-down": (0.36, 171.0),
+    "call-up": (0.012, 76.0),
+    "tv1-stream": (3.41, 1260.0),
+    "web-phone": (2.43, 1458.0),
+}
+
+REAL_APP_TRAFFIC = ISO_DURING_CALL.model_copy(
+    update={
+        "scenario_id": "real_app_traffic",
+        "name": "Real application traffic during a disc-image download",
+        "summary": (
+            "The disc-image download household with the call, the television stream and "
+            "the phone's browsing replaced by packet-by-packet replays of real recorded "
+            "connections: a Google Meet call, a QUIC video stream and web browsing "
+            "(Naas and Fesl, Data in Brief 2023, CC BY 4.0). The game stays synthetic. "
+            "Laboratory only."
+        ),
+        "flows": [
+            _replayed(f, *_REPLAYED[f.flow_id]) if f.flow_id in _REPLAYED else f
+            for f in ISO_DURING_CALL.flows
+        ],
+        "live_only": True,
+    }
+)
+
 SCENARIOS: dict[str, ScenarioDefinition] = {
     s.scenario_id: s
     for s in (
@@ -413,6 +536,10 @@ SCENARIOS: dict[str, ScenarioDefinition] = {
         BOTTLENECK_DROP,
         THREE_STREAMS_GAMING,
         CONGESTION_EVENTS,
+        DUAL_STACK_CALL,
+        REAL_4G_STEADY,
+        REAL_4G_VARIABLE,
+        REAL_APP_TRAFFIC,
         CUSTOM_BOUNDED,
     )
 }

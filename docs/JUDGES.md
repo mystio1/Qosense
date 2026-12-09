@@ -37,6 +37,10 @@ Below the table:
 
 The "Calls and games: Quality of Outcome score" row follows RFC 10084, a 2026 IETF (Internet Engineering Task Force) method. It scores a network from 0 (unusable for this kind of application) to 100 (optimal).
 
+The voice call quality row gives an estimated MOS (Mean Opinion Score), the usual 1-to-5 call rating, computed from the measured delay, jitter and loss with the ITU-T G.107 E-model. About 4.3 and above is very good; below 2.6 most callers are unhappy.
+
+At the end of the page, **Real-world conditions** repeats the test on links and traffic taken from public measurements: 4G traces, Indian and US broadband statistics, and recorded real app traffic. Every number there was measured live in our laboratory.
+
 ## Minute 5: look under the hood (optional)
 
 - **Network Overview** shows the 3D home network. Motion appears only when the system does something real.
@@ -54,9 +58,9 @@ The "Calls and games: Quality of Outcome score" row follows RFC 10084, a 2026 IE
 
 - It does not identify specific apps from encrypted traffic. It sorts flows into broad kinds (call, game, web, video, download) plus `unknown`.
 - The broadband link in the laboratory is emulated with Linux `netem` on a laptop. The results are not measurements of any internet provider.
-- Recovery after a sudden speed drop takes about 5.5 to 6 seconds. That is close to, but not under, our 5 s target.
-- The AI classifier (Model 1) sorts traffic far more accurately than fixed rules (98% against 80% on the call scenario), but it does not lower delay: the rule-based mode had equal or lower delay in the lab. The measured gain from AI is accuracy.
-- QoSense is not the best on a steady link. CAKE (Common Applications Kept Enhanced, the queue many home routers ship) and a fixed FQ-CoDel queue both have lower 95th-percentile delay there. QoSense's advantage is the sudden speed drop: there it kept calls and games at 26 ms (95th percentile), against 104 ms for CAKE with the open-source cake-autorate and about 670 ms for fixed CAKE. The Results page shows both sides.
+- Recovery after a sudden speed drop takes about 5.7 to 6 seconds. That is close to, but not under, our 5 s target.
+- The AI classifier (Model 1) sorts traffic far more accurately than fixed rules (98% against 86% on the call scenario), but it does not lower delay: the rule-based mode had equal or lower delay in the lab. The measured gain from AI is accuracy.
+- QoSense is not the best on a steady link. CAKE (Common Applications Kept Enhanced, the queue many home routers ship) and a fixed FQ-CoDel queue both have lower 95th-percentile delay there. QoSense's advantage is the sudden speed drop: there it kept calls and games at 24.5 ms (95th percentile), against 104 ms for CAKE with the open-source cake-autorate and about 670 ms for fixed CAKE. The Results page shows both sides.
 
 ## Where to find more
 

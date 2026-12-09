@@ -164,6 +164,40 @@ it and no one else can write to it, with a configuration it writes itself
 from fixed interface names and whole-number rates. It starts cake-autorate
 after the read-back has passed and stops it before any other change.
 
+### Router-style marking (optional)
+
+By default each flow is put into its class by a `tc` `u32` filter that matches
+its port on every packet. Home routers more often mark the *connection* once
+in the firewall and let the queue read the mark (OpenWrt's SQM and qosify work
+this way). Started with `QOSENSE_LAB_MARKING=CONNECTION_MARK`, the agent does
+the same:
+
+- nftables (table `inet qosense_mark` in the gateway namespace) sets a
+  connection-tracking mark the first time a connection matches a flow's port,
+  and copies it onto every packet;
+- `fw` filters put marked packets into their class, on both directions;
+- download packets reach the queue before the firewall, so the ingress
+  redirect first copies the connection's mark onto them (`tc` `connmark`
+  action).
+
+The mark carries a generation number that changes with each policy, so a
+running connection moves to its new class when the policy changes. The
+controller, profiles and safety checks are unchanged, and `APPLIED` still
+needs the kernel's read-back: here that includes the nftables rules, the `fw`
+filters and the `connmark` step. `GET /health` reports which method is in use.
+Every published result used the default port filters; a 4-run LIVE smoke test
+with marking is in `backend/evaluation/results/marking_smoke.json`.
+
+```bash
+sudo apt-get install nftables                  # nft 1.0.9 on Ubuntu 24.04
+sudo bash scripts/build-cake-module-wsl.sh     # WSL only: also builds act_connmark
+QOSENSE_LAB_MARKING=CONNECTION_MARK QOSENSE_LAB_AGENT_TOKEN=... bash scripts/run-agent.sh
+```
+
+Limits: the first inbound packet of a connection the home did not open has
+no mark yet and uses the default class. The port still decides the class,
+once per connection instead of per packet.
+
 ## Enforcement watchdog
 
 The controller runs in a different process from this agent. If it crashes or

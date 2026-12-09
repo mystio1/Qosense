@@ -81,6 +81,13 @@ export const RESULT_METRICS: MetricInfo[] = [
     digits: 0,
     lowerIsBetter: false,
   },
+  {
+    key: 'voice_mos',
+    label: 'Voice calls: estimated quality, MOS (ITU-T G.107, 1 to 5; 4 and above is good)',
+    unit: '',
+    digits: 2,
+    lowerIsBetter: false,
+  },
   { key: 'jitter_median_ms', label: 'Jitter (delay wobble)', unit: 'ms', digits: 2, lowerIsBetter: true },
   { key: 'delay_sensitive_loss_percent', label: 'Call and game packets lost', unit: '%', digits: 2, lowerIsBetter: true },
   { key: 'recovery_seconds_after_drop', label: 'Time to recover after the speed drop', unit: 's', digits: 1, lowerIsBetter: true },

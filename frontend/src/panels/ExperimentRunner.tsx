@@ -121,8 +121,11 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
         }
       : { scenario_id: scenarioId, mode, data_mode: dataSource, seed, parameters: overrides };
 
-  // The CAKE baselines exist only on the laboratory link.
-  const needsLab = !replaying && Boolean(MODES.find((m) => m.id === mode)?.liveOnly) && dataSource !== 'LIVE';
+  // The CAKE baselines and the dual-stack scenario exist only on the laboratory link.
+  const modeNeedsLab = Boolean(MODES.find((m) => m.id === mode)?.liveOnly);
+  const scenarioNeedsLab = Boolean(scenario?.live_only);
+  const needsLab = !replaying && (modeNeedsLab || scenarioNeedsLab) && dataSource !== 'LIVE';
+  const ipv6Flows = (scenario?.flows ?? []).filter((f) => f.address_family === 'IPv6');
   const canCreate = (!replaying || recording !== undefined) && !needsLab;
   const create = () => createExperiment(request());
 
@@ -249,11 +252,16 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
         >
           {scenarios.map((s) => (
             <option key={s.scenario_id} value={s.scenario_id}>
-              {s.name}
+              {s.live_only ? `${s.name} (laboratory only)` : s.name}
             </option>
           ))}
         </select>
         {scenario && <span className="field__hint">{scenario.summary}</span>}
+        {ipv6Flows.length > 0 && (
+          <span className="field__hint">
+            Over IPv6: {ipv6Flows.map((f) => f.flow_id).join(', ')}. Every other flow uses IPv4.
+          </span>
+        )}
       </label>
 
       <label className="field">
@@ -272,11 +280,18 @@ export function ExperimentRunner({ compact = false }: { compact?: boolean }) {
         <span className="field__hint">{MODES.find((m) => m.id === mode)?.blurb}</span>
       </label>
 
-      {needsLab && (
+      {needsLab && modeNeedsLab && (
         <Notice tone="info">
           This baseline runs only on the laboratory link: choose the LIVE data source. The
           simulator has no model of CAKE, so a simulated run would only be the fixed FQ-CoDel
           baseline under another name.
+        </Notice>
+      )}
+      {needsLab && !modeNeedsLab && scenarioNeedsLab && (
+        <Notice tone="info">
+          This scenario runs only on the laboratory link: choose the LIVE data source. The
+          simulator has no IPv4 or IPv6, so a simulated run would only be the disc-image
+          scenario under another name.
         </Notice>
       )}
 

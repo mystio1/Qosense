@@ -17,6 +17,8 @@ from typing import Any
 
 from evaluation.code_fingerprint import changed_since
 from evaluation.model2_verdict import model2_verdict
+from evaluation.mos import ASSUMPTIONS as MOS_ASSUMPTIONS
+from evaluation.mos import run_mos
 from evaluation.qoo import INTERACTIVE, run_qoo
 
 RESULTS = Path("evaluation/results")
@@ -186,6 +188,15 @@ def _qoo_median(runs: list[dict[str, Any]]) -> str:
     return f"{median:.0f}{spread}"
 
 
+def _mos_median(runs: list[dict[str, Any]]) -> str:
+    scores = sorted(m.mos for r in runs if (m := run_mos(r)) is not None)
+    if not scores:
+        return "—"
+    median = statistics.median(scores)
+    spread = f" [{scores[0]:.2f}–{scores[-1]:.2f}]" if scores[0] != scores[-1] else ""
+    return f"{median:.2f}{spread}"
+
+
 def cake_section(cake: dict[str, Any] | None) -> list[str]:
     """CAKE baselines, measured in the same batch as the main comparison."""
     if cake is None or not any(
@@ -239,7 +250,15 @@ def cake_section(cake: dict[str, Any] | None) -> list[str]:
             _qoo_median([r for r in valid if r["scenario_id"] == sid and r["mode"] == m])
             for m in modes
         ]
-        out += ["| Quality of Outcome, calls and games (0–100) | " + " | ".join(qoo) + " |", ""]
+        mos = [
+            _mos_median([r for r in valid if r["scenario_id"] == sid and r["mode"] == m])
+            for m in modes
+        ]
+        out += [
+            "| Quality of Outcome, calls and games (0–100) | " + " | ".join(qoo) + " |",
+            "| Voice call quality, estimated MOS (1–5) | " + " | ".join(mos) + " |",
+            "",
+        ]
     out += [
         "**Reading these honestly.**",
         "",
@@ -309,6 +328,197 @@ def qoo_section(live: dict[str, Any]) -> list[str]:
         "The probe measures the shared link, not each call, so this is the outcome a call or "
         "game would have had on that link. Loss is scored when the receiving generator "
         "reported it; a run without a loss count is scored on delay alone.",
+        "",
+    ]
+    return out
+
+
+def mos_section(live: dict[str, Any]) -> list[str]:
+    """Estimated voice-call MOS (ITU-T G.107 E-model), per run, then medians."""
+    out = [
+        "## Voice call quality: estimated MOS (ITU-T G.107 E-model, `LIVE`)",
+        "",
+        "In addition to Quality of Outcome, not instead of it. The Mean Opinion Score (MOS) "
+        "is the 1-to-5 call-quality rating: about 4.3 and above is very good, 4.0 good, "
+        "3.6 fair, 3.1 poor, below 2.6 most people are dissatisfied. Here it is computed "
+        "per run from the measured delay, jitter and loss with the E-model, then the median "
+        "[minimum–maximum] across runs. Assumptions: " + " ".join(MOS_ASSUMPTIONS),
+        "",
+    ]
+    modes = [m for m in MODE_NAMES if any(r["mode"] == m for r in live["runs"])]
+    out += [
+        "| Scenario | " + " | ".join(MODE_NAMES[m] for m in modes) + " |",
+        "|---|" + "---:|" * len(modes),
+    ]
+    for sid, title in SCENARIO_NAMES.items():
+        cells = [
+            _mos_median(
+                [
+                    r for r in live["runs"]
+                    if r["scenario_id"] == sid and r["mode"] == mode
+                    and r["status"] == "COMPLETED" and not r.get("aa_replicate")
+                ]
+            )
+            for mode in modes
+        ]
+        if all(c == "—" for c in cells):
+            continue
+        out.append(f"| {title} | " + " | ".join(cells) + " |")
+    out += [
+        "",
+        "A run without a call and game loss count has no MOS: missing loss is not scored "
+        "as zero.",
+        "",
+    ]
+    return out
+
+
+REAL_WORLD = (
+    ("real_world_4g.json", "Real 4G connections (UCC 4G traces; speed changes every 2 s)"),
+    ("real_world_india_median.json", "A typical Indian connection (M-Lab, median)"),
+    ("real_world_india_lower_quartile.json", "A slower Indian connection (M-Lab, lower quarter)"),
+    ("real_world_us_dsl_fcc.json", "A US DSL home with the delay real homes measured (FCC)"),
+    ("real_world_apps.json", "Real application traffic (recorded call, video stream and browsing)"),
+)
+REAL_WORLD_SCENARIOS = {
+    "real_4g_steady": "Steady 4G link",
+    "real_4g_variable": "Fluctuating 4G link",
+    "iso_during_call": "Large download during a video call",
+    "real_app_traffic": "Large download during a real recorded call, stream and browsing",
+}
+
+
+def real_world_section() -> list[str]:
+    """LIVE runs on real-world link conditions and recorded application traffic."""
+    files = [(RESULTS / name, title) for name, title in REAL_WORLD if (RESULTS / name).is_file()]
+    if not files:
+        return []
+    out = [
+        "## Real-world conditions (`LIVE`)",
+        "",
+        "The same laboratory, with the link or the traffic taken from public measurements: "
+        "4G speed traces, M-Lab speed tests from India, the FCC's Measuring Broadband America "
+        "report, and packet recordings of real applications (sources on the Results page and in "
+        "`THIRD_PARTY_NOTICES.md`). Mode 4 was not run: it is not shipped. Medians "
+        "[minimum–maximum] over valid runs.",
+        "",
+    ]
+    rows = [
+        ("Added delay, 95th percentile (ms)", "added_delay_p95_ms", 1.0, 1, False),
+        ("Added delay, median (ms)", "added_delay_median_ms", 1.0, 1, False),
+        ("Streams: delivered ÷ planned rate", "streaming_delivery", 100.0, 0, True),
+        ("Bulk transferred (MB)", "bulk_transferred_megabytes", 1.0, 0, False),
+        ("Traffic sorted correctly", "classification_accuracy", 100.0, 0, True),
+    ]
+    for path, title in files:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        valid = [r for r in data["runs"] if r.get("status") == "COMPLETED"]
+        excluded = len(data["runs"]) - len(valid)
+        out += [f"### {title}", ""]
+        if excluded:
+            out += [f"{excluded} run(s) marked invalid by the testbed checks were repeated and "
+                    "are kept on record, not counted.", ""]
+        for sid, modes in data["summary"].items():
+            names = [m for m in MODE_NAMES if m in modes]
+            out += [
+                f"**{REAL_WORLD_SCENARIOS.get(sid, sid)}**",
+                "",
+                "| | " + " | ".join(MODE_NAMES[m] for m in names) + " |",
+                "|---|" + "---:|" * len(names),
+            ]
+            for label, key, scale, digits, pct in rows:
+                cells = [_cell(modes[m].get(key), scale, digits, pct) for m in names]
+                if all(c == "—" for c in cells):
+                    continue
+                out.append(f"| {label} | " + " | ".join(cells) + " |")
+            cell_runs = {
+                m: [r for r in valid if r["scenario_id"] == sid and r["mode"] == m] for m in names
+            }
+            out.append("| Quality of Outcome, calls and games (0–100) | "
+                       + " | ".join(_qoo_median(cell_runs[m]) for m in names) + " |")
+            out.append("| Voice call quality, estimated MOS (1–5) | "
+                       + " | ".join(_mos_median(cell_runs[m]) for m in names) + " |")
+            out.append("")
+    out += [
+        "**Reading these honestly.**",
+        "",
+        "- On the slower Indian link (8.3 Mbps down) the planned video stream alone is 8.5 Mbps, "
+        "before the call and browsing. The protected traffic is larger than the link, so no "
+        "queue arrangement can meet it and every mode fails calls (MOS 1.0). A real video "
+        "player would lower its quality; the laboratory's generated stream does not.",
+        "- **The adaptive modes fail worse than fixed shaping there, and that is a controller "
+        "weakness, not only overload.** Their capacity estimate is 72–75% away from the real "
+        "link rate in every run (3–30% on the typical Indian and US DSL links), so they "
+        "shape at the "
+        "wrong rate: about 1.6 s of added delay and almost no download, against 0.67 s for "
+        "fixed shaping. The estimator was built for links where the queue empties now and "
+        "then; on a link that never stops being overloaded it does not hold a sound estimate. "
+        "Not fixed in these results.",
+        "- The capacity estimate is also far off on the fluctuating 4G link (up to 88%, the "
+        "link changes every 2 s) and with the replayed application traffic (33–44%).",
+        "- Recorded application traffic is replayed open-loop: it does not slow down when "
+        "queued, as real TCP or adaptive video would. Model 1 was trained on simulation only, "
+        "and on these recordings it sorts traffic less well than on the laboratory's own "
+        "generators.",
+        "",
+    ]
+    return out
+
+
+def header_section() -> list[str]:
+    """Offline: packet-header features as a second opinion behind Model 1."""
+    path = RESULTS / "header_second_opinion.json"
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = [
+        "## Packet-header features as a second opinion (offline, `REPLAY`)",
+        "",
+        "Would looking at a connection's first 20 packets (size, direction and gap, from "
+        "headers only; no content, no addresses) help where the counter-based classifier is "
+        "unsure (below 0.45)? Tested offline on the Encrypted VPN dataset (Naas and Fesl, "
+        "2023, CC BY 4.0), with Model 1's 12 counter features built as the live observer "
+        "builds them, five-fold cross-validation grouped by connection. The counter model "
+        "here is a stand-in trained on this dataset; the shipped Model 1 is unchanged. "
+        "Script: `backend/ml/experiments/header_second_opinion.py`.",
+        "",
+        "| Macro-F1 | Without VPN | Through VPN |",
+        "|---|---:|---:|",
+    ]
+    names = [
+        ("counters", "Counters only (Model 1's features)"),
+        ("counters_headers", "Counters + first-packet headers"),
+        ("hybrid_counters_headers", "Hybrid: headers only where counters are unsure"),
+        ("counters_headers_ports", "Counters + headers + server port"),
+        ("headers", "First-packet headers only"),
+    ]
+    a, b = data["without_vpn"], data["through_vpn"]
+    for key, label in names:
+        out.append(f"| {label} | {a['macro_f1'][key]:.3f} | {b['macro_f1'][key]:.3f} |")
+    ua, ub = a.get("unsure_windows", {}), b.get("unsure_windows", {})
+    out += [
+        f"| Windows where counters were unsure | {a['counter_model_unsure_share']:.1%} "
+        f"({ua.get('count', 0)}) | {b['counter_model_unsure_share']:.1%} "
+        f"({ub.get('count', 0)}) |",
+        f"| On those windows: counters right / headers right | "
+        f"{ua.get('accuracy_counters', 0):.0%} / {ua.get('accuracy_counters_headers', 0):.0%} | "
+        f"{ub.get('accuracy_counters', 0):.0%} / {ub.get('accuracy_counters_headers', 0):.0%} |",
+        "",
+        "**Reading these honestly.**",
+        "",
+        "- The hybrid changes almost nothing: the counter model is below 0.45 on fewer than "
+        "1 window in 200, so the second opinion is rarely asked. On those few windows headers "
+        "were right more often without a VPN, but the count is too small to rely on.",
+        "- Adding headers to every decision helped slightly without a VPN and hurt through a "
+        "VPN, where every application shares one tunnel and the first packets are the "
+        "tunnel's handshake, not the application's.",
+        "- All scores are low because the dataset labels whole captures, not connections: in "
+        "the streaming capture, 3,305 of 3,807 connections moved under 100 kB (page assets, "
+        "advertising, telemetry) yet carry the streaming label. The calls are only "
+        f"{a['connections_per_class'].get('INTERACTIVE', 0)} connections without a VPN.",
+        "- **Decision: not added to the live system.** The measured gain is too small and too "
+        "uncertain to justify a third model. It stays a documented design for a router with "
+        "per-connection ground truth to test it on.",
         "",
     ]
     return out
@@ -686,8 +896,11 @@ def main() -> None:
         *stale_warning(RESULTS / "mode_comparison_live.json"),
         *live_section(live),
         *qoo_section(live),
+        *mos_section(live),
         *aa_section(live),
         *model2_section(live),
+        *real_world_section(),
+        *header_section(),
         *cake_section(
             json.loads(CAKE_RESULTS.read_text(encoding="utf-8"))
             if CAKE_RESULTS.is_file()

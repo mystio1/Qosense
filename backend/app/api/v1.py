@@ -59,8 +59,10 @@ from app.runtime.experiment import (
     LiveModeUnavailable,
 )
 from app.simulation.scenarios import SCENARIOS
+from app.simulation.traces import PACKET_TRACE_SOURCE, TRACE_SOURCE
 from app.state import AppState, get_state
 from evaluation.model2_verdict import model2_verdict
+from evaluation.mos import run_mos
 from evaluation.qoo import run_qoo
 
 router = APIRouter(prefix="/api/v1")
@@ -338,7 +340,16 @@ _RESULT_METRICS = (
 
 def _qoo_cell(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
     """RFC 10084 Quality of Outcome for calls and games: per run, then the median."""
-    scores = sorted(q.score for r in runs if (q := run_qoo(r)) is not None)
+    return _median_cell([q.score for r in runs if (q := run_qoo(r)) is not None])
+
+
+def _mos_cell(runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Estimated voice-call MOS (ITU-T G.107 E-model): per run, then the median."""
+    return _median_cell([m.mos for r in runs if (m := run_mos(r)) is not None])
+
+
+def _median_cell(values: list[float]) -> dict[str, Any] | None:
+    scores = sorted(values)
     if not scores:
         return None
     mid = len(scores) // 2
@@ -373,6 +384,54 @@ def live_results(state: StateDep) -> dict[str, Any]:
         # The CAKE baselines, measured in the same batch as the main comparison.
         "cake": _cake_results(curated),
     }
+
+
+# Real-world conditions: our household and controller on links taken from
+# public measurements. Each file names its own source; nothing here is ours
+# except the laboratory runs themselves.
+_REAL_WORLD_RESULTS = (
+    ("real_4g", "real_world_4g.json"),
+    ("india_median", "real_world_india_median.json"),
+    ("india_lower_quartile", "real_world_india_lower_quartile.json"),
+    ("us_dsl_fcc", "real_world_us_dsl_fcc.json"),
+    ("real_apps", "real_world_apps.json"),
+)
+
+_REAL_WORLD_TRACE_SOURCES = {"real_4g": TRACE_SOURCE, "real_apps": PACKET_TRACE_SOURCE}
+
+
+@router.get("/results/real-world", tags=["experiments"])
+def real_world_results(state: StateDep) -> dict[str, Any]:
+    """LIVE runs on real-world link conditions, with the source of every link."""
+    curated = {
+        (r.get("scenario_id"), r.get("mode")): r["recording_id"]
+        for r in reversed(state.manager.library.list(curated_only=True))
+        if r.get("curated") and r.get("complete")
+    }
+    tests = []
+    for test_id, name in _REAL_WORLD_RESULTS:
+        path = _LIVE_RESULTS.with_name(name)
+        if not path.is_file():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        scenarios = _result_scenarios(data, curated)
+        if not scenarios:
+            continue
+        tests.append(
+            {
+                "test_id": test_id,
+                "data_mode": data.get("data_mode", "LIVE"),
+                "generated_at": data.get("generated_at"),
+                "repeats_per_cell": data.get("repeats_requested"),
+                "total_runs": len(data.get("runs", [])),
+                "link_profile": data.get("link_profile"),
+                "trace_source": _REAL_WORLD_TRACE_SOURCES.get(test_id),
+                "scenarios": scenarios,
+            }
+        )
+    if not tests:
+        return {"available": False, "reason": "No real-world comparison has been published."}
+    return {"available": True, "tests": tests}
 
 
 def _cake_results(curated: dict[tuple[Any, Any], str]) -> dict[str, Any] | None:
@@ -416,6 +475,8 @@ def _result_scenarios(
             }
             if (qoo := _qoo_cell(valid)) is not None:
                 cell_metrics["qoo_interactive"] = qoo
+            if (mos := _mos_cell(valid)) is not None:
+                cell_metrics["voice_mos"] = mos
             if not valid:
                 continue
             modes[mode] = {

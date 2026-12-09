@@ -21,6 +21,8 @@ import {
 } from '@/lib/results';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
 
+import { RealWorldSection } from './RealWorld';
+
 const MODE_COLOR: Record<ExperimentMode, string> = {
   NO_QOS: 'var(--critical)',
   FIXED_SHAPING: 'var(--warning)',
@@ -116,6 +118,7 @@ const CAKE_ROWS = [
   'added_delay_p95_ms',
   'recovery_seconds_after_drop',
   'qoo_interactive',
+  'voice_mos',
   'bulk_transferred_megabytes',
 ];
 
@@ -399,6 +402,8 @@ export function Results() {
           </li>
         </ul>
       </Panel>
+
+      <RealWorldSection />
     </div>
   );
 }

@@ -23,7 +23,8 @@ from .safety import ValidationError, validate_namespace
 logger = logging.getLogger("qosense.lab.commands")
 
 # The only executables this agent may run. Resolved once, at start-up.
-ALLOWED_EXECUTABLES = ("ip", "tc", "sysctl", "ping", "iperf3", "modprobe")
+# nft only for the optional router-style marking (marking.py).
+ALLOWED_EXECUTABLES = ("ip", "tc", "sysctl", "ping", "iperf3", "modprobe", "nft")
 
 _resolved: dict[str, str] = {}
 

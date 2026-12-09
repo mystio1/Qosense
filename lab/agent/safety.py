@@ -76,6 +76,32 @@ NET_HOME = "10.200.1.0/24"
 NET_GW_ISP = "10.200.2.0/24"
 NET_ISP_WAN = "10.200.3.0/24"
 
+# IPv6, alongside IPv4 on every link (dual stack), as most home broadband now
+# provides. Unique local addresses (fd00::/8, RFC 4193): private, never
+# routed on the Internet, so they cannot collide with the developer's own
+# network. The same three links, the same last digit for each end.
+ADDR6_HOME = "fd00:200:1::2/64"
+ADDR6_GW_LAN = "fd00:200:1::1/64"
+ADDR6_GW_WAN = "fd00:200:2::1/64"
+ADDR6_ISP_GW = "fd00:200:2::2/64"
+ADDR6_ISP_WAN = "fd00:200:3::1/64"
+ADDR6_WAN = "fd00:200:3::2/64"
+
+IP6_HOME = "fd00:200:1::2"
+IP6_GW_LAN = "fd00:200:1::1"
+IP6_GW_WAN = "fd00:200:2::1"
+IP6_ISP_GW = "fd00:200:2::2"
+IP6_ISP_WAN = "fd00:200:3::1"
+IP6_WAN = "fd00:200:3::2"
+
+NET6_HOME = "fd00:200:1::/64"
+NET6_ISP_WAN = "fd00:200:3::/64"
+
+# The two address families a laboratory flow may use.
+ADDRESS_FAMILIES = ("IPv4", "IPv6")
+# Where a generator in the home sends its traffic, per family.
+WAN_ADDRESS = {"IPv4": IP_WAN, "IPv6": IP6_WAN}
+
 # Traffic class identifiers in the Hierarchical Token Bucket hierarchy.
 #
 # Traffic control parses class minor numbers as hexadecimal, so these are
@@ -247,6 +273,15 @@ def validate_protocol(value: str) -> str:
         raise ValidationError(
             f"Protocol '{value}' is not supported. Permitted: "
             + ", ".join(PROTOCOL_NUMBERS)
+        )
+    return value
+
+
+def validate_family(value: str) -> str:
+    if value not in ADDRESS_FAMILIES:
+        raise ValidationError(
+            f"Address family '{value}' is not supported. Permitted: "
+            + ", ".join(ADDRESS_FAMILIES)
         )
     return value
 

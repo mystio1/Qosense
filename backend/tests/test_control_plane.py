@@ -620,6 +620,41 @@ class TestSafetyGuard:
         assert not result.accepted
         assert "rollback_available" in result.rejection_reasons
 
+    def _stale_check(self, settings: Settings, installed_total_mbps: float | None):
+        proposal = self._proposal(settings)
+        result = self._evaluate(
+            settings,
+            proposal,
+            capacity=_capacity(proposal.based_on_capacity_mbps, DataQuality.STALE),
+            installed_total_mbps=installed_total_mbps,
+        )
+        return proposal, next(c for c in result.checks if c.name == "capacity_fresh")
+
+    def test_a_stale_estimate_blocks_a_change_with_nothing_installed(
+        self, settings: Settings
+    ) -> None:
+        _, check = self._stale_check(settings, None)
+        assert not check.passed
+
+    def test_a_stale_estimate_allows_reapplying_within_the_installed_total(
+        self, settings: Settings
+    ) -> None:
+        # Limiting bulk left the link too lightly used to measure; a stream put
+        # in the wrong class must still be movable without new capacity.
+        proposal, _ = self._stale_check(settings, None)
+        assert proposal.based_on_capacity_mbps is not None
+        _, check = self._stale_check(settings, proposal.based_on_capacity_mbps)
+        assert check.passed, check.detail
+        assert "no new capacity" in check.detail
+
+    def test_a_stale_estimate_still_blocks_sizing_above_the_installed_total(
+        self, settings: Settings
+    ) -> None:
+        proposal, _ = self._stale_check(settings, None)
+        assert proposal.based_on_capacity_mbps is not None
+        _, check = self._stale_check(settings, proposal.based_on_capacity_mbps * 0.8)
+        assert not check.passed
+
     def test_rejects_a_change_inside_the_minimum_hold(self, settings: Settings) -> None:
         result = self._evaluate(
             settings, self._proposal(settings), seconds_since_policy_change=0.5

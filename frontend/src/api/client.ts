@@ -14,6 +14,7 @@ import type {
   PolicyHistoryEntry,
   QoSControllerView,
   LiveResults,
+  RealWorldResults,
   RecordingSummary,
   ScenarioDefinition,
   SystemStatus,
@@ -140,6 +141,9 @@ export const api = {
 
   /** The published LIVE laboratory comparison, exactly as measured. */
   liveResults: () => request<LiveResults>('/api/v1/results/live'),
+
+  /** LIVE runs on link conditions taken from public real-world measurements. */
+  realWorldResults: () => request<RealWorldResults>('/api/v1/results/real-world'),
 
   createExperiment: (body: ExperimentCreateRequest) =>
     request<ExperimentState>('/api/v1/experiments', {

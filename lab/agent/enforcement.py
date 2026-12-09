@@ -36,6 +36,15 @@ is here only as a comparison baseline. CAKE has a single rate per direction, so
 its read-back reports that rate under the default class; every check that
 asks "is anything shaped" works unchanged.
 
+Router-style marking (optional)
+-------------------------------
+
+Started with ``QOSENSE_LAB_MARKING=CONNECTION_MARK``, the agent puts flows into
+classes the way many home routers do: nftables marks each connection once and
+``fw`` filters read the mark, instead of a ``u32`` port filter per flow. See
+``marking.py``. The default is the port filters, which every published result
+used.
+
 Transaction shape
 -----------------
 
@@ -56,6 +65,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from . import marking
 from .autorate import AUTORATE, AutorateLimits
 from .commands import CommandError, in_namespace
 from .safety import (
@@ -103,6 +113,13 @@ QUEUES = (QUEUE_HTB_FQ_CODEL, QUEUE_CAKE)
 # Filter preference for the ingress redirect. Counting filters occupy the
 # lower preferences so a packet is counted before it is redirected.
 REDIRECT_PREFERENCE = 900
+
+# Classification filters, per address family: the ``tc`` protocol, the ``u32``
+# header selector and the filter preference. The ``ip6`` selector reads ports
+# right after the fixed 40-byte header, so an IPv6 packet with extension
+# headers before its transport header would fall into the default class; the
+# laboratory's generators send none.
+FILTER_FAMILIES = (("ip", "ip", "1"), ("ipv6", "ip6", "2"))
 
 _RATE_PATTERN = re.compile(r"(?P<value>[\d.]+)(?P<unit>[KMGT]?)(?:bit|bps)", re.IGNORECASE)
 _UNIT_SCALE = {"": 1.0, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
@@ -322,8 +339,24 @@ def read_all_state() -> dict[str, Any]:
         "upload": read_state(IF_GW_WAN).as_dict(),
         "download": read_state(IF_IFB).as_dict(),
         "autorate": AUTORATE.describe(),
+        "marking": read_marking_state(),
         "read_at": datetime.now(UTC).isoformat(),
     }
+
+
+def read_marking_state() -> dict[str, Any]:
+    """The marking method in use and, with connection marks, the kernel's rules."""
+    method = marking.configured_marking()
+    rules = None
+    if method == marking.MARKING_CONNECTION_MARK:
+        rules = in_namespace(NS_GATEWAY, marking.list_table_args(), check=False).stdout.strip()
+    return {"method": method, "nftables": rules}
+
+
+def _ingress_filters() -> str:
+    return in_namespace(
+        NS_GATEWAY, ["tc", "filter", "show", "dev", IF_GW_WAN, "ingress"], check=False
+    ).stdout
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +393,9 @@ def _clear_shaping_unlocked() -> None:
         ],
         check=False,
     )
+    # The marking table, if a connection-mark policy installed one. Fails
+    # harmlessly when there is none or nftables is not installed.
+    in_namespace(NS_GATEWAY, marking.delete_table_args(), check=False)
 
 
 def _install_htb(interface: str, direction: DirectionProfile) -> None:
@@ -442,35 +478,59 @@ def _install_filters(
     for flow in flows:
         protocol_number = PROTOCOL_NUMBERS[flow.protocol]
         port_selector = "sport" if match_source_port else "dport"
-        in_namespace(
-            NS_GATEWAY,
-            [
-                "tc", "filter", "add", "dev", interface, "protocol", "ip",
-                "parent", "1:", "prio", "1", "u32",
-                "match", "ip", "protocol", str(protocol_number), "0xff",
-                "match", "ip", port_selector, str(flow.port), "0xffff",
-                "flowid", f"1:{class_minor_hex(flow.traffic_class)}",
-            ],
-        )
+        # One filter per address family: an IPv6 flow must land in the same
+        # class as an IPv4 one, or a dual-stack home would see its IPv6 call
+        # fall into the default class. Traffic control keeps one protocol per
+        # preference, so the families sit at their own preferences.
+        for tc_protocol, selector, preference in FILTER_FAMILIES:
+            in_namespace(
+                NS_GATEWAY,
+                [
+                    "tc", "filter", "add", "dev", interface, "protocol", tc_protocol,
+                    "parent", "1:", "prio", preference, "u32",
+                    "match", selector, "protocol", str(protocol_number), "0xff",
+                    "match", selector, port_selector, str(flow.port), "0xffff",
+                    "flowid", f"1:{class_minor_hex(flow.traffic_class)}",
+                ],
+            )
 
 
-def _install_ingress_redirect() -> None:
+def _install_ingress_redirect(restore_marks: bool = False) -> None:
     """Redirect inbound traffic to the Intermediate Functional Block device.
 
     The ingress qdisc already exists: the topology creates it so the
     measurement counters can live there permanently. This adds only the
     redirect, at a preference after the counting filters so each packet is
     counted before it is moved.
+
+    With ``restore_marks`` the packet first takes its connection's mark (tc
+    ``connmark`` action): inbound packets reach this point before the firewall,
+    so without it the download queue would see no mark.
     """
+    restore = ["action", "connmark", "pipe"] if restore_marks else []
     in_namespace(
         NS_GATEWAY,
         [
             "tc", "filter", "add", "dev", IF_GW_WAN, "parent", "ffff:",
-            "protocol", "ip", "prio", str(REDIRECT_PREFERENCE), "u32",
+            # Every family: IPv6 downloads must be shaped as well.
+            "protocol", "all", "prio", str(REDIRECT_PREFERENCE), "u32",
             "match", "u32", "0", "0",
+            *restore,
             "action", "mirred", "egress", "redirect", "dev", IF_IFB,
         ],
     )
+
+
+def _install_marking(flows: tuple[FlowSelector, ...], generation: int) -> None:
+    """Connection marks in nftables, and one fw filter per class used, both ways."""
+    in_namespace(NS_GATEWAY, ["nft", marking.nft_program(flows, generation)])
+    for interface in (IF_GW_WAN, IF_IFB):
+        for traffic_class in sorted({f.traffic_class for f in flows}):
+            in_namespace(NS_GATEWAY, marking.fw_filter_args(interface, traffic_class))
+
+
+# The generation of the connection marks the last install used, for the read-back.
+_MARK_GENERATION = {"value": 0}
 
 
 def install(request: PolicyRequest) -> None:
@@ -481,6 +541,15 @@ def install(request: PolicyRequest) -> None:
         _install_cake(IF_GW_WAN, request.upload, ingress=False)
         _install_ingress_redirect()
         _install_cake(IF_IFB, request.download, ingress=True)
+        return
+
+    if marking.configured_marking() == marking.MARKING_CONNECTION_MARK:
+        _install_htb(IF_GW_WAN, request.upload)
+        _install_ingress_redirect(restore_marks=True)
+        _install_htb(IF_IFB, request.download)
+        generation = marking.next_generation()
+        _install_marking(request.flows, generation)
+        _MARK_GENERATION["value"] = generation
         return
 
     # Upload: ordinary egress shaping on the wide area network interface.
@@ -580,6 +649,7 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
     error the snapshot is restored and the restore is itself verified.
     """
     validated = request.validated()
+    method = marking.configured_marking()
     transaction_id = f"txn-{next(_transaction_counter):05d}"
     requested_at = datetime.now(UTC)
     started = time.perf_counter()
@@ -590,11 +660,14 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
         upload_state = read_state(IF_GW_WAN)
         download_state = read_state(IF_IFB)
         cake = validated.queue == QUEUE_CAKE
+        marked = not cake and method == marking.MARKING_CONNECTION_MARK
         queue_steps = (
             ["one Common Applications Kept Enhanced (CAKE) queue at a fixed rate"]
             if cake
             else [
-                "classified by traffic-control filter",
+                "classified by connection mark (fw filter)"
+                if marked
+                else "classified by traffic-control filter",
                 "Hierarchical Token Bucket class",
                 "Fair Queuing Controlled Delay queue",
             ]
@@ -603,6 +676,7 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
             "policy_id": validated.policy_id,
             "profile": validated.profile,
             "queue": validated.queue,
+            "marking": method if not cake else None,
             "autorate": AUTORATE.describe(),
             "transaction_id": transaction_id,
             "snapshot_id": snapshot.snapshot_id,
@@ -619,9 +693,11 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
                 "upload": upload_state.as_dict(),
                 "download": download_state.as_dict(),
                 "observed_class_rates_mbps": download_state.class_ceilings_mbps,
+                "marking_rules": read_marking_state()["nftables"] if marked else None,
                 "upload_path": [
                     "home device",
                     "qos-g0 ingress",
+                    *(["nftables marks the connection"] if marked else []),
                     "qos-g1 egress",
                     *queue_steps,
                     "provider",
@@ -629,6 +705,7 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
                 "download_path": [
                     "provider",
                     "qos-g1 ingress",
+                    *(["connection mark copied to the packet (tc connmark)"] if marked else []),
                     "redirect to Intermediate Functional Block qos-ifb0",
                     "qos-ifb0 egress",
                     *queue_steps,
@@ -653,6 +730,15 @@ def _apply_policy_unlocked(request: PolicyRequest) -> dict[str, Any]:
                 f"{state.interface}: asked for a {validated.queue} queue, "
                 f"kernel reports {state.queue or 'none'}"
             )
+    if validated.queue != QUEUE_CAKE and method == marking.MARKING_CONNECTION_MARK:
+        mismatches += marking.read_back_mismatches(
+            validated.flows,
+            _MARK_GENERATION["value"],
+            read_marking_state()["nftables"] or "",
+            upload_state.filters,
+            download_state.filters,
+            _ingress_filters(),
+        )
 
     if mismatches:
         logger.warning("read-back mismatch, rolling back: %s", mismatches)

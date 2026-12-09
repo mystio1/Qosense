@@ -307,10 +307,49 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, default=DATASET)
     parser.add_argument("--artifact-dir", type=Path, default=ARTIFACT_DIR)
     parser.add_argument("--report", type=Path, default=REPORT_PATH)
+    parser.add_argument(
+        "--real-dataset",
+        type=Path,
+        default=None,
+        help="Windows of real recorded traffic from ml.real_dataset, merged into the "
+        "train, validation and calibration splits; its test_real split is held out.",
+    )
     args = parser.parse_args()
 
-    dataset_sha = hashlib.sha256(args.dataset.read_bytes()).hexdigest()
+    digest = hashlib.sha256(args.dataset.read_bytes())
     data = load(args.dataset)
+    real_windows: dict[str, int] = {}
+    if args.real_dataset is not None:
+        digest.update(args.real_dataset.read_bytes())
+        real = load(args.real_dataset)
+        real_windows = {split: int(len(d["y"])) for split, d in real.items()}
+        for split, d in real.items():
+            if split not in data:
+                data[split] = d
+                continue
+            base = data[split]
+            data[split] = {
+                "X": np.vstack([base["X"], d["X"]]),
+                "y": np.concatenate([base["y"], d["y"]]),
+                "runs": base["runs"] + d["runs"],
+                "tick": np.concatenate([base["tick"], d["tick"]]),
+                "shaped": np.concatenate([base["shaped"], d["shaped"]]),
+            }
+    dataset_sha = digest.hexdigest()
+
+    # The model being replaced, scored on the held-out real recordings before
+    # it is overwritten, so old and new are compared on the same windows.
+    previous_on_real: dict[str, Any] | None = None
+    previous_path = args.artifact_dir / "model.txt"
+    if "test_real" in data and previous_path.is_file():
+        previous_meta = json.loads((args.artifact_dir / "meta.json").read_text(encoding="utf-8"))
+        previous = lgb.Booster(model_file=str(previous_path))
+        t_prev = float(previous_meta.get("calibration", {}).get("temperature", 1.0))
+        prev_probs = softmax_with_temperature(raw_scores(previous, data["test_real"]["X"]), t_prev)
+        previous_on_real = {
+            "model_version": previous_meta.get("model_version"),
+            "model": model_metrics(prev_probs, data["test_real"]["y"]),
+        }
     all_features = list(range(len(FEATURE_NAMES)))
 
     print("Selecting hyperparameters on the validation split...")
@@ -358,7 +397,7 @@ def main() -> None:
     print(f"  {calibration_report['decision']}")
 
     evaluation: dict[str, Any] = {}
-    for split in ("test", "test_unseen_link"):
+    for split in [s for s in ("test", "test_unseen_link", "test_real") if s in data]:
         d = data[split]
         probs = softmax_with_temperature(raw_scores(booster, d["X"]), temperature)
         breakdown = {}
@@ -414,7 +453,8 @@ def main() -> None:
     latency = single_row_latency_us(booster, data["test"]["X"], temperature)
     print(f"  single-window inference {latency}")
 
-    model_version = f"model1-window-lgbm-v1-{dataset_sha[:8]}"
+    generation = "v2" if real_windows else "v1"
+    model_version = f"model1-window-lgbm-{generation}-{dataset_sha[:8]}"
     libraries = {
         "python": platform.python_version(),
         "lightgbm": lgb.__version__,
@@ -437,7 +477,17 @@ def main() -> None:
             "path": str(args.dataset).replace("\\", "/"),
             "sha256": dataset_sha,
             "generator": GENERATOR_VERSION,
-            "source": "SIMULATION",
+            "source": "SIMULATION + REAL_TRACE" if real_windows else "SIMULATION",
+            "real_dataset": (
+                {
+                    "path": str(args.real_dataset).replace("\\", "/"),
+                    "source": "Encrypted VPN dataset, Naas and Fesl 2023, "
+                    "doi 10.1016/j.dib.2023.108945, CC BY 4.0 (ml/real_dataset.py)",
+                    "windows": real_windows,
+                }
+                if real_windows
+                else None
+            ),
             "windows": {split: int(len(d["y"])) for split, d in data.items()},
             "runs": {split: len(set(d["runs"])) for split, d in data.items()},
         },
@@ -457,6 +507,7 @@ def main() -> None:
         "search": search,
         "calibration": calibration_report,
         "evaluation": evaluation,
+        "previous_model_on_test_real": previous_on_real,
         "ablation_is_udp": ablation,
         "feature_importance_gain_share": importance,
         "inference_latency": latency,

@@ -53,6 +53,10 @@ class TestSystemEndpoints:
             "bottleneck_drop",
             "three_streams_gaming",
             "congestion_events",
+            "dual_stack_call",
+            "real_4g_steady",
+            "real_4g_variable",
+            "real_app_traffic",
             "custom_bounded",
         }
         for scenario in scenarios:

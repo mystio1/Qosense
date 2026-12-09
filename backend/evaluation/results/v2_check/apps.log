@@ -1,0 +1,19 @@
+Mode 4 left out: Artifact loaded. Trained on laboratory (LIVE) runs; passed its offline acceptance tests (more_events_than_B0_within_budget, higher_pr_auc_than_B0, brier_better_than_base_rate). Predicts congestion within 5 s, calibrated (Platt); alarms at probability 0.23. Used in Mode 4 on LIVE data only. See docs/MODEL_2_REPORT.md.
+  rep 0 real_app_traffic       CLASSIFIER_ONLY              COMPLETED  delay p50 0.6332999999999984 p95 20.5556 recovery None
+  rep 1 real_app_traffic       CLASSIFIER_ONLY              COMPLETED  delay p50 0.9749999999999979 p95 22.21 recovery None
+  rep 2 real_app_traffic       CLASSIFIER_ONLY              COMPLETED  delay p50 0.75 p95 17.96 recovery None
+3 LIVE runs in 369 s -> evaluation\results\v2_check\apps.json
+
+real_app_traffic (LIVE, medians)
+                                       CLASSIFIER_ONLY
+  added delay, median (ms)                        0.75
+  added delay, p95 (ms)                         20.556
+  jitter, median (ms)                            0.744
+  call and game loss (%)                         0.295
+  streams delivered / planned                    1.053
+  bulk transferred (MB)                          840.4
+  bulk stalled (s)                                 0.0
+  bulk share of delivered (%)                    90.51
+  capacity error, median (%)                     16.07
+  policy changes per minute                      9.458
+  classification accuracy                         0.66

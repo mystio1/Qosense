@@ -293,11 +293,12 @@ class TestPatternedGenerators:
 
         for scenario in SCENARIOS.values():
             for flow in scenario.flows:
-                if flow.traffic_class in ("STREAMING_LIKE", "WEB_VOICE"):
+                # A replayed recording carries its own real on/off pattern.
+                if flow.traffic_class in ("STREAMING_LIKE", "WEB_VOICE") and not flow.trace_id:
                     assert flow.burst_kbytes is not None, flow.name
                     # The average over a period is still the planned rate.
                     assert flow.burst_kbytes == flow.rate_mbps * flow.period_seconds * 125.0
-                if flow.traffic_class == "WEB_VOICE":
+                if flow.traffic_class == "WEB_VOICE" and not flow.trace_id:
                     assert flow.write_bytes is not None and flow.write_bytes < 1460
                 if flow.traffic_class == "BULK":
                     assert flow.burst_kbytes is None

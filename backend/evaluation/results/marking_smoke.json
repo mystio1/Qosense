@@ -1,0 +1,592 @@
+{
+  "data_mode": "LIVE",
+  "generated_at": "2026-12-07T19:53:16+00:00",
+  "repeats_requested": 1,
+  "controller_code": {
+    "app/config.py": "4c9fc1b42baafe067e1285c9c57f99096af1d67d0ddb14e2557cd75efe7541b6",
+    "app/control/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/control/capacity.py": "07aaf3d03dd70e7ec91a6ba39d6c9caa8d0d8481e649305f063e419aed066cb3",
+    "app/control/classifier.py": "d17ea7c26c8581e9ffa161178486d1d8491b74afaa113066c5a49977e3ac0eb2",
+    "app/control/congestion.py": "867324150e1e30715d2f1940801f74b37550a0ea48a3b66ec7dc6dddec42646e",
+    "app/control/enforcement.py": "e6b1759db7e16d2cad6d7c30cf638b9cd2ca7eec4453f847d39a21b24bd1dfcf",
+    "app/control/intent.py": "1123ec24666cd5c69f898f0a986500fab86b6cfd0f6cde245c45bc5a3567b5a9",
+    "app/control/lab_enforcer.py": "4377754cb268f710611beb5daf01bd24a3f6eca1bde0d9e738fd565f053e3791",
+    "app/control/observer.py": "6c31e21498a444b9b76386f19ffcb86528b3b22fbf6a946ee25dc4275bd5f1ea",
+    "app/control/policy_engine.py": "825a5c8d472371fe14227993db7e7457ca2bb0b977a67717b0b20390e7c642d2",
+    "app/control/safety_guard.py": "ecc04b54d3bb108bfd8fcd96e4305bb409a40358138325c2dd6c8dddd90975fc",
+    "app/control/verification.py": "0ec2241b5237aa15c75dab3344204a47bd3a49c6bd5df532d3a8c38343ec86d1",
+    "app/lab/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/lab/client.py": "e6eb2087ae9ffd18c1b70852b1dec448efba94cd5b9d7b4ca8ba700b29794632",
+    "app/lab/source.py": "588199f75ca61616b682e6dbf5ada6c157729ea251fc4d0aa024f5130b4bba6a",
+    "app/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/models/registry.py": "5598a4de17df3d0ecb0d8f5c09878236598dadf2a27f87aa8107a0fc731d3c8f",
+    "app/models/window_features.py": "40b28f3bb88da271fa19eab855cb0251efecd8e3f14a7b0ac2ce6d89bf52b31f",
+    "app/runtime/experiment.py": "297859826168da0b34af0c242071cab513248734255caebbf9a896b9f316e9e3",
+    "app/simulation/engine.py": "29ecd8b817bb64ab2445d3e239abe43e71855e6118fd589b3958855f9a2cf094"
+  },
+  "summary": {
+    "iso_during_call": {
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 1,
+          "median": 0.31,
+          "min": 0.31,
+          "max": 0.31
+        },
+        "added_delay_p95_ms": {
+          "runs": 1,
+          "median": 6.01,
+          "min": 6.01,
+          "max": 6.01
+        },
+        "jitter_median_ms": {
+          "runs": 1,
+          "median": 0.367,
+          "min": 0.367,
+          "max": 0.367
+        },
+        "loss_median_percent": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 1,
+          "median": 1.098,
+          "min": 1.098,
+          "max": 1.098
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 1,
+          "median": 513.4,
+          "min": 513.4,
+          "max": 513.4
+        },
+        "bulk_stalled_seconds": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 1,
+          "median": 0.003,
+          "min": 0.003,
+          "max": 0.003
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 1,
+          "median": 69.76,
+          "min": 69.76,
+          "max": 69.76
+        },
+        "capacity_error_median_percent": {
+          "runs": 1,
+          "median": 6.22,
+          "min": 6.22,
+          "max": 6.22
+        },
+        "capacity_error_p95_percent": {
+          "runs": 1,
+          "median": 6.22,
+          "min": 6.22,
+          "max": 6.22
+        },
+        "policy_changes": {
+          "runs": 1,
+          "median": 9,
+          "min": 9,
+          "max": 9
+        },
+        "policy_changes_per_minute": {
+          "runs": 1,
+          "median": 4.464,
+          "min": 4.464,
+          "max": 4.464
+        },
+        "safety_rejections": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 1,
+          "median": 0.91,
+          "min": 0.91,
+          "max": 0.91
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 1,
+          "median": 1.66,
+          "min": 1.66,
+          "max": 1.66
+        },
+        "added_delay_p95_ms": {
+          "runs": 1,
+          "median": 15.54,
+          "min": 15.54,
+          "max": 15.54
+        },
+        "jitter_median_ms": {
+          "runs": 1,
+          "median": 1.333,
+          "min": 1.333,
+          "max": 1.333
+        },
+        "loss_median_percent": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 1,
+          "median": 0.991,
+          "min": 0.991,
+          "max": 0.991
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 1,
+          "median": 817.9,
+          "min": 817.9,
+          "max": 817.9
+        },
+        "bulk_stalled_seconds": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 1,
+          "median": 0.018,
+          "min": 0.018,
+          "max": 0.018
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 1,
+          "median": 79.81,
+          "min": 79.81,
+          "max": 79.81
+        },
+        "capacity_error_median_percent": {
+          "runs": 1,
+          "median": 8.75,
+          "min": 8.75,
+          "max": 8.75
+        },
+        "capacity_error_p95_percent": {
+          "runs": 1,
+          "median": 12.96,
+          "min": 12.96,
+          "max": 12.96
+        },
+        "policy_changes": {
+          "runs": 1,
+          "median": 20,
+          "min": 20,
+          "max": 20
+        },
+        "policy_changes_per_minute": {
+          "runs": 1,
+          "median": 9.928,
+          "min": 9.928,
+          "max": 9.928
+        },
+        "safety_rejections": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 1,
+          "median": 0.982,
+          "min": 0.982,
+          "max": 0.982
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      }
+    },
+    "bottleneck_drop": {
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 1,
+          "median": 0.44,
+          "min": 0.44,
+          "max": 0.44
+        },
+        "added_delay_p95_ms": {
+          "runs": 1,
+          "median": 14.72,
+          "min": 14.72,
+          "max": 14.72
+        },
+        "jitter_median_ms": {
+          "runs": 1,
+          "median": 0.522,
+          "min": 0.522,
+          "max": 0.522
+        },
+        "loss_median_percent": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 1,
+          "median": 0.613,
+          "min": 0.613,
+          "max": 0.613
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 1,
+          "median": 194.7,
+          "min": 194.7,
+          "max": 194.7
+        },
+        "bulk_stalled_seconds": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 1,
+          "median": 0.023,
+          "min": 0.023,
+          "max": 0.023
+        },
+        "stream_fairness_jain": {
+          "runs": 1,
+          "median": 0.999,
+          "min": 0.999,
+          "max": 0.999
+        },
+        "recovery_seconds_after_drop": {
+          "runs": 1,
+          "median": 6.2,
+          "min": 6.2,
+          "max": 6.2
+        },
+        "bulk_share_percent": {
+          "runs": 1,
+          "median": 45.15,
+          "min": 45.15,
+          "max": 45.15
+        },
+        "capacity_error_median_percent": {
+          "runs": 1,
+          "median": 1.7,
+          "min": 1.7,
+          "max": 1.7
+        },
+        "capacity_error_p95_percent": {
+          "runs": 1,
+          "median": 38.55,
+          "min": 38.55,
+          "max": 38.55
+        },
+        "policy_changes": {
+          "runs": 1,
+          "median": 12,
+          "min": 12,
+          "max": 12
+        },
+        "policy_changes_per_minute": {
+          "runs": 1,
+          "median": 5.997,
+          "min": 5.997,
+          "max": 5.997
+        },
+        "safety_rejections": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 1,
+          "median": 0.661,
+          "min": 0.661,
+          "max": 0.661
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 1,
+          "median": 1.26,
+          "min": 1.26,
+          "max": 1.26
+        },
+        "added_delay_p95_ms": {
+          "runs": 1,
+          "median": 28.46,
+          "min": 28.46,
+          "max": 28.46
+        },
+        "jitter_median_ms": {
+          "runs": 1,
+          "median": 1.056,
+          "min": 1.056,
+          "max": 1.056
+        },
+        "loss_median_percent": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 1,
+          "median": 0.758,
+          "min": 0.758,
+          "max": 0.758
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 1,
+          "median": 178.9,
+          "min": 178.9,
+          "max": 178.9
+        },
+        "bulk_stalled_seconds": {
+          "runs": 1,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 1,
+          "median": 0.011,
+          "min": 0.011,
+          "max": 0.011
+        },
+        "stream_fairness_jain": {
+          "runs": 1,
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "recovery_seconds_after_drop": {
+          "runs": 1,
+          "median": 6.2,
+          "min": 6.2,
+          "max": 6.2
+        },
+        "bulk_share_percent": {
+          "runs": 1,
+          "median": 39.41,
+          "min": 39.41,
+          "max": 39.41
+        },
+        "capacity_error_median_percent": {
+          "runs": 1,
+          "median": 4.77,
+          "min": 4.77,
+          "max": 4.77
+        },
+        "capacity_error_p95_percent": {
+          "runs": 1,
+          "median": 46.06,
+          "min": 46.06,
+          "max": 46.06
+        },
+        "policy_changes": {
+          "runs": 1,
+          "median": 13,
+          "min": 13,
+          "max": 13
+        },
+        "policy_changes_per_minute": {
+          "runs": 1,
+          "median": 6.473,
+          "min": 6.473,
+          "max": 6.473
+        },
+        "safety_rejections": {
+          "runs": 1,
+          "median": 1,
+          "min": 1,
+          "max": 1
+        },
+        "rollbacks": {
+          "runs": 1,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 1,
+          "median": 0.782,
+          "min": 0.782,
+          "max": 0.782
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      }
+    }
+  },
+  "aa_noise": {
+    "iso_during_call": null,
+    "bottleneck_drop": null
+  },
+  "runs": [
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "experiment_id": "exp-0001",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 18.0,
+      "idle_baseline_min_ms": 18.1,
+      "added_delay_median_ms": 0.3099999999999987,
+      "added_delay_p95_ms": 6.009999999999998,
+      "jitter_median_ms": 0.3667,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 1.0984,
+      "bulk_transferred_megabytes": 513.4,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 0.0029,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 69.76,
+      "capacity_error_median_percent": 6.22,
+      "capacity_error_p95_percent": 6.22,
+      "policy_changes": 9,
+      "policy_changes_per_minute": 4.464,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.9101
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "experiment_id": "exp-0002",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 18.0,
+      "idle_baseline_min_ms": 18.1,
+      "added_delay_median_ms": 1.6600000000000001,
+      "added_delay_p95_ms": 15.54,
+      "jitter_median_ms": 1.3333,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.9911,
+      "bulk_transferred_megabytes": 817.9,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 0.0178,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 79.81,
+      "capacity_error_median_percent": 8.75,
+      "capacity_error_p95_percent": 12.96,
+      "policy_changes": 20,
+      "policy_changes_per_minute": 9.928,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.9819
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "experiment_id": "exp-0003",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 18.0,
+      "idle_baseline_min_ms": 18.1,
+      "added_delay_median_ms": 0.4399999999999977,
+      "added_delay_p95_ms": 14.719999999999999,
+      "jitter_median_ms": 0.5222,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.6129,
+      "bulk_transferred_megabytes": 194.7,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 0.0227,
+      "stream_fairness_jain": 0.999,
+      "recovery_seconds_after_drop": 6.2,
+      "bulk_share_percent": 45.15,
+      "capacity_error_median_percent": 1.7,
+      "capacity_error_p95_percent": 38.55,
+      "policy_changes": 12,
+      "policy_changes_per_minute": 5.997,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6609
+    },
+    {
+      "scenario_id": "bottleneck_drop",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "experiment_id": "exp-0004",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 18.0,
+      "idle_baseline_min_ms": 18.1,
+      "added_delay_median_ms": 1.259999999999998,
+      "added_delay_p95_ms": 28.46,
+      "jitter_median_ms": 1.0556,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.7579,
+      "bulk_transferred_megabytes": 178.9,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 0.0106,
+      "stream_fairness_jain": 0.9997,
+      "recovery_seconds_after_drop": 6.2,
+      "bulk_share_percent": 39.41,
+      "capacity_error_median_percent": 4.77,
+      "capacity_error_p95_percent": 46.06,
+      "policy_changes": 13,
+      "policy_changes_per_minute": 6.473,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.782
+    }
+  ],
+  "lab_marking": {
+    "method": "CONNECTION_MARK",
+    "evidence": "Agent started with QOSENSE_LAB_MARKING=CONNECTION_MARK; GET /health reported \"marking\": \"CONNECTION_MARK\" before the runs (8 Dec 2026, about 01:15 IST).",
+    "note": "Smoke test of the optional router-style marking: one seed per cell. Not part of the published comparison, which used the default port filters."
+  }
+}

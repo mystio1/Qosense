@@ -140,6 +140,17 @@ COLLAPSE_STEADY_FRACTION = 0.15
 # queue is known to have built; elsewhere it held delay above target longer.
 DRAINING_FRACTION = 0.9
 DRAINING_AFTER_COLLAPSE_SECONDS = 10.0
+# Backing off is a test: if the link's queue causes the delay, a lower rate
+# relieves it. In one laboratory run the estimate was cut from 54 to 9 Mbps on a
+# 100 Mbps link while delay stayed 20 to 77 ms; the provider's queue held 1 to
+# 6 ms throughout, so the delay was not the link's. Once the delivered rate is
+# below this fraction of where the delay episode began and delay is still at
+# least this fraction of its level then, the estimate is held, not cut again.
+UNRELIEVED_RATE_FRACTION = 0.5
+UNRELIEVED_DELAY_FRACTION = 0.5
+# The episode ends only after delay has stayed below the backoff threshold
+# this long; brief dips between bursts do not end it.
+EPISODE_END_LOW_DELAY_SECONDS = 5.0
 
 
 class CapacityEstimator:
@@ -167,6 +178,9 @@ class CapacityEstimator:
         self._pre_collapse_estimate_mbps: float | None = None
         self._peak_delay_since_collapse_ms = 0.0
         self._collapse_restored_at: datetime | None = None
+        self._episode_start_mbps: float | None = None
+        self._episode_delay_ms: float | None = None
+        self._low_delay_since: datetime | None = None
 
     def observe(
         self,
@@ -214,6 +228,14 @@ class CapacityEstimator:
 
         if added_delay_ms < SATURATION_ADDED_DELAY_MS:
             self._last_low_delay_at = now
+        if added_delay_ms < BACKOFF_DELAY_MS:
+            if self._low_delay_since is None:
+                self._low_delay_since = now
+            elif (now - self._low_delay_since).total_seconds() >= EPISODE_END_LOW_DELAY_SECONDS:
+                self._episode_start_mbps = None
+                self._episode_delay_ms = None
+        else:
+            self._low_delay_since = None
         if self._collapse_unconfirmed(added_delay_ms, now):
             assert self._pre_collapse_estimate_mbps is not None
             self._estimate_mbps = self._pre_collapse_estimate_mbps
@@ -251,12 +273,28 @@ class CapacityEstimator:
             self._last_backoff_at = now
             self._collapse_at = now
             self._delay_at_backoff_ms = added_delay_ms
+            self._episode_start_mbps = limit
+            self._episode_delay_ms = added_delay_ms
             self._last_valid_sample_at = now
             self._reason = "LINK_SLOWER_THAN_ESTIMATE_RESET_TO_DELIVERED_RATE"
             return self.current(now=now)
 
+        if self._backoff_unrelieved(served_mbps, added_delay_ms) and self._should_back_off(
+            served_mbps, added_delay_ms, shaped_total_mbps, now
+        ):
+            # Halving the delivered rate did not halve the delay: the delay is
+            # not this link's queue, and cutting further would only starve the
+            # household. Hold, and keep the estimate fresh so the policy can
+            # still be corrected (a stale estimate blocks every change).
+            self._last_valid_sample_at = now
+            self._reason = "DELAY_NOT_RELIEVED_BY_LOWER_RATE_HOLDING_ESTIMATE"
+            return self.current(now=now)
+
         if self._should_back_off(served_mbps, added_delay_ms, shaped_total_mbps, now):
             assert self._estimate_mbps is not None
+            if self._episode_start_mbps is None:
+                self._episode_start_mbps = served_mbps
+                self._episode_delay_ms = added_delay_ms
             # When queueing delay appears while this direction is busy, what
             # it is delivering is about what the link can carry. Back off from
             # that, and remember it as the limit, rather than from an estimate
@@ -396,6 +434,14 @@ class CapacityEstimator:
         return not (
             self._last_backoff_at is not None
             and (now - self._last_backoff_at).total_seconds() < BACKOFF_INTERVAL_SECONDS
+        )
+
+    def _backoff_unrelieved(self, served_mbps: float, added_delay_ms: float) -> bool:
+        if self._episode_start_mbps is None or self._episode_delay_ms is None:
+            return False
+        return (
+            served_mbps < self._episode_start_mbps * UNRELIEVED_RATE_FRACTION
+            and added_delay_ms >= self._episode_delay_ms * UNRELIEVED_DELAY_FRACTION
         )
 
     def _probe_due(self, now: datetime) -> bool:

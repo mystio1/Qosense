@@ -45,6 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import enforcement as enf
 from . import topology
 from .commands import COMMAND_LOG, resolve_executables
+from .marking import configured_marking
 from .runner import RUNNER
 from .safety import (
     SUPPORTED_CLASSES,
@@ -208,6 +209,8 @@ async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    # A mistyped marking setting stops the agent at start-up, not at the first policy.
+    configured_marking()
     app = FastAPI(
         lifespan=_lifespan,
         title="QoSense laboratory agent",
@@ -240,6 +243,9 @@ def create_app() -> FastAPI:
             "laboratory_built": lab["built"],
             "tooling": {name: name in executables for name in ("ip", "tc", "ping", "iperf3")},
             "supported_classes": list(SUPPORTED_CLASSES),
+            # How flows are put into classes: PORT_FILTER (default) or
+            # CONNECTION_MARK (router-style, set when the agent starts).
+            "marking": configured_marking(),
             "server_time": datetime.now(UTC).isoformat(),
         }
 

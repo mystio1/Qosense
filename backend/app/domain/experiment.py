@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field, model_validator
 
 from app.domain.enums import (
     CAKE_MODES,
+    LIVE_ONLY_SCENARIOS,
     DataMode,
     DeviceKind,
     Direction,
@@ -56,6 +58,9 @@ class FlowSpec(StrictModel):
     packet_bytes_jitter: float = Field(ge=0)
     burst_period_seconds: float | None = None
     burst_duty_cycle: float | None = Field(default=None, ge=0, le=1)
+    # IPv4 or IPv6, as the laboratory generator sends it. Shown in the
+    # interface; the controller's features do not depend on it.
+    address_family: Literal["IPv4", "IPv6"] = "IPv4"
 
 
 class ImpairmentStep(StrictModel):
@@ -88,6 +93,8 @@ class ScenarioDefinition(StrictModel):
     impairments: list[ImpairmentStep] = Field(default_factory=list)
     parameters: list[ParameterBound] = Field(default_factory=list)
     devices: list[tuple[str, str, DeviceKind]] = Field(default_factory=list)
+    # True when the scenario runs only in the laboratory (LIVE or REPLAY).
+    live_only: bool = False
 
 
 class ExperimentCreateRequest(StrictModel):
@@ -117,6 +124,12 @@ class ExperimentCreateRequest(StrictModel):
             raise ValueError("REPLAY needs the recording_id of a recorded run.")
         if self.data_mode is not DataMode.REPLAY and self.recording_id:
             raise ValueError("recording_id is only valid with the REPLAY data mode.")
+        if self.data_mode is DataMode.SIMULATION and self.scenario_id in LIVE_ONLY_SCENARIOS:
+            raise ValueError(
+                f"Scenario '{self.scenario_id}' runs only in the laboratory (LIVE). The "
+                "simulator has no address families, so a simulated run would be the "
+                "single-stack scenario under another name."
+            )
         if self.data_mode is DataMode.SIMULATION and self.mode in CAKE_MODES:
             raise ValueError(
                 f"{self.mode.value} runs only in the laboratory (LIVE). The simulator has "

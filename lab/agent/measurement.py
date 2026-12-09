@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from .commands import executable, in_namespace
+from .replay import Replay
 from .safety import (
     BURST_KBYTES,
     BURST_PERIOD_SECONDS,
@@ -46,8 +47,10 @@ from .safety import (
     NS_ISP,
     NS_WAN,
     RATE_MBPS,
+    WAN_ADDRESS,
     WRITE_BYTES,
     ValidationError,
+    validate_family,
     validate_port,
     validate_protocol,
 )
@@ -73,13 +76,19 @@ class Generator:
     direction: str
     process: subprocess.Popen[bytes] | None
     log_path: Path
+    # IPv4 or IPv6: which address the generator sends to.
+    family: str = "IPv4"
     # Set for a patterned flow: a loop of short transfers rather than one
     # continuous process. ``process`` is then the transfer currently running.
     supervisor: threading.Thread | None = None
     stop_event: threading.Event | None = None
+    # Set for a replayed packet trace, which measures what it receives itself.
+    replay: Replay | None = None
 
     @property
     def running(self) -> bool:
+        if self.replay is not None:
+            return self.replay.running
         if self.supervisor is not None:
             return self.supervisor.is_alive()
         return self.process is not None and self.process.poll() is None
@@ -87,6 +96,9 @@ class Generator:
     def stop(self) -> bool:
         """Stop this flow, including a patterned flow's loop. True if anything stopped."""
         stopped = False
+        if self.replay is not None:
+            stopped = self.replay.running
+            self.replay.stop()
         if self.stop_event is not None:
             self.stop_event.set()
         if self.process is not None and _terminate(self.process):
@@ -166,9 +178,12 @@ def ensure_server(port: int) -> None:
     existing = POOL.servers.get(checked)
     if existing is not None and existing.poll() is None:
         return
-    POOL.servers[checked] = _spawn(NS_WAN, ["iperf3", "--server", "--port", checked, "--daemon"])
-    # The daemon flag makes iperf3 fork and exit, so wait for the listener
-    # rather than for the process we started.
+    # In the foreground, not with --daemon: a daemon forks and its parent exits
+    # at once, so the agent could neither see that the server was running (and
+    # started another one every run) nor stop it. Each run then left its
+    # servers behind, about 1,500 after one 240-run batch.
+    POOL.servers[checked] = _spawn(NS_WAN, ["iperf3", "--server", "--port", checked])
+    # Give the listener a moment to bind before a client connects.
     time.sleep(0.25)
 
 
@@ -182,6 +197,7 @@ def start_flow(
     duration_seconds: float,
     rate_mbps: float | None = None,
     packet_bytes: int | None = None,
+    family: str = "IPv4",
 ) -> Generator:
     """Start one generated flow from the home namespace.
 
@@ -191,6 +207,7 @@ def start_flow(
     """
     checked_port = validate_port(port)
     checked_protocol = validate_protocol(protocol)
+    target = WAN_ADDRESS[validate_family(family)]
     duration = DURATION_SECONDS.validate(duration_seconds, "flow duration")
     if direction not in ("DOWNLOAD", "UPLOAD"):
         raise ValidationError("Flow direction must be DOWNLOAD or UPLOAD.")
@@ -207,7 +224,7 @@ def start_flow(
     # which is what lets throughput be read during the run instead of only
     # from a summary once it ends.
     argv: list[str] = [
-        "iperf3", "--client", IP_WAN, "--port", checked_port,
+        "iperf3", "--client", target, "--port", checked_port,
         "--time", f"{duration:.0f}", "--interval", "1", "--forceflush",
         "--logfile", str(log_path),
     ]
@@ -230,6 +247,7 @@ def start_flow(
         direction=direction,
         process=_spawn(NS_HOME, argv),
         log_path=log_path,
+        family=family,
     )
     POOL.flows.append(generator)
     logger.info("started generator %s on port %d (%s)", name, checked_port, direction)
@@ -247,6 +265,7 @@ def start_patterned_flow(
     burst_kbytes: float,
     write_bytes: int | None = None,
     no_delay: bool = False,
+    family: str = "IPv4",
 ) -> Generator:
     """Start a flow made of one bounded TCP transfer every period.
 
@@ -262,6 +281,7 @@ def start_patterned_flow(
     argument list, never a shell string.
     """
     checked_port = validate_port(port)
+    target = WAN_ADDRESS[validate_family(family)]
     duration = DURATION_SECONDS.validate(duration_seconds, "flow duration")
     period = BURST_PERIOD_SECONDS.validate(period_seconds, "burst period")
     burst = BURST_KBYTES.validate(burst_kbytes, "burst size")
@@ -277,7 +297,7 @@ def start_patterned_flow(
     log_path.unlink(missing_ok=True)
 
     argv: list[str] = [
-        "iperf3", "--client", IP_WAN, "--port", checked_port,
+        "iperf3", "--client", target, "--port", checked_port,
         "--bytes", f"{int(burst)}K", "--interval", "1", "--forceflush",
         "--logfile", str(log_path),
     ]
@@ -301,6 +321,7 @@ def start_patterned_flow(
         process=None,
         log_path=log_path,
         stop_event=stop_event,
+        family=family,
     )
 
     def loop() -> None:
@@ -328,6 +349,42 @@ def start_patterned_flow(
     return generator
 
 
+def start_replay_flow(
+    *,
+    name: str,
+    port: int,
+    trace_id: str,
+    traffic_class: str,
+    direction: str,
+    duration_seconds: float,
+    pace_mbps: float,
+    family: str = "IPv4",
+) -> Generator:
+    """Replay one direction of a predefined real packet trace; see :mod:`agent.replay`."""
+    duration = DURATION_SECONDS.validate(duration_seconds, "flow duration")
+    if len(POOL.flows) >= MAX_GENERATORS:
+        raise ValidationError(f"At most {MAX_GENERATORS} generators may run at once.")
+    replay = Replay(
+        trace_id=trace_id, port=port, duration_seconds=duration,
+        direction=direction, pace_mbps=pace_mbps, family=family,
+    )
+    generator = Generator(
+        name=name,
+        port=replay.port,
+        protocol="UDP",
+        traffic_class=traffic_class,
+        direction=replay.direction,
+        process=None,
+        log_path=LOG_DIRECTORY / f"{name}-{replay.port}.log",
+        family=replay.family,
+        replay=replay,
+    )
+    POOL.flows.append(generator)
+    replay.start()
+    logger.info("started replay %s of trace %s on port %d", name, trace_id, replay.port)
+    return generator
+
+
 def stop_generators() -> int:
     return POOL.stop_all()
 
@@ -340,6 +397,7 @@ def active_generators() -> list[dict[str, Any]]:
             "protocol": g.protocol,
             "traffic_class": g.traffic_class,
             "direction": g.direction,
+            "address_family": g.family,
             "running": g.running,
         }
         for g in POOL.flows
@@ -600,7 +658,11 @@ def flow_rates() -> dict[str, dict[str, Any]]:
     """Measured throughput per generated flow, from its own interval reports."""
     rates: dict[str, dict[str, Any]] = {}
     for generator in POOL.flows:
-        interval = _last_interval(generator.log_path)
+        interval = (
+            generator.replay.last_interval()
+            if generator.replay is not None
+            else _last_interval(generator.log_path)
+        )
         rates[generator.name] = {
             "port": generator.port,
             "protocol": generator.protocol,
@@ -816,8 +878,15 @@ def _empty_probe(reason: str) -> dict[str, Any]:
 #
 # Each flow's filter gets its own preference derived from its port, so a
 # counter can be matched back to its flow without parsing match patterns.
+# Every flow is counted in both address families: an IPv4 filter at that
+# preference and an IPv6 filter at the same preference plus
+# ``IPV6_PREFERENCE_OFFSET`` (traffic control keeps one protocol per
+# preference). The flow's figures are the sum of the two.
 
 COUNTER_PREFERENCE_BASE = 5000
+IPV6_PREFERENCE_OFFSET = 400
+# (tc protocol, u32 selector, preference offset) per family.
+COUNTER_FAMILIES = (("ip", "ip", 0), ("ipv6", "ip6", IPV6_PREFERENCE_OFFSET))
 _COUNTER_INSTALLED: list[dict[str, Any]] = []
 _LAST_FLOW_COUNTERS: dict[int, tuple[float, int, int]] = {}
 
@@ -853,17 +922,19 @@ def install_flow_counters(flows: list[dict[str, Any]]) -> int:
         hook = "egress" if download else "ingress"
         selector = "sport" if download else "dport"
 
-        in_namespace(
-            NS_GATEWAY,
-            [
-                "tc", "filter", "add", "dev", IF_GW_LAN, hook,
-                "protocol", "ip", "prio", str(counter_preference(port)), "u32",
-                "match", "ip", "protocol", str(PROTOCOL_NUMBERS[protocol]), "0xff",
-                "match", "ip", selector, str(port), "0xffff",
-                "action", "gact", "pass",
-            ],
-            check=False,
-        )
+        for tc_protocol, header, offset in COUNTER_FAMILIES:
+            in_namespace(
+                NS_GATEWAY,
+                [
+                    "tc", "filter", "add", "dev", IF_GW_LAN, hook,
+                    "protocol", tc_protocol,
+                    "prio", str(counter_preference(port) + offset), "u32",
+                    "match", header, "protocol", str(PROTOCOL_NUMBERS[protocol]), "0xff",
+                    "match", header, selector, str(port), "0xffff",
+                    "action", "gact", "pass",
+                ],
+                check=False,
+            )
         _COUNTER_INSTALLED.append(
             {
                 "port": port,
@@ -880,7 +951,7 @@ def install_flow_counters(flows: list[dict[str, Any]]) -> int:
     return installed
 
 
-_FILTER_PREF = re.compile(r"filter protocol ip pref (?P<pref>\d+) u32")
+_FILTER_PREF = re.compile(r"filter protocol (?:ip|ipv6) pref (?P<pref>\d+) u32")
 _FILTER_SENT = re.compile(r"Sent (?P<bytes>\d+) bytes (?P<packets>\d+) pkt")
 
 
@@ -926,10 +997,14 @@ def flow_counters() -> dict[str, dict[str, Any]]:
     for entry in _COUNTER_INSTALLED:
         port = int(entry["port"])
         pref = counter_preference(port)
-        reading = readings.get(str(entry["hook"]), {}).get(pref)
-        if reading is None:
+        hook_readings = readings.get(str(entry["hook"]), {})
+        reading = hook_readings.get(pref)
+        reading6 = hook_readings.get(pref + IPV6_PREFERENCE_OFFSET)
+        if reading is None and reading6 is None:
             continue
-        total_bytes, total_packets = reading
+        bytes4, packets4 = reading or (0, 0)
+        bytes6, packets6 = reading6 or (0, 0)
+        total_bytes, total_packets = bytes4 + bytes6, packets4 + packets6
 
         throughput_mbps: float | None = None
         packets_per_second: float | None = None
@@ -955,5 +1030,20 @@ def flow_counters() -> dict[str, dict[str, Any]]:
             "mean_packet_bytes": (
                 round(total_bytes / total_packets, 2) if total_packets else None
             ),
+            # Which family carried the flow, read from the kernel's counters.
+            "ipv4_bytes": bytes4,
+            "ipv6_bytes": bytes6,
+            "address_family": _family_seen(bytes4, bytes6),
         }
     return result
+
+
+def _family_seen(bytes4: int, bytes6: int) -> str | None:
+    """The family a flow's bytes went over: ``IPv4``, ``IPv6``, both, or none yet."""
+    if bytes4 and bytes6:
+        return "IPv4+IPv6"
+    if bytes6:
+        return "IPv6"
+    if bytes4:
+        return "IPv4"
+    return None

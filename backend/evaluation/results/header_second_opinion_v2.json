@@ -1,0 +1,78 @@
+{
+  "experiment": "Packet-header second opinion, round 2 (clean labels, shipped Model 1)",
+  "generated_at": "2026-12-07T21:08:43.118108+00:00",
+  "data_mode": "REPLAY",
+  "dataset": "Encrypted VPN dataset (Naas and Fesl 2023, CC BY 4.0), recordings without a VPN",
+  "model_1_version": "model1-window-lgbm-v2-9484c703",
+  "unsure_below": 0.45,
+  "first_packets": 20,
+  "connections_per_class": {
+    "INTERACTIVE": 8,
+    "STREAMING_LIKE": 45,
+    "WEB_VOICE": 1500
+  },
+  "model_1_unsure_share": 0.0891,
+  "model_1_as_shipped": {
+    "windows": 8051,
+    "accuracy": 0.1664,
+    "macro_f1_present_classes": 0.1596,
+    "recall": {
+      "INTERACTIVE": 0.2336,
+      "STREAMING_LIKE": 0.8237,
+      "WEB_VOICE": 0.0824
+    }
+  },
+  "model_1_top_class_even_when_unsure": {
+    "windows": 8051,
+    "accuracy": 0.1738,
+    "macro_f1_present_classes": 0.1579,
+    "recall": {
+      "INTERACTIVE": 0.2599,
+      "STREAMING_LIKE": 0.8402,
+      "WEB_VOICE": 0.0877
+    }
+  },
+  "hybrid_second_opinion_when_unsure": {
+    "windows": 8051,
+    "accuracy": 0.2472,
+    "macro_f1_present_classes": 0.2075,
+    "recall": {
+      "INTERACTIVE": 0.2336,
+      "STREAMING_LIKE": 0.8273,
+      "WEB_VOICE": 0.1762
+    }
+  },
+  "headers_on_every_window": {
+    "windows": 8051,
+    "accuracy": 0.9297,
+    "macro_f1_present_classes": 0.5932,
+    "recall": {
+      "INTERACTIVE": 0.0,
+      "STREAMING_LIKE": 0.6968,
+      "WEB_VOICE": 0.9994
+    }
+  },
+  "on_unsure_windows": {
+    "model_1_top_class": {
+      "windows": 717,
+      "accuracy": 0.0823,
+      "macro_f1_present_classes": 0.0757,
+      "recall": {
+        "INTERACTIVE": 0.2286,
+        "STREAMING_LIKE": 0.4118,
+        "WEB_VOICE": 0.0571
+      }
+    },
+    "second_opinion": {
+      "windows": 717,
+      "accuracy": 0.9066,
+      "macro_f1_present_classes": 0.3696,
+      "recall": {
+        "INTERACTIVE": 0.0,
+        "STREAMING_LIKE": 0.0882,
+        "WEB_VOICE": 0.9985
+      }
+    }
+  },
+  "caveat": "Each application is one recording session, so the second opinion's cross-validation can be optimistic; Model 1 never saw these recordings."
+}

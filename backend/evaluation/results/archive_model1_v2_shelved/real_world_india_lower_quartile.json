@@ -1,0 +1,821 @@
+{
+  "data_mode": "LIVE",
+  "generated_at": "2026-12-08T21:22:38+00:00",
+  "repeats_requested": 3,
+  "controller_code": {
+    "app/config.py": "4c9fc1b42baafe067e1285c9c57f99096af1d67d0ddb14e2557cd75efe7541b6",
+    "app/control/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/control/capacity.py": "d95c7e54cbd3dbfaed7d75a3971d09c1093547a8e2a305b4935f626a1f18b847",
+    "app/control/classifier.py": "d17ea7c26c8581e9ffa161178486d1d8491b74afaa113066c5a49977e3ac0eb2",
+    "app/control/congestion.py": "867324150e1e30715d2f1940801f74b37550a0ea48a3b66ec7dc6dddec42646e",
+    "app/control/enforcement.py": "e6b1759db7e16d2cad6d7c30cf638b9cd2ca7eec4453f847d39a21b24bd1dfcf",
+    "app/control/intent.py": "1123ec24666cd5c69f898f0a986500fab86b6cfd0f6cde245c45bc5a3567b5a9",
+    "app/control/lab_enforcer.py": "4377754cb268f710611beb5daf01bd24a3f6eca1bde0d9e738fd565f053e3791",
+    "app/control/observer.py": "6c31e21498a444b9b76386f19ffcb86528b3b22fbf6a946ee25dc4275bd5f1ea",
+    "app/control/policy_engine.py": "825a5c8d472371fe14227993db7e7457ca2bb0b977a67717b0b20390e7c642d2",
+    "app/control/safety_guard.py": "ecc04b54d3bb108bfd8fcd96e4305bb409a40358138325c2dd6c8dddd90975fc",
+    "app/control/verification.py": "0ec2241b5237aa15c75dab3344204a47bd3a49c6bd5df532d3a8c38343ec86d1",
+    "app/lab/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/lab/client.py": "e6eb2087ae9ffd18c1b70852b1dec448efba94cd5b9d7b4ca8ba700b29794632",
+    "app/lab/source.py": "588199f75ca61616b682e6dbf5ada6c157729ea251fc4d0aa024f5130b4bba6a",
+    "app/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app/models/registry.py": "5598a4de17df3d0ecb0d8f5c09878236598dadf2a27f87aa8107a0fc731d3c8f",
+    "app/models/window_features.py": "40b28f3bb88da271fa19eab855cb0251efecd8e3f14a7b0ac2ce6d89bf52b31f",
+    "app/runtime/experiment.py": "730b0a80ccbd7a116936914e70562b43040252f1aaaf203b31e5669d237d00ce",
+    "app/simulation/engine.py": "29ecd8b817bb64ab2445d3e239abe43e71855e6118fd589b3958855f9a2cf094"
+  },
+  "link_profile": {
+    "label": "Slower Indian connection (M-Lab lower quarter, Oct 2026)",
+    "parameters": {
+      "bottleneck_download_mbps": 8.3,
+      "bottleneck_upload_mbps": 2.0,
+      "base_rtt_ms": 45.2
+    },
+    "source_values": {
+      "download_p25_mbps": 8.2701,
+      "upload_p25_mbps": 0.6262,
+      "latency_p25_ms": 45.228
+    },
+    "adjustments": [
+      "Upload raised from 0.63 to 2.0 Mbps, the laboratory's minimum: the scenario's video call alone sends 1.6 Mbps upward, so 0.63 Mbps could not carry it under any policy."
+    ],
+    "source": {
+      "dataset": "Measurement Lab (M-Lab) NDT monthly statistics, downloads_by_country and uploads_by_country",
+      "period": "October 2026 (2026-10-01 to 2026-11-01, UTC)",
+      "country": "India (IN)",
+      "download_tests": 27788841,
+      "upload_tests": 17437514,
+      "licence": "CC0 1.0 Universal (no rights reserved)",
+      "url": "https://www.measurementlab.net/data/monthly-stats",
+      "citation": "The M-Lab Monthly Stats, 2009-01-01-present. https://measurementlab.net/data/monthly-stats/",
+      "files": [
+        "https://storage.googleapis.com/mlab-sandbox-iqb-us-central1/cache/v1/20261001T000000Z/20261101T000000Z/downloads_by_country/data.parquet",
+        "https://storage.googleapis.com/mlab-sandbox-iqb-us-central1/cache/v1/20261001T000000Z/20261101T000000Z/uploads_by_country/data.parquet"
+      ],
+      "caveats": [
+        "NDT tests are run by anyone who opens a speed test, on any access network, so the figures mix home broadband with mobile connections.",
+        "NDT latency is the minimum round-trip time seen during the test, used here as the link's base round-trip time.",
+        "The provider's buffer size is not published; the laboratory default (900 packets) is kept."
+      ]
+    }
+  },
+  "summary": {
+    "iso_during_call": {
+      "NO_QOS": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1649.225,
+          "min": 1624.2,
+          "max": 1668.644
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 2093.933,
+          "min": 2092.7,
+          "max": 2144.7
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 29.222,
+          "min": 24.857,
+          "max": 32.5
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 14.286,
+          "min": 11.111,
+          "max": 18.182
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.076,
+          "min": 0.076,
+          "max": 0.085
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 34.9,
+          "min": 32.2,
+          "max": 36.2
+        },
+        "bulk_stalled_seconds": {
+          "runs": 3,
+          "median": 3.0,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 3,
+          "median": 2.051,
+          "min": 1.855,
+          "max": 2.211
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 3,
+          "median": 27.35,
+          "min": 25.72,
+          "max": 28.09
+        },
+        "capacity_error_median_percent": null,
+        "capacity_error_p95_percent": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "policy_changes_per_minute": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": null,
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      },
+      "FIXED_SHAPING": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 364.8,
+          "min": 321.1,
+          "max": 375.2
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 671.8,
+          "min": 624.0,
+          "max": 680.422
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 10.96,
+          "min": 10.889,
+          "max": 11.6
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.195,
+          "min": 0.193,
+          "max": 0.2
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 24.0,
+          "min": 23.6,
+          "max": 24.4
+        },
+        "bulk_stalled_seconds": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 3,
+          "median": 6.317,
+          "min": 6.268,
+          "max": 6.487
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 3,
+          "median": 18.05,
+          "min": 17.74,
+          "max": 18.35
+        },
+        "capacity_error_median_percent": null,
+        "capacity_error_p95_percent": null,
+        "policy_changes": {
+          "runs": 3,
+          "median": 1,
+          "min": 1,
+          "max": 1
+        },
+        "policy_changes_per_minute": {
+          "runs": 3,
+          "median": 0.497,
+          "min": 0.497,
+          "max": 0.497
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": null,
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      },
+      "TRADITIONAL_ADAPTIVE": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1675.343,
+          "min": 1630.2,
+          "max": 1676.771
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 1734.45,
+          "min": 1682.533,
+          "max": 1773.533
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 21.286,
+          "min": 18.75,
+          "max": 40.0
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 20.0,
+          "min": 12.5,
+          "max": 25.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.019,
+          "min": 0.015,
+          "max": 0.024
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 1.2,
+          "min": 0.5,
+          "max": 1.4
+        },
+        "bulk_stalled_seconds": {
+          "runs": 3,
+          "median": 30.0,
+          "min": 20.0,
+          "max": 61.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 3,
+          "median": 2.967,
+          "min": 2.62,
+          "max": 3.047
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 3,
+          "median": 1.47,
+          "min": 0.63,
+          "max": 1.6
+        },
+        "capacity_error_median_percent": {
+          "runs": 3,
+          "median": 46.35,
+          "min": 45.95,
+          "max": 46.84
+        },
+        "capacity_error_p95_percent": {
+          "runs": 3,
+          "median": 48.22,
+          "min": 47.31,
+          "max": 48.28
+        },
+        "policy_changes": {
+          "runs": 3,
+          "median": 14,
+          "min": 13,
+          "max": 18
+        },
+        "policy_changes_per_minute": {
+          "runs": 3,
+          "median": 6.997,
+          "min": 6.454,
+          "max": 8.996
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 1,
+          "min": 1,
+          "max": 1
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.709,
+          "min": 0.694,
+          "max": 0.724
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      },
+      "CLASSIFIER_ONLY": {
+        "added_delay_median_ms": {
+          "runs": 3,
+          "median": 1665.033,
+          "min": 1611.486,
+          "max": 1669.033
+        },
+        "added_delay_p95_ms": {
+          "runs": 3,
+          "median": 1686.95,
+          "min": 1646.533,
+          "max": 1687.2
+        },
+        "jitter_median_ms": {
+          "runs": 3,
+          "median": 4.5,
+          "min": 4.4,
+          "max": 4.75
+        },
+        "loss_median_percent": {
+          "runs": 3,
+          "median": 20.0,
+          "min": 12.5,
+          "max": 20.0
+        },
+        "streaming_delivery": {
+          "runs": 3,
+          "median": 0.018,
+          "min": 0.009,
+          "max": 0.022
+        },
+        "bulk_transferred_megabytes": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.4
+        },
+        "bulk_stalled_seconds": {
+          "runs": 1,
+          "median": 57.0,
+          "min": 57.0,
+          "max": 57.0
+        },
+        "delay_sensitive_loss_percent": {
+          "runs": 3,
+          "median": 2.868,
+          "min": 2.671,
+          "max": 2.909
+        },
+        "stream_fairness_jain": null,
+        "recovery_seconds_after_drop": null,
+        "bulk_share_percent": {
+          "runs": 3,
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.47
+        },
+        "capacity_error_median_percent": {
+          "runs": 3,
+          "median": 47.69,
+          "min": 46.94,
+          "max": 48.93
+        },
+        "capacity_error_p95_percent": {
+          "runs": 3,
+          "median": 49.58,
+          "min": 49.28,
+          "max": 49.67
+        },
+        "policy_changes": {
+          "runs": 3,
+          "median": 17,
+          "min": 16,
+          "max": 18
+        },
+        "policy_changes_per_minute": {
+          "runs": 3,
+          "median": 8.47,
+          "min": 7.996,
+          "max": 8.929
+        },
+        "safety_rejections": {
+          "runs": 3,
+          "median": 1,
+          "min": 0,
+          "max": 1
+        },
+        "rollbacks": {
+          "runs": 3,
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "classification_accuracy": {
+          "runs": 3,
+          "median": 0.731,
+          "min": 0.682,
+          "max": 0.749
+        },
+        "excluded_runs": 0,
+        "not_recovered_runs": 0
+      }
+    }
+  },
+  "aa_noise": {
+    "iso_during_call": null
+  },
+  "runs": [
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2000,
+      "experiment_id": "exp-0001",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1668.6444000000001,
+      "added_delay_p95_ms": 2092.7,
+      "jitter_median_ms": 24.8571,
+      "loss_median_percent": 18.1818,
+      "streaming_delivery": 0.0761,
+      "bulk_transferred_megabytes": 34.9,
+      "bulk_stalled_seconds": 2.0,
+      "delay_sensitive_loss_percent": 1.8545,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 27.35,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 0,
+      "policy_changes_per_minute": 0.0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "FIXED_SHAPING",
+      "seed": 2000,
+      "experiment_id": "exp-0002",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 375.2,
+      "added_delay_p95_ms": 671.8000000000001,
+      "jitter_median_ms": 11.6,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.1931,
+      "bulk_transferred_megabytes": 24.4,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 6.2678,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 18.35,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 1,
+      "policy_changes_per_minute": 0.497,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2000,
+      "experiment_id": "exp-0003",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1676.7714,
+      "added_delay_p95_ms": 1773.5333,
+      "jitter_median_ms": 21.2857,
+      "loss_median_percent": 25.0,
+      "streaming_delivery": 0.0241,
+      "bulk_transferred_megabytes": 0.5,
+      "bulk_stalled_seconds": 61.0,
+      "delay_sensitive_loss_percent": 3.0471,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 0.63,
+      "capacity_error_median_percent": 46.84,
+      "capacity_error_p95_percent": 48.28,
+      "policy_changes": 18,
+      "policy_changes_per_minute": 8.996,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6935,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2000,
+      "experiment_id": "exp-0004",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1665.0333,
+      "added_delay_p95_ms": 1686.95,
+      "jitter_median_ms": 4.4,
+      "loss_median_percent": 20.0,
+      "streaming_delivery": 0.0183,
+      "bulk_transferred_megabytes": 0.0,
+      "bulk_stalled_seconds": null,
+      "delay_sensitive_loss_percent": 2.9094,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 0.0,
+      "capacity_error_median_percent": 47.69,
+      "capacity_error_p95_percent": 49.28,
+      "policy_changes": 17,
+      "policy_changes_per_minute": 8.47,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7307,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2001,
+      "experiment_id": "exp-0005",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1624.2,
+      "added_delay_p95_ms": 2144.7,
+      "jitter_median_ms": 32.5,
+      "loss_median_percent": 14.2857,
+      "streaming_delivery": 0.085,
+      "bulk_transferred_megabytes": 32.2,
+      "bulk_stalled_seconds": 3.0,
+      "delay_sensitive_loss_percent": 2.211,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 25.72,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 0,
+      "policy_changes_per_minute": 0.0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "FIXED_SHAPING",
+      "seed": 2001,
+      "experiment_id": "exp-0006",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 364.8,
+      "added_delay_p95_ms": 680.4222000000001,
+      "jitter_median_ms": 10.8889,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.1954,
+      "bulk_transferred_megabytes": 24.0,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 6.3175,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 18.05,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 1,
+      "policy_changes_per_minute": 0.497,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2001,
+      "experiment_id": "exp-0007",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1675.3429,
+      "added_delay_p95_ms": 1734.45,
+      "jitter_median_ms": 18.75,
+      "loss_median_percent": 20.0,
+      "streaming_delivery": 0.0153,
+      "bulk_transferred_megabytes": 1.2,
+      "bulk_stalled_seconds": 30.0,
+      "delay_sensitive_loss_percent": 2.9673,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 1.47,
+      "capacity_error_median_percent": 46.35,
+      "capacity_error_p95_percent": 48.22,
+      "policy_changes": 14,
+      "policy_changes_per_minute": 6.997,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7235,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2001,
+      "experiment_id": "exp-0008",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1611.4857,
+      "added_delay_p95_ms": 1646.5333,
+      "jitter_median_ms": 4.75,
+      "loss_median_percent": 12.5,
+      "streaming_delivery": 0.022,
+      "bulk_transferred_megabytes": 0.0,
+      "bulk_stalled_seconds": null,
+      "delay_sensitive_loss_percent": 2.8684,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 0.0,
+      "capacity_error_median_percent": 46.94,
+      "capacity_error_p95_percent": 49.67,
+      "policy_changes": 16,
+      "policy_changes_per_minute": 7.996,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": 0.6822,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "NO_QOS",
+      "seed": 2002,
+      "experiment_id": "exp-0009",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.9,
+      "added_delay_median_ms": 1649.225,
+      "added_delay_p95_ms": 2093.9332999999997,
+      "jitter_median_ms": 29.2222,
+      "loss_median_percent": 11.1111,
+      "streaming_delivery": 0.076,
+      "bulk_transferred_megabytes": 36.2,
+      "bulk_stalled_seconds": 3.0,
+      "delay_sensitive_loss_percent": 2.0507,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 28.09,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 0,
+      "policy_changes_per_minute": 0.0,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "FIXED_SHAPING",
+      "seed": 2002,
+      "experiment_id": "exp-0010",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 321.09999999999997,
+      "added_delay_p95_ms": 624.0,
+      "jitter_median_ms": 10.96,
+      "loss_median_percent": 0.0,
+      "streaming_delivery": 0.2,
+      "bulk_transferred_megabytes": 23.6,
+      "bulk_stalled_seconds": 0.0,
+      "delay_sensitive_loss_percent": 6.487,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 17.74,
+      "capacity_error_median_percent": null,
+      "capacity_error_p95_percent": null,
+      "policy_changes": 1,
+      "policy_changes_per_minute": 0.497,
+      "safety_rejections": 0,
+      "rollbacks": 0,
+      "classification_accuracy": null,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "TRADITIONAL_ADAPTIVE",
+      "seed": 2002,
+      "experiment_id": "exp-0011",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 0,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1630.2,
+      "added_delay_p95_ms": 1682.5333,
+      "jitter_median_ms": 40.0,
+      "loss_median_percent": 12.5,
+      "streaming_delivery": 0.0195,
+      "bulk_transferred_megabytes": 1.4,
+      "bulk_stalled_seconds": 20.0,
+      "delay_sensitive_loss_percent": 2.6204,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 1.6,
+      "capacity_error_median_percent": 45.95,
+      "capacity_error_p95_percent": 47.31,
+      "policy_changes": 13,
+      "policy_changes_per_minute": 6.454,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7088,
+      "link_profile": "india_lower_quartile"
+    },
+    {
+      "scenario_id": "iso_during_call",
+      "mode": "CLASSIFIER_ONLY",
+      "seed": 2002,
+      "experiment_id": "exp-0012",
+      "status": "COMPLETED",
+      "invalid_reasons": [],
+      "invalid_ticks": 1,
+      "watchdog_recoveries": 0,
+      "base_rtt_ms": 45.2,
+      "idle_baseline_min_ms": 45.8,
+      "added_delay_median_ms": 1669.0333,
+      "added_delay_p95_ms": 1687.2,
+      "jitter_median_ms": 4.5,
+      "loss_median_percent": 20.0,
+      "streaming_delivery": 0.0086,
+      "bulk_transferred_megabytes": 0.4,
+      "bulk_stalled_seconds": 57.0,
+      "delay_sensitive_loss_percent": 2.6714,
+      "stream_fairness_jain": null,
+      "recovery_seconds_after_drop": null,
+      "bulk_share_percent": 0.47,
+      "capacity_error_median_percent": 48.93,
+      "capacity_error_p95_percent": 49.58,
+      "policy_changes": 18,
+      "policy_changes_per_minute": 8.929,
+      "safety_rejections": 1,
+      "rollbacks": 0,
+      "classification_accuracy": 0.7493,
+      "link_profile": "india_lower_quartile"
+    }
+  ]
+}

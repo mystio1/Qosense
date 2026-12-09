@@ -25,7 +25,7 @@ labels do not yet give uniformly better QoS: see `docs/RESULTS.md`. See
 [Honest status](#honest-status) and `docs/MODEL_1_REPORT.md`.
 
 **Model 2 status.** A LightGBM congestion predictor trained on 105 laboratory
-runs passed its offline tests (`docs/MODEL_2_REPORT.md`). In the 36-run
+runs passed its offline tests (`docs/MODEL_2_REPORT.md`). In the 10-seed
 laboratory comparison, Mode 4 (Models 1 + 2) did not beat Mode 3 on the
 worst-moment delay of calls and games, so by the rule agreed beforehand
 QoSense ships Mode 3. Mode 4 stays selectable and replayable, labelled with
@@ -223,6 +223,10 @@ anyone.
 | Dashboard, 3D scene, eight pages | Implemented and tested | `frontend/src/test/` |
 | `LIVE` data mode | Implemented | offered only when an agent is reachable and enabled |
 | `REPLAY` data mode | Implemented and tested | plays back a recorded LIVE run, read-only; `tests/test_replay.py` |
+| Real-world conditions (4G traces, M-Lab India, FCC US DSL, recorded app traffic) | Measured LIVE, 72 runs | `docs/RESULTS.md` (real-world section), `backend/tests/test_real_world_links.py`, `lab/tests/test_packet_replay.py` |
+| Voice call quality (MOS, ITU-T G.107 E-model) | Implemented and tested; computed for every LIVE run | `backend/evaluation/mos.py`, `tests/test_mos.py` |
+| Router-style marking (nftables connection marks + `tc` `fw` filters) | Implemented and tested; optional, off by default | `lab/agent/marking.py`, `lab/tests/test_marking.py`, `backend/evaluation/results/marking_smoke.json` |
+| Packet-header second opinion, Model 1 version 2, capacity-estimator floor | Tested, **not shipped**: none improved on the shipped version | `docs/IMPLEMENTATION_STATUS.md` |
 
 Every claim and target in the Round 1 submission is checked against the
 prototype in [docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md),
@@ -274,15 +278,15 @@ queue, which it can. Reproduce with
 fixed CAKE, CAKE + cake-autorate) × 10 seeds, plus 30 repeat runs that measure
 the testbed's own noise. Medians and ranges are in
 [docs/RESULTS.md](docs/RESULTS.md), generated from the result files; 135 paired
-simulation runs are there too. Every QoS arm cuts added delay by more than 97%
-against no QoS on a steady link. On a steady link, fixed CAKE and fixed
+simulation runs are there too. Every QoS arm cuts median added delay by more
+than 95% against no QoS on a steady link. On a steady link, fixed CAKE and fixed
 FQ-CoDel have the lowest 95th-percentile delay; they never recover from the
 100 to 20 Mbps drop, while QoSense recovers in every run (about 6 s, 95th
-percentile 26 ms, against 104 ms for CAKE + cake-autorate). Model 1 classifies
-far better than the rules (98% / 84% / 64% against 80% / 68% / 38%), but **it
+percentile 24.5 ms, against 104 ms for CAKE + cake-autorate). Model 1 classifies
+far better than the rules (98% / 75% / 63% against 86% / 68% / 38%), but **it
 does not lower delay**: the rules had the lower 95th percentile on the
 disc-image download and after the drop. Re-adapting within 5 s of a speed drop
-is just missed (5.6–6.0 s). Each result file records the controller code it
+is just missed (5.7–6.0 s). Each result file records the controller code it
 measured, and [docs/ROUND1_CLAIMS_CHECK.md](docs/ROUND1_CLAIMS_CHECK.md)
 computes every verdict from it.
 

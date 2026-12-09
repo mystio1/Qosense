@@ -218,6 +218,18 @@ Already covered by our plan or already done:
 24. **Distinguishing subtitle**: another project in this competition is also called "QoSense", so the deck, video and dashboard carry a subtitle that keeps the two apart.
 25. **Date check**: a third-party listing gives 13 December 2026 for the next round. Confirm it on the official portal.
 
+### Added 7 to 9 December 2026
+
+| Item | Round | Status |
+|---|---|---|
+| Real-world conditions: 4G traces, M-Lab India (median and lower quarter), FCC US DSL, recorded real app traffic | Round 2 | **Done**: 72 LIVE runs, in `docs/RESULTS.md` and on the Results page |
+| Voice call quality score (MOS, ITU-T G.107 E-model) next to Quality of Outcome | Round 2 | **Done**: computed for every LIVE run |
+| Router-style marking (nftables connection marks, `tc` `fw` filters) | Round 2 | **Done as an optional lab setting**, off by default; kernel tests and a 4-run LIVE smoke test pass; side-by-side comparison with port filters left for the finals |
+| IPv6 (dual-stack laboratory) | Round 2 | **Done**: same delay results on IPv4 and dual-stack |
+| Packet-header second opinion for `UNKNOWN` traffic | Round 2 | **Tested offline, not shipped**: no reliable gain |
+| Model 1 retrained with real recorded traffic (version 2); capacity-estimator floor | Round 2 | **Tested LIVE, not shipped**: the 7 December version stayed better in the laboratory |
+| Final LIVE results on the shipped code | Round 2 | **Done**: the published results' code fingerprint matches the shipped controller |
+
 ## Mapping implementation phases to competition rounds
 
 | Existing implementation phase | Main contents | Round allocation |

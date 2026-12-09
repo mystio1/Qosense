@@ -56,13 +56,18 @@ class SafetyGuard:
         tightening: bool = False,
         prediction: CongestionPrediction | None = None,
         preemptive_switches_last_minute: int = 0,
+        installed_total_mbps: float | None = None,
     ) -> SafetyCheckResult:
         now = now or datetime.now(UTC)
         checks: list[SafetyCheck] = []
 
         checks.append(self._check_profile_known(proposal))
         checks.append(self._check_measurements_fresh(measurement_age_seconds))
-        checks.append(self._check_capacity_fresh(capacity, proposal, is_policy_change))
+        checks.append(
+            self._check_capacity_fresh(
+                capacity, proposal, is_policy_change, installed_total_mbps
+            )
+        )
         checks.append(self._check_total_allocation(proposal, capacity))
         checks.append(self._check_floors(proposal))
         checks.append(self._check_bulk_minimum_service(proposal, bulk_demand_mbps))
@@ -127,6 +132,7 @@ class SafetyGuard:
         capacity: CapacityEstimate,
         proposal: PolicyProposal,
         is_policy_change: bool = True,
+        installed_total_mbps: float | None = None,
     ) -> SafetyCheck:
         if proposal.profile is PolicyProfile.KEEP_CURRENT or not is_policy_change:
             # Nothing is installed by a proposal that does not change the
@@ -142,6 +148,31 @@ class SafetyGuard:
             DataQuality.GOOD,
             DataQuality.LOW_CONFIDENCE,
         )
+        basis = proposal.based_on_capacity_mbps
+        if (
+            not ok
+            and capacity.quality is DataQuality.STALE
+            and capacity.usable_capacity_mbps is not None
+            and basis is not None
+            and installed_total_mbps is not None
+            and basis <= installed_total_mbps + 1e-6
+        ):
+            # Limiting one class can leave the link too lightly used to
+            # measure, so the estimate goes stale while the policy works. If a
+            # stale estimate also blocked re-applying within the installed
+            # total, a flow placed in the wrong class could never be moved: a
+            # television stayed capped at 1 Mbps for 90 s that way. This
+            # proposal assumes no more capacity than is already in force, so
+            # it is no riskier than the state it replaces.
+            return SafetyCheck(
+                name="capacity_fresh",
+                passed=True,
+                detail=(
+                    f"Capacity estimate is STALE, but this proposal is sized to "
+                    f"{basis:.2f} Mbps, no more than the {installed_total_mbps:.2f} Mbps "
+                    f"already installed, so it relies on no new capacity."
+                ),
+            )
         return SafetyCheck(
             name="capacity_fresh",
             passed=ok,

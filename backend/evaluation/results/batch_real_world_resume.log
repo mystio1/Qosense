@@ -1,0 +1,19 @@
+Link profile: Typical Indian connection (M-Lab median, Oct 2026)
+Mode 4 left out: Artifact loaded. Trained on laboratory (LIVE) runs; passed its offline acceptance tests (more_events_than_B0_within_budget, higher_pr_auc_than_B0, brier_better_than_base_rate). Predicts congestion within 5 s, calibrated (Platt); alarms at probability 0.23. Used in Mode 4 on LIVE data only. See docs/MODEL_2_REPORT.md.
+resuming with 12 completed runs
+  rep 0 iso_during_call        TRADITIONAL_ADAPTIVE         COMPLETED  delay p50 2.6999999999999993 p95 12.760000000000002 recovery None
+13 LIVE runs in 123 s -> evaluation\results\real_world_india_median.json
+
+iso_during_call (LIVE, medians)
+                                                NO_QOS         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY
+  added delay, median (ms)                     328.756                 2.967                  0.52                  0.62
+  added delay, p95 (ms)                          402.9                  6.81                  7.69                  8.78
+  jitter, median (ms)                            6.778                 2.878                 0.478                 0.511
+  call and game loss (%)                         0.086                   0.0                 0.003                  0.01
+  streams delivered / planned                    0.453                 1.042                 0.872                 0.855
+  bulk transferred (MB)                          266.5                 151.9                 113.8                  91.0
+  bulk stalled (s)                                 0.0                   0.0                   0.0                   0.0
+  bulk share of delivered (%)                    65.79                 40.81                 36.87                 31.52
+  capacity error, median (%)                         -                     -                  5.99                 18.44
+  policy changes per minute                        0.0                 0.498                 4.996                 4.962
+  classification accuracy                            -                     -                 0.777                 0.912

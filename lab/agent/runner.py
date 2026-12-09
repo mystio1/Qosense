@@ -234,7 +234,23 @@ class LabRunner:
                 end_at = run.duration_seconds if stop_at is None else stop_at
                 remaining = max(2.0, end_at - elapsed)
                 try:
-                    if flow.burst_kbytes is not None:
+                    if flow.trace_id is not None:
+                        m.start_replay_flow(
+                            name=flow.name,
+                            port=flow.port,
+                            trace_id=flow.trace_id,
+                            traffic_class=flow.traffic_class,
+                            direction=flow.direction,
+                            duration_seconds=remaining,
+                            # Never faster than the emulated link carries.
+                            pace_mbps=(
+                                run.link.download_mbps
+                                if flow.direction == "DOWNLOAD"
+                                else run.link.upload_mbps
+                            ),
+                            family=flow.family,
+                        )
+                    elif flow.burst_kbytes is not None:
                         m.start_patterned_flow(
                             name=flow.name,
                             port=flow.port,
@@ -245,6 +261,7 @@ class LabRunner:
                             burst_kbytes=flow.burst_kbytes,
                             write_bytes=flow.write_bytes,
                             no_delay=flow.write_bytes is not None,
+                            family=flow.family,
                         )
                     else:
                         m.start_flow(
@@ -256,6 +273,7 @@ class LabRunner:
                             duration_seconds=remaining,
                             rate_mbps=flow.rate_mbps,
                             packet_bytes=flow.packet_bytes,
+                            family=flow.family,
                         )
                 except Exception:  # pragma: no cover - a generator failing is not fatal
                     logger.exception("could not start generator %s", flow.name)
@@ -276,7 +294,10 @@ class LabRunner:
                     base_rtt_ms=run.link.base_rtt_ms,
                     queue_limit_packets=run.link.queue_limit_packets,
                 )
-                topology.apply_bottleneck(profile)
+                if impairment.keep_queue:
+                    topology.change_download_rate(profile)
+                else:
+                    topology.apply_bottleneck(profile)
                 run.link = profile
                 run.applied_impairments.add(index)
                 run.notes.append(impairment.description)

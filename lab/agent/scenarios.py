@@ -17,9 +17,10 @@ decided its class from behaviour; it is never a classification input.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .safety import ValidationError
+from .traces import TRACE_STEP_SECONDS, UCC_4G_STEADY_MBPS, UCC_4G_VARIABLE_MBPS
 
 # Port assignments. Each generated flow gets its own, inside the permitted
 # laboratory range.
@@ -65,6 +66,10 @@ class FlowPlan:
     write_bytes: int | None = None
     # When the generator ends. None: it runs to the end of the run.
     stop_seconds: float | None = None
+    # IPv4 or IPv6. The emulated link, shaping and counters treat both alike.
+    family: str = "IPv4"
+    # Set to replay a predefined real packet trace instead of a synthetic flow.
+    trace_id: str | None = None
 
     @property
     def burst_kbytes(self) -> float | None:
@@ -82,6 +87,9 @@ class ImpairmentPlan:
     download_fraction: float | None = None
     upload_mbps: float | None = None
     description: str = ""
+    # A trace step changes the rate in place and keeps the provider's queue;
+    # a one-off drop installs a fresh emulator (see topology).
+    keep_queue: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,6 +140,7 @@ class LabScenario:
                     "stop_seconds": f.stop_seconds,
                     "rate_mbps": f.rate_mbps,
                     "period_seconds": f.period_seconds,
+                    "address_family": f.family,
                 }
                 for f in self.flows
             ],
@@ -356,9 +365,131 @@ CONGESTION_EVENTS = LabScenario(
     ),
 )
 
+# The case-study demonstrator on a dual-stack home: the call, the web page and
+# the disc-image download run over IPv6, the game and the television stream
+# over IPv4, as on a home connection where some services offer IPv6 and some
+# do not. It shows that classification, shaping and measurement work in both
+# families at once, not that IPv6 performs differently.
+DUAL_STACK_CALL = LabScenario(
+    scenario_id="dual_stack_call",
+    name="Dual-stack home: IPv6 download during an IPv6 call",
+    summary=(
+        "The disc-image download scenario with mixed address families: the call, "
+        "web and the greedy download run over IPv6, the game and the stream over "
+        "IPv4. Shaping and measurement must treat both alike."
+    ),
+    duration_seconds=90.0,
+    download_mbps=100.0,
+    upload_mbps=20.0,
+    base_rtt_ms=18.0,
+    queue_limit_packets=900,
+    flows=(
+        *(replace(f, family="IPv6") for f in _call_flows(0.0)),
+        *_game_flows(0.0),
+        FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "TCP", "DOWNLOAD",
+                 "STREAMING_LIKE", 4.0, rate_mbps=8.5,
+                 period_seconds=STREAM_SEGMENT_SECONDS),
+        FlowPlan("web-phone", "phone", PORT_WEB, "TCP", "DOWNLOAD",
+                 "WEB_VOICE", 2.0, rate_mbps=1.1,
+                 period_seconds=WEB_BURST_SECONDS, write_bytes=WEB_WRITE_BYTES,
+                 family="IPv6"),
+        FlowPlan("iso-download", "desktop", PORT_BULK, "TCP", "DOWNLOAD", "BULK", 20.0,
+                 family="IPv6"),
+    ),
+    parameters=ISO_DURING_CALL.parameters,
+)
+
+def _trace_steps(rates: tuple[float, ...], label: str) -> tuple[ImpairmentPlan, ...]:
+    """One link-rate change per trace step after the first."""
+    return tuple(
+        ImpairmentPlan(
+            at_seconds=index * TRACE_STEP_SECONDS,
+            download_mbps=rate,
+            description=f"{label}: download {rate:g} Mbps",
+            keep_queue=True,
+        )
+        for index, rate in enumerate(rates)
+        if index > 0
+    )
+
+
+def _real_4g(scenario_id: str, name: str, rates: tuple[float, ...], label: str) -> LabScenario:
+    """The disc-image download household on a link replaying a real 4G trace."""
+    return replace(
+        ISO_DURING_CALL,
+        scenario_id=scenario_id,
+        name=name,
+        summary=(
+            "The disc-image download household on a provider link whose download rate "
+            "follows a real 4G measurement every 2 s (Raca et al., MMSys 2018, "
+            "CC BY 4.0). Upload and base round-trip time stay at the laboratory default."
+        ),
+        download_mbps=rates[0],
+        impairments=_trace_steps(rates, label),
+        parameters=(
+            *_common_parameters(rates[0], 20.0, 120.0),
+            ParameterBound(
+                "download_start_after_seconds", "Bulk transfer start", "s",
+                0.0, 120.0, 20.0, "Delay before the greedy transfer begins.",
+            ),
+        ),
+    )
+
+
+REAL_4G_STEADY = _real_4g(
+    "real_4g_steady",
+    "Real 4G link, steady (Irish operator A, 2017)",
+    UCC_4G_STEADY_MBPS,
+    "4G trace A",
+)
+REAL_4G_VARIABLE = _real_4g(
+    "real_4g_variable",
+    "Real 4G link, fluctuating (Irish operator B, 2018)",
+    UCC_4G_VARIABLE_MBPS,
+    "4G trace B",
+)
+
+
+REAL_APP_TRAFFIC = replace(
+    ISO_DURING_CALL,
+    scenario_id="real_app_traffic",
+    name="Real application traffic during a disc-image download",
+    summary=(
+        "The disc-image download household with the call, the television stream and "
+        "the phone's browsing replaced by replays of real recorded connections: a "
+        "Google Meet call, a QUIC video stream and web browsing (Naas and Fesl, 2023, "
+        "CC BY 4.0). Same packet sizes and timing as recorded; contents are zeros. "
+        "The game stays synthetic: the dataset has no game traffic."
+    ),
+    # rate_mbps on a replayed flow is the recording's average, the figure its
+    # delivery is scored against; the replay itself follows the recording.
+    flows=(
+        FlowPlan("call-down", "laptop", PORT_CALL_DOWN, "UDP", "DOWNLOAD",
+                 "INTERACTIVE", 0.0, rate_mbps=0.36, trace_id="meet_call"),
+        FlowPlan("call-up", "laptop", PORT_CALL_UP, "UDP", "UPLOAD",
+                 "INTERACTIVE", 0.0, rate_mbps=0.012, trace_id="meet_call"),
+        *_game_flows(0.0),
+        FlowPlan("tv1-stream", "tv1", PORT_STREAM_1, "UDP", "DOWNLOAD",
+                 "STREAMING_LIKE", 4.0, rate_mbps=3.41, trace_id="quic_stream"),
+        FlowPlan("web-phone", "phone", PORT_WEB, "UDP", "DOWNLOAD",
+                 "WEB_VOICE", 2.0, rate_mbps=2.43, trace_id="web_browse"),
+        FlowPlan("iso-download", "desktop", PORT_BULK, "TCP", "DOWNLOAD", "BULK", 20.0),
+    ),
+)
+
+
 SCENARIOS: dict[str, LabScenario] = {
     s.scenario_id: s
-    for s in (ISO_DURING_CALL, BOTTLENECK_DROP, THREE_STREAMS_GAMING, CONGESTION_EVENTS)
+    for s in (
+        ISO_DURING_CALL,
+        BOTTLENECK_DROP,
+        THREE_STREAMS_GAMING,
+        CONGESTION_EVENTS,
+        DUAL_STACK_CALL,
+        REAL_4G_STEADY,
+        REAL_4G_VARIABLE,
+        REAL_APP_TRAFFIC,
+    )
 }
 
 

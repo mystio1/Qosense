@@ -38,9 +38,20 @@ from app.domain.enums import DataMode, Direction, ExperimentMode
 from app.main import create_app
 from evaluation.code_fingerprint import controller_fingerprint
 from evaluation.keep_awake import keep_awake
+from evaluation.real_world_links import LINK_PROFILES, link_profile
 
 OUT = Path("evaluation/results/mode_comparison_live.json")
 SCENARIOS = ("iso_during_call", "bottleneck_drop", "three_streams_gaming")
+# Run only when asked for with --scenario: not part of the published comparison.
+EXTRA_SCENARIOS = (
+    "dual_stack_call", "real_4g_steady", "real_4g_variable", "real_app_traffic"
+)
+ALL_SCENARIOS = (*SCENARIOS, *EXTRA_SCENARIOS)
+
+
+def _scenarios_in(runs: list[dict[str, Any]]) -> list[str]:
+    """The scenarios these runs cover, in the standard order."""
+    return [s for s in ALL_SCENARIOS if any(r["scenario_id"] == s for r in runs)]
 MODES = (
     ExperimentMode.NO_QOS,
     ExperimentMode.FIXED_SHAPING,
@@ -193,7 +204,14 @@ def recheck_baseline(runs: list[dict[str, Any]], recordings: Path, until: str) -
     return marked
 
 
-def write_results(path: Path, runs: list[dict[str, Any]], repeats: int, code: Any) -> None:
+def write_results(
+    path: Path,
+    runs: list[dict[str, Any]],
+    repeats: int,
+    code: Any,
+    link: dict[str, Any] | None = None,
+) -> None:
+    extra = {"link_profile": link} if link is not None else {}
     path.write_text(
         json.dumps(
             {
@@ -201,6 +219,7 @@ def write_results(path: Path, runs: list[dict[str, Any]], repeats: int, code: An
                 "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "repeats_requested": repeats,
                 "controller_code": code,
+                **extra,
                 "summary": summarise(runs),
                 "aa_noise": aa_noise(runs),
                 "runs": runs,
@@ -248,7 +267,7 @@ def aa_noise(runs: list[dict[str, Any]]) -> dict[str, Any]:
     evidence of anything.
     """
     out: dict[str, Any] = {}
-    for scenario_id in SCENARIOS:
+    for scenario_id in _scenarios_in(runs):
         main = {
             r["seed"]: r for r in runs
             if r["scenario_id"] == scenario_id and r["mode"] == AA_MODE.value
@@ -338,6 +357,7 @@ def run_once(
     mode: ExperimentMode,
     seed: int,
     on_created: Any = None,
+    parameters: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """One LIVE run, scored. ``on_created(runtime)`` runs before it starts (soak test)."""
     scenario_id = scenario["scenario_id"]
@@ -351,6 +371,7 @@ def run_once(
             "mode": mode.value,
             "data_mode": DataMode.LIVE.value,
             "seed": seed,
+            "parameters": parameters or {},
         },
     )
     created.raise_for_status()
@@ -562,7 +583,7 @@ METRICS = [
 
 def summarise(runs: list[dict[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    for scenario_id in SCENARIOS:
+    for scenario_id in _scenarios_in(runs):
         out[scenario_id] = {}
         for mode in [m for m in ALL_MODES if any(r["mode"] == m.value for r in runs)] or MODES:
             cell = [
@@ -616,7 +637,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument(
         "--scenario",
-        choices=SCENARIOS,
+        choices=ALL_SCENARIOS,
         action="append",
         help="Run only this scenario (repeatable). Default: all three.",
     )
@@ -639,6 +660,12 @@ def main() -> None:
         help="Leave Mode 4 out even when Model 2 is loaded.",
     )
     parser.add_argument(
+        "--link",
+        choices=sorted(LINK_PROFILES),
+        help="Run on a link profile taken from public real-world measurements "
+        "(evaluation/real_world_links.py) instead of each scenario's default link.",
+    )
+    parser.add_argument(
         "--agent-url", default=os.environ.get("QOSENSE_LAB_AGENT_URL", "http://127.0.0.1:8100")
     )
     args = parser.parse_args()
@@ -649,6 +676,19 @@ def main() -> None:
         raise SystemExit("Set QOSENSE_LAB_AGENT_TOKEN to the running agent's token.")
 
     plan = lab_plan(args.agent_url, token)
+    link = link_profile(args.link) if args.link else None
+    link_parameters: dict[str, float] | None = None
+    if link is not None:
+        if any(plan[s].get("impairments") for s in (args.scenario or SCENARIOS)):
+            parser.error("--link applies only to scenarios without scheduled link changes")
+        link_parameters = dict(link["parameters"])
+        # Score the capacity estimator against the link actually emulated.
+        for scenario_id in args.scenario or SCENARIOS:
+            plan[scenario_id] = {
+                **plan[scenario_id],
+                "download_mbps": link_parameters["bottleneck_download_mbps"],
+            }
+        print(f"Link profile: {link['label']}", flush=True)
     settings = Settings(
         lab_agent_url=args.agent_url, lab_agent_token=token, enable_live_enforcement=True
     )
@@ -672,6 +712,8 @@ def main() -> None:
     if args.resume and args.out.exists():
         previous = json.loads(args.out.read_text(encoding="utf-8"))
         recorded = previous.get("controller_code")
+        if previous.get("link_profile") != link:
+            raise SystemExit("Cannot resume: the earlier runs used a different link profile.")
         if recorded is None or recorded != code:
             raise SystemExit(
                 "Cannot resume: the controller code differs from the code the earlier "
@@ -686,7 +728,7 @@ def main() -> None:
                 print(f"marked invalid: {line}", flush=True)
             for line in recheck_loss(runs):
                 print(f"cleared: {line}", flush=True)
-            write_results(args.out, runs, args.repeats, code)
+            write_results(args.out, runs, args.repeats, code, link)
     # Only valid runs count as done: an invalid one is measured again, and
     # its row stays in the file as a record of the fault.
     done = {
@@ -706,7 +748,15 @@ def main() -> None:
                 for mode, replicate in arms:
                     if (scenario_id, mode.value, 2000 + repeat, replicate) in done:
                         continue
-                    row = run_once(client, plan[scenario_id], mode, 2000 + repeat)
+                    row = run_once(
+                        client,
+                        plan[scenario_id],
+                        mode,
+                        2000 + repeat,
+                        parameters=link_parameters,
+                    )
+                    if args.link:
+                        row["link_profile"] = args.link
                     if replicate:
                         row["aa_replicate"] = True
                     runs.append(row)
@@ -719,7 +769,7 @@ def main() -> None:
                     )
                     # Write as we go, so a long run interrupted part-way keeps
                     # every completed measurement.
-                    write_results(args.out, runs, args.repeats, code)
+                    write_results(args.out, runs, args.repeats, code, link)
     print(f"{len(runs)} LIVE runs in {round(time.monotonic() - started)} s -> {args.out}")
     print_summary(summarise(runs), args.scenario or SCENARIOS)
 

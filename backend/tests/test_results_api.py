@@ -19,16 +19,18 @@ def test_results_match_the_published_file(client) -> None:  # type: ignore[no-un
         for mode, cell in scenario["modes"].items():
             source = published["summary"][scenario["scenario_id"]][mode]
             # Every number served is the published one; nothing is recomputed.
-            # The one derived score, Quality of Outcome, is recomputed here from
-            # the same main runs (A/A copies and invalid runs left out).
+            # The two derived scores, Quality of Outcome and the estimated voice
+            # MOS, are recomputed here from the same main runs (A/A copies and
+            # invalid runs left out).
+            derived = {"qoo_interactive": v1._qoo_cell, "voice_mos": v1._mos_cell}
             for name, value in cell["metrics"].items():
-                if name == "qoo_interactive":
+                if name in derived:
                     valid = [
                         r for r in published["runs"]
                         if r["scenario_id"] == scenario["scenario_id"] and r["mode"] == mode
                         and r.get("status") == "COMPLETED" and not r.get("aa_replicate")
                     ]
-                    assert value == v1._qoo_cell(valid)
+                    assert value == derived[name](valid)
                     assert value["runs"] <= cell["valid_runs"]
                     continue
                 assert value == source[name]

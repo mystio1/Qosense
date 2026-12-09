@@ -424,7 +424,9 @@ export interface ScenarioDefinition {
   queue_limit_packets: number;
   parameters: ParameterBound[];
   /** The planned flows and the device each belongs to. */
-  flows?: { flow_id: string; device_id: string }[];
+  flows?: { flow_id: string; device_id: string; address_family?: 'IPv4' | 'IPv6' }[];
+  /** True when the scenario runs only on the laboratory (LIVE or REPLAY). */
+  live_only?: boolean;
 }
 
 export interface ModeAvailability {
@@ -646,4 +648,44 @@ export interface Model2Verdict {
     interval_ms?: [number, number];
     mode_4_better: boolean;
   }[];
+}
+
+/** Where a real-world link profile came from (M-Lab and similar public data). */
+export interface RealWorldSource {
+  dataset: string;
+  licence: string;
+  url: string;
+  period?: string;
+  country?: string;
+  download_tests?: number;
+  authors?: string;
+  venue?: string;
+  doi?: string;
+  traces?: Record<string, string>;
+  caveats: string[];
+}
+
+/** One LIVE batch on real-world link conditions. */
+export interface RealWorldTest {
+  test_id: string;
+  data_mode: DataMode;
+  generated_at: string | null;
+  repeats_per_cell: number | null;
+  total_runs: number;
+  link_profile: {
+    label: string;
+    parameters: Record<string, number>;
+    adjustments: string[];
+    derived?: string[];
+    source: RealWorldSource;
+  } | null;
+  trace_source: RealWorldSource | null;
+  scenarios: NonNullable<LiveResults['scenarios']>;
+}
+
+/** `GET /api/v1/results/real-world`. */
+export interface RealWorldResults {
+  available: boolean;
+  reason?: string;
+  tests?: RealWorldTest[];
 }

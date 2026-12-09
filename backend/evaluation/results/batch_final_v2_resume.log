@@ -1,0 +1,47 @@
+Model 2 m2-20261204-803c7f7d loaded: Mode 4 included.
+resuming with 240 completed runs
+  rep 5 iso_during_call        CLASSIFIER_ONLY              COMPLETED  delay p50 1.5599999999999987 p95 12.86 recovery None
+241 LIVE runs in 124 s -> evaluation\results\mode_comparison_live_final_v2.json
+
+iso_during_call (LIVE, medians)
+                                                NO_QOS         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE          FULL_QOSENSE
+  added delay, median (ms)                     282.239                 1.261                  0.33                 1.397                   0.6                 13.25                  1.38
+  added delay, p95 (ms)                        350.618                 2.805                 6.095                 10.39                 1.615                 56.65                 7.918
+  jitter, median (ms)                           37.611                 0.878                 0.352                 1.139                 0.517                 3.261                 1.089
+  call and game loss (%)                         0.048                   0.0                 0.005                 0.027                   0.0                 0.001                 0.032
+  streams delivered / planned                    0.612                 1.096                 1.097                 1.019                 1.095                 1.101                 0.994
+  bulk transferred (MB)                         1084.3                803.25                 537.1                 747.8                785.35                 973.3                 662.1
+  bulk stalled (s)                                 0.0                   0.0                   0.0                   0.0                   0.0                   0.0                   0.0
+  bulk share of delivered (%)                     87.1                 78.39                71.045                 78.41                78.065                 81.48                76.495
+  capacity error, median (%)                         -                     -                 10.98                 6.775                     -                     -                11.515
+  policy changes per minute                        0.0                 0.498                 4.982                 9.457                 0.498                 0.498                 7.948
+  classification accuracy                            -                     -                 0.863                  0.98                     -                     -                 0.982
+
+bottleneck_drop (LIVE, medians)
+                                                NO_QOS         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE          FULL_QOSENSE
+  added delay, median (ms)                     435.586                358.15                  0.53                 1.225                 329.9                 21.91                   1.1
+  added delay, p95 (ms)                         701.35                675.95                 8.522                24.505               677.789                103.93                24.385
+  jitter, median (ms)                           13.826                 6.889                 0.633                  0.95                 6.292                 6.306                 0.922
+  call and game loss (%)                         0.987                 0.486                 0.019                 0.027                 0.605                 1.954                  0.02
+  streams delivered / planned                    0.355                 0.594                 0.667                 0.711                 0.595                 0.749                 0.685
+  stream fairness (Jain)                         0.998                   1.0                   1.0                 0.996                   1.0                 0.999                 0.997
+  bulk transferred (MB)                         534.15                371.45                 227.7                240.95                 365.8                397.65                224.25
+  bulk stalled (s)                                 0.0                   0.0                   0.0                   0.0                   0.0                   0.0                   0.0
+  recovery after drop (s)                            -                     -                  5.65                   6.0                     -                  6.05                   5.7
+  bulk share of delivered (%)                   78.285                 64.55                 48.68                49.155                64.215                61.375                48.265
+  capacity error, median (%)                         -                     -                  3.27                 9.235                     -                     -                 7.045
+  policy changes per minute                        0.0                 0.498                 6.466                   8.2                 0.498                 0.497                 8.459
+  classification accuracy                            -                     -                 0.677                 0.747                     -                     -                 0.723
+
+three_streams_gaming (LIVE, medians)
+                                                NO_QOS         FIXED_SHAPING  TRADITIONAL_ADAPTIVE       CLASSIFIER_ONLY            FIXED_CAKE         ADAPTIVE_CAKE          FULL_QOSENSE
+  added delay, median (ms)                       80.44                  2.27                  2.45                  0.48                  1.21                  1.23                 0.555
+  added delay, p95 (ms)                        126.061                  5.39                18.987                 18.88                  2.64                 2.425                 17.32
+  jitter, median (ms)                           18.628                 2.622                 2.194                 0.606                 1.383                 1.328                 0.589
+  call and game loss (%)                           0.0                   0.0                 0.013                 0.011                   0.0                   0.0                 0.017
+  streams delivered / planned                    0.901                 0.833                 0.739                 0.673                 0.833                 0.832                 0.667
+  stream fairness (Jain)                           1.0                   1.0                 0.999                 0.974                   1.0                   1.0                 0.975
+  bulk share of delivered (%)                      0.0                   0.0                   0.0                   0.0                   0.0                   0.0                   0.0
+  capacity error, median (%)                         -                     -                 7.685                12.455                     -                     -                 13.23
+  policy changes per minute                        0.0                 0.498                 9.704                 8.968                 0.497                 0.497                 9.228
+  classification accuracy                            -                     -                 0.377                 0.634                     -                     -                 0.633

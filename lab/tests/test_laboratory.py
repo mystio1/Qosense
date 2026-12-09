@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import platform
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -558,3 +559,360 @@ class TestCakeOnTheKernel:
         assert enf.apply_policy(back)["status"] == "APPLIED"
         assert enf.read_state(IF_IFB).queue == enf.QUEUE_HTB_FQ_CODEL
         assert "cake" not in enf.read_state(IF_IFB).qdisc
+
+
+def _class_bytes(interface: str, classid: str) -> int:
+    """Total bytes one traffic-control class has sent, from the kernel."""
+    shown = in_namespace(
+        NS_GATEWAY, ["tc", "-s", "class", "show", "dev", interface, "classid", classid]
+    ).stdout
+    for line in shown.splitlines():
+        if line.strip().startswith("Sent "):
+            return int(line.split()[1])
+    return 0
+
+
+@requires_laboratory
+class TestDualStack:
+    """IPv6 is forwarded, shaped into its class and counted, like IPv4."""
+
+    def _policy(self) -> enf.PolicyRequest:
+        return enf.PolicyRequest(
+            policy_id="policy-dual-0001",
+            profile="PROTECT_INTERACTIVE",
+            download=enf.DirectionProfile(
+                total_mbps=90.0,
+                classes=(enf.ClassRate("INTERACTIVE", 8.0, 4.0), enf.ClassRate("BULK", 80.0, 2.0)),
+            ),
+            upload=enf.DirectionProfile(
+                total_mbps=18.0, classes=(enf.ClassRate("INTERACTIVE", 4.0, 2.0),)
+            ),
+            flows=(
+                enf.FlowSelector(5201, "UDP", "INTERACTIVE"),
+                enf.FlowSelector(5209, "TCP", "BULK"),
+            ),
+        )
+
+    def test_ipv6_forwards_end_to_end(self, laboratory) -> None:
+        check = topology.connectivity_check()
+        assert check["reachable_ipv6"] is True, check
+        assert check["reachable_ipv4"] is True, check
+
+    def test_an_ipv6_call_and_download_land_in_their_own_classes(self, laboratory) -> None:
+        topology.reset(LINK)
+        m.reset_log_directory()
+        assert enf.apply_policy(self._policy())["status"] == "APPLIED"
+        m.install_flow_counters(
+            [
+                {"name": "call", "port": 5201, "protocol": "UDP", "direction": "DOWNLOAD"},
+                {"name": "bulk", "port": 5209, "protocol": "TCP", "direction": "DOWNLOAD"},
+            ]
+        )
+        m.start_flow(
+            name="call", port=5201, protocol="UDP", traffic_class="INTERACTIVE",
+            direction="DOWNLOAD", duration_seconds=10, rate_mbps=3.2, packet_bytes=760,
+            family="IPv6",
+        )
+        m.start_flow(
+            name="bulk", port=5209, protocol="TCP", traffic_class="BULK",
+            direction="DOWNLOAD", duration_seconds=10, family="IPv6",
+        )
+        m.flow_counters()
+        time.sleep(6)
+        counters = m.flow_counters()
+        interactive = _class_bytes(IF_IFB, "1:10")
+        bulk = _class_bytes(IF_IFB, "1:50")
+        unknown = _class_bytes(IF_IFB, "1:60")
+        m.stop_generators()
+
+        # Each IPv6 flow reached its own class, not the default one.
+        assert interactive > 500_000
+        assert bulk > 5_000_000
+        assert unknown < interactive
+        # The counters saw the flows over IPv6, with IPv6-sized headers.
+        assert counters["call"]["address_family"] == "IPv6"
+        assert counters["bulk"]["address_family"] == "IPv6"
+        assert counters["call"]["ipv4_bytes"] == 0
+        assert 700 < counters["call"]["mean_packet_bytes"] < 900
+        # The shaper held the IPv6 download below its ceiling.
+        assert counters["bulk"]["throughput_mbps"] < 85.0
+
+
+def _provider_backlog() -> int:
+    truth = m.emulator_truth(m.queue_stats())
+    return int(truth["bottleneck_download"]["queue_packets"] or 0)
+
+
+@requires_laboratory
+class TestTraceRateChange:
+    """A real 4G trace step changes the link rate and keeps the provider's queue."""
+
+    def test_a_trace_step_keeps_the_backlog_and_takes_the_new_rate(self, laboratory) -> None:
+        slow = topology.LinkProfile(download_mbps=10.0, upload_mbps=20.0, base_rtt_ms=18.0)
+        topology.reset(slow)
+        enf.clear_shaping()
+        m.reset_log_directory()
+        m.start_flow(
+            name="trace-bulk", port=5209, protocol="TCP", traffic_class="BULK",
+            direction="DOWNLOAD", duration_seconds=15,
+        )
+        try:
+            time.sleep(5)
+            before = _provider_backlog()
+            assert before > 100, before
+            handle = topology._root_handle(topology.IF_ISP_GW)
+            topology.change_download_rate(replace(slow, download_mbps=9.0))
+            after = _provider_backlog()
+            shown = in_namespace(
+                topology.NS_ISP, ["tc", "qdisc", "show", "dev", topology.IF_ISP_GW]
+            ).stdout
+        finally:
+            m.stop_generators()
+            topology.reset(LINK)
+        # The queue survived the change (a fresh emulator would start empty)...
+        assert after > before // 2, (before, after)
+        # ...and the same emulator now runs at the trace's rate.
+        assert f"netem {handle}" in shown, shown
+        assert "rate 9Mbit" in shown, shown
+
+
+@requires_laboratory
+class TestPacketReplay:
+    """A recorded connection replayed packet by packet is shaped and measured like any flow."""
+
+    def test_a_replayed_stream_lands_in_its_class_with_its_recorded_sizes(
+        self, laboratory
+    ) -> None:
+        topology.reset(LINK)
+        m.reset_log_directory()
+        policy = enf.PolicyRequest(
+            policy_id="policy-replay-0001",
+            profile="PROTECT_INTERACTIVE",
+            download=enf.DirectionProfile(
+                total_mbps=90.0, classes=(enf.ClassRate("STREAMING_LIKE", 40.0, 3.0),)
+            ),
+            upload=enf.DirectionProfile(
+                total_mbps=18.0, classes=(enf.ClassRate("STREAMING_LIKE", 3.0, 1.0),)
+            ),
+            flows=(enf.FlowSelector(5205, "UDP", "STREAMING_LIKE"),),
+        )
+        assert enf.apply_policy(policy)["status"] == "APPLIED"
+        m.install_flow_counters(
+            [{"name": "tv", "port": 5205, "protocol": "UDP", "direction": "DOWNLOAD"}]
+        )
+        m.flow_counters()
+        generator = m.start_replay_flow(
+            name="tv", port=5205, trace_id="quic_stream", traffic_class="STREAMING_LIKE",
+            direction="DOWNLOAD", duration_seconds=8, pace_mbps=100.0,
+        )
+        try:
+            time.sleep(7)
+            counters = m.flow_counters()
+            rates = m.flow_rates()
+            streaming = _class_bytes(IF_IFB, f"1:{enf.class_minor_hex('STREAMING_LIKE')}")
+        finally:
+            m.stop_generators()
+        # The recording's first 8 s carry about 10 MB downstream in 1253-byte packets.
+        assert streaming > 5_000_000, streaming
+        assert 1100 < counters["tv"]["mean_packet_bytes"] < 1400, counters["tv"]
+        assert rates["tv"]["throughput_mbps"] is not None
+        # Loss is measured, not assumed: the class's 40 Mbps ceiling is below the
+        # 100 Mbps the recorded bursts arrive at, so the shaper may drop some.
+        assert rates["tv"]["lost_packets"] is None or rates["tv"]["lost_packets"] >= 0
+        assert generator.replay is not None
+        assert generator.replay.skipped_packets < generator.replay.sent_packets * 0.01
+
+    def test_bursts_never_leave_faster_than_the_pace(self, laboratory) -> None:
+        topology.reset(LINK)
+        enf.clear_shaping()
+        m.reset_log_directory()
+        generator = m.start_replay_flow(
+            name="tv", port=5205, trace_id="quic_stream", traffic_class="STREAMING_LIKE",
+            direction="DOWNLOAD", duration_seconds=6, pace_mbps=10.0,
+        )
+        started = time.monotonic()
+        try:
+            time.sleep(5)
+            replay = generator.replay
+            assert replay is not None
+            sent_bits = replay.sent_packets * 1253 * 8
+            elapsed = time.monotonic() - started
+            report = replay.last_interval()
+        finally:
+            m.stop_generators()
+        # About 10 MB was recorded in this time; at 10 Mbps only about 6 MB can leave.
+        assert sent_bits / elapsed < 11e6, sent_bits / elapsed
+        assert report is not None and report["throughput_mbps"] <= 10.5, report
+
+    def test_an_upstream_replay_reaches_the_far_end(self, laboratory) -> None:
+        topology.reset(LINK)
+        enf.clear_shaping()
+        m.reset_log_directory()
+        generator = m.start_replay_flow(
+            name="call-up", port=5202, trace_id="quic_stream", traffic_class="INTERACTIVE",
+            direction="UPLOAD", duration_seconds=6, pace_mbps=20.0,
+        )
+        try:
+            time.sleep(5)
+            replay = generator.replay
+            assert replay is not None
+            received = replay.received
+        finally:
+            m.stop_generators()
+        assert received.last is not None
+        assert received.last["lost_packets"] in (0, None)
+        # The one-way delay is the emulated path's: half of the 18 ms round trip.
+        assert 5.0 < received.last["one_way_delay_ms_p50"] < 30.0, received.last
+
+
+def _iperf3_processes() -> int:
+    import subprocess
+
+    found = subprocess.run(["pgrep", "-x", "iperf3"], capture_output=True, text=True)  # noqa: S603,S607
+    return len(found.stdout.split())
+
+
+@requires_laboratory
+class TestNoLeftoverProcesses:
+    """Every traffic server a run starts is stopped when the run's generators stop."""
+
+    def test_servers_stop_with_their_run(self, laboratory) -> None:
+        m.stop_generators()
+        before = _iperf3_processes()
+        for _ in range(3):
+            m.start_flow(
+                name="bulk", port=5209, protocol="TCP", traffic_class="BULK",
+                direction="DOWNLOAD", duration_seconds=2,
+            )
+            m.ensure_server(5209)  # asking again must not start a second server
+            time.sleep(1)
+            m.stop_generators()
+        time.sleep(1)
+        assert _iperf3_processes() == before
+
+
+def _marking_modules_missing() -> list[str]:
+    """Load what router-style marking needs; return what the kernel lacks."""
+    from agent.commands import run
+
+    missing = []
+    for module in ("nft_ct", "cls_fw", "act_connmark"):
+        run(["modprobe", module], check=False)
+        if not os.path.isdir(f"/sys/module/{module}"):
+            missing.append(module)
+    return missing
+
+
+@requires_laboratory
+class TestConnectionMarking:
+    """Router-style marking: nftables marks connections, fw filters read the mark."""
+
+    @pytest.fixture(autouse=True)
+    def _marking_on(self, laboratory, monkeypatch: pytest.MonkeyPatch):
+        missing = _marking_modules_missing()
+        if missing:
+            pytest.skip(f"kernel lacks {', '.join(missing)}; on WSL build them first")
+        monkeypatch.setenv("QOSENSE_LAB_MARKING", "CONNECTION_MARK")
+        topology.reset(LINK)
+        m.reset_log_directory()
+        yield
+        m.stop_generators()
+        enf.clear_shaping()
+
+    def _policy(self, call_class: str = "INTERACTIVE", policy_id: str = "policy-mark-0001"):
+        return enf.PolicyRequest(
+            policy_id=policy_id,
+            profile="PROTECT_INTERACTIVE",
+            download=enf.DirectionProfile(
+                total_mbps=90.0,
+                classes=(
+                    enf.ClassRate("INTERACTIVE", 8.0, 4.0),
+                    enf.ClassRate("GAMING_LIKE", 8.0, 2.0),
+                    enf.ClassRate("BULK", 70.0, 2.0),
+                ),
+            ),
+            upload=enf.DirectionProfile(
+                total_mbps=18.0,
+                classes=(
+                    enf.ClassRate("INTERACTIVE", 4.0, 2.0),
+                    enf.ClassRate("GAMING_LIKE", 4.0, 1.0),
+                ),
+            ),
+            flows=(
+                enf.FlowSelector(5201, "UDP", call_class),
+                enf.FlowSelector(5202, "UDP", "INTERACTIVE"),
+                enf.FlowSelector(5209, "TCP", "BULK"),
+            ),
+        )
+
+    def test_applied_only_after_the_marks_are_read_back(self) -> None:
+        result = enf.apply_policy(self._policy())
+        assert result["status"] == "APPLIED", result
+        assert result["marking"] == "CONNECTION_MARK"
+        assert result["mismatches"] == []
+        rules = result["read_back"]["marking_rules"]
+        assert "udp sport 5201 ct mark set" in rules
+        assert "meta mark set ct mark" in rules
+        assert "connection mark copied to the packet (tc connmark)" in (
+            result["read_back"]["download_path"]
+        )
+        # No per-port u32 filters: the classes are fed by the mark alone.
+        download = enf.read_state(IF_IFB).filters
+        assert " fw " in download and "u32" not in download
+
+    def test_flows_land_in_their_classes_both_ways_and_on_ipv6(self) -> None:
+        assert enf.apply_policy(self._policy())["status"] == "APPLIED"
+        m.start_flow(
+            name="call", port=5201, protocol="UDP", traffic_class="INTERACTIVE",
+            direction="DOWNLOAD", duration_seconds=8, rate_mbps=2.0, packet_bytes=760,
+        )
+        m.start_flow(
+            name="call6", port=5202, protocol="UDP", traffic_class="INTERACTIVE",
+            direction="UPLOAD", duration_seconds=8, rate_mbps=1.0, packet_bytes=760,
+            family="IPv6",
+        )
+        m.start_flow(
+            name="bulk", port=5209, protocol="TCP", traffic_class="BULK",
+            direction="DOWNLOAD", duration_seconds=8,
+        )
+        time.sleep(6)
+        down_call = _class_bytes(IF_IFB, "1:10")
+        down_bulk = _class_bytes(IF_IFB, "1:50")
+        down_default = _class_bytes(IF_IFB, "1:60")
+        up_call = _class_bytes(IF_GW_WAN, "1:10")
+        up_default = _class_bytes(IF_GW_WAN, "1:60")
+        m.stop_generators()
+        assert down_call > 500_000, (down_call, down_default)
+        assert down_bulk > 5_000_000
+        # The IPv6 upload call, marked by the same inet rule.
+        assert up_call > 250_000, (up_call, up_default)
+        # Only a connection's first unmarked inbound packets may miss.
+        assert down_default < down_call
+
+    def test_a_new_policy_re_marks_a_running_connection(self) -> None:
+        assert enf.apply_policy(self._policy())["status"] == "APPLIED"
+        m.start_flow(
+            name="call", port=5201, protocol="UDP", traffic_class="INTERACTIVE",
+            direction="DOWNLOAD", duration_seconds=10, rate_mbps=2.0, packet_bytes=760,
+        )
+        time.sleep(3)
+        moved = enf.apply_policy(self._policy("GAMING_LIKE", "policy-mark-0002"))
+        assert moved["status"] == "APPLIED", moved
+        time.sleep(1)
+        gaming_before = _class_bytes(IF_IFB, "1:20")
+        interactive_before = _class_bytes(IF_IFB, "1:10")
+        time.sleep(3)
+        gained_gaming = _class_bytes(IF_IFB, "1:20") - gaming_before
+        gained_interactive = _class_bytes(IF_IFB, "1:10") - interactive_before
+        m.stop_generators()
+        # The same connection now feeds the class the new policy named.
+        assert gained_gaming > 300_000
+        assert gained_interactive < 0.05 * gained_gaming
+
+    def test_clearing_removes_the_marking_table(self) -> None:
+        assert enf.apply_policy(self._policy())["status"] == "APPLIED"
+        enf.clear_shaping()
+        listing = in_namespace(
+            NS_GATEWAY, ["nft", "list", "tables"], check=False
+        ).stdout
+        assert "qosense_mark" not in listing

@@ -1,0 +1,1400 @@
+{
+  "meta": {
+    "model_version": "model1-window-lgbm-v2-9484c703",
+    "model_name": "traffic_classifier",
+    "algorithm": "LightGBM multiclass",
+    "format": "lightgbm-text",
+    "features_version": "model1-window-features-v1",
+    "features": [
+      "mean_packet_bytes",
+      "std_packet_bytes",
+      "min_packet_bytes",
+      "max_packet_bytes",
+      "mean_interarrival_ms",
+      "std_interarrival_ms",
+      "packets_per_second",
+      "bytes_per_second",
+      "burst_count",
+      "active_time_ratio",
+      "is_upload",
+      "is_udp"
+    ],
+    "classes": [
+      "INTERACTIVE",
+      "GAMING_LIKE",
+      "STREAMING_LIKE",
+      "BULK",
+      "WEB_VOICE"
+    ],
+    "unknown_policy": "UNKNOWN when calibrated top-class probability < 0.45",
+    "calibration": {
+      "method": "temperature",
+      "temperature": 0.921961,
+      "fitted_temperature": 0.921961,
+      "fitted_on": "calibration",
+      "reported_on": "validation",
+      "validation_ece_uncalibrated": 0.0261,
+      "validation_ece_with_fitted_temperature": 0.0228,
+      "validation_nll_uncalibrated": 0.2408,
+      "validation_nll_with_fitted_temperature": 0.2388,
+      "decision": "Fitted temperature improved held-out calibration and is applied."
+    },
+    "dataset": {
+      "path": "ml/data/model1_sim_v1.csv",
+      "sha256": "9484c7032fb7015693601cd5be50146d6fd2ae493364cfbb3009583ef84cf30c",
+      "generator": "sim-household-v1",
+      "source": "SIMULATION + REAL_TRACE",
+      "real_dataset": {
+        "path": "ml/data/model1_real_v1.csv",
+        "source": "Encrypted VPN dataset, Naas and Fesl 2023, doi 10.1016/j.dib.2023.108945, CC BY 4.0 (ml/real_dataset.py)",
+        "windows": {
+          "train": 13324,
+          "validation": 5134,
+          "calibration": 3947,
+          "test_real": 5239
+        }
+      },
+      "windows": {
+        "train": 53752,
+        "calibration": 11276,
+        "validation": 14085,
+        "test": 10458,
+        "test_unseen_link": 8952,
+        "test_real": 5239
+      },
+      "runs": {
+        "train": 917,
+        "calibration": 146,
+        "validation": 161,
+        "test": 60,
+        "test_unseen_link": 50,
+        "test_real": 767
+      }
+    },
+    "params": {
+      "objective": "multiclass",
+      "num_class": 5,
+      "learning_rate": 0.05,
+      "lambda_l2": 1.0,
+      "bagging_fraction": 1.0,
+      "verbosity": -1,
+      "seed": 7,
+      "deterministic": true,
+      "force_row_wise": true,
+      "num_threads": 1,
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "feature_fraction": 0.8,
+      "trees": 89
+    },
+    "headline": {
+      "test": {
+        "model_macro_f1": 0.9786,
+        "rules_macro_f1": 0.7527
+      },
+      "test_unseen_link": {
+        "model_macro_f1": 0.9589,
+        "rules_macro_f1": 0.7046
+      },
+      "test_real": {
+        "model_macro_f1": 0.1877,
+        "rules_macro_f1": 0.1
+      }
+    },
+    "trained_at": "2026-12-07T20:53:13+00:00",
+    "libraries": {
+      "python": "3.12.2",
+      "lightgbm": "4.7.0",
+      "numpy": "2.5.4",
+      "scikit-learn": "1.9.1"
+    }
+  },
+  "search": [
+    {
+      "num_leaves": 15,
+      "min_child_samples": 20,
+      "feature_fraction": 0.8,
+      "trees": 170,
+      "validation_macro_f1": 0.9254
+    },
+    {
+      "num_leaves": 15,
+      "min_child_samples": 20,
+      "feature_fraction": 1.0,
+      "trees": 160,
+      "validation_macro_f1": 0.9255
+    },
+    {
+      "num_leaves": 15,
+      "min_child_samples": 80,
+      "feature_fraction": 0.8,
+      "trees": 203,
+      "validation_macro_f1": 0.926
+    },
+    {
+      "num_leaves": 15,
+      "min_child_samples": 80,
+      "feature_fraction": 1.0,
+      "trees": 220,
+      "validation_macro_f1": 0.9242
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "feature_fraction": 0.8,
+      "trees": 89,
+      "validation_macro_f1": 0.93
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "feature_fraction": 1.0,
+      "trees": 110,
+      "validation_macro_f1": 0.925
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 80,
+      "feature_fraction": 0.8,
+      "trees": 80,
+      "validation_macro_f1": 0.9272
+    },
+    {
+      "num_leaves": 31,
+      "min_child_samples": 80,
+      "feature_fraction": 1.0,
+      "trees": 91,
+      "validation_macro_f1": 0.9253
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 20,
+      "feature_fraction": 0.8,
+      "trees": 80,
+      "validation_macro_f1": 0.9298
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 20,
+      "feature_fraction": 1.0,
+      "trees": 72,
+      "validation_macro_f1": 0.9298
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 80,
+      "feature_fraction": 0.8,
+      "trees": 88,
+      "validation_macro_f1": 0.9267
+    },
+    {
+      "num_leaves": 63,
+      "min_child_samples": 80,
+      "feature_fraction": 1.0,
+      "trees": 68,
+      "validation_macro_f1": 0.9294
+    }
+  ],
+  "calibration": {
+    "method": "temperature",
+    "temperature": 0.921961,
+    "fitted_temperature": 0.921961,
+    "fitted_on": "calibration",
+    "reported_on": "validation",
+    "validation_ece_uncalibrated": 0.0261,
+    "validation_ece_with_fitted_temperature": 0.0228,
+    "validation_nll_uncalibrated": 0.2408,
+    "validation_nll_with_fitted_temperature": 0.2388,
+    "decision": "Fitted temperature improved held-out calibration and is applied."
+  },
+  "evaluation": {
+    "test": {
+      "runs": 60,
+      "model": {
+        "top1": {
+          "windows": 10458,
+          "accuracy": 0.9806,
+          "macro_f1": 0.9786,
+          "unknown_rate": 0.0,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.9744,
+              "recall": 0.9971,
+              "f1": 0.9856,
+              "support": 2404
+            },
+            "GAMING_LIKE": {
+              "precision": 0.9996,
+              "recall": 0.9766,
+              "f1": 0.988,
+              "support": 2688
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.9652,
+              "recall": 0.9666,
+              "f1": 0.9659,
+              "support": 2006
+            },
+            "BULK": {
+              "precision": 0.9768,
+              "recall": 0.9968,
+              "f1": 0.9867,
+              "support": 2194
+            },
+            "WEB_VOICE": {
+              "precision": 0.9849,
+              "recall": 0.9494,
+              "f1": 0.9668,
+              "support": 1166
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                2397,
+                1,
+                6,
+                0,
+                0,
+                0
+              ],
+              [
+                61,
+                2625,
+                2,
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                1939,
+                50,
+                17,
+                0
+              ],
+              [
+                0,
+                0,
+                7,
+                2187,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                55,
+                2,
+                1107,
+                0
+              ]
+            ]
+          }
+        },
+        "with_confidence_threshold": {
+          "threshold": 0.45,
+          "windows": 10458,
+          "accuracy": 0.9802,
+          "macro_f1": 0.9785,
+          "unknown_rate": 0.0005,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.9744,
+              "recall": 0.9963,
+              "f1": 0.9852,
+              "support": 2404
+            },
+            "GAMING_LIKE": {
+              "precision": 0.9996,
+              "recall": 0.9758,
+              "f1": 0.9876,
+              "support": 2688
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.9656,
+              "recall": 0.9666,
+              "f1": 0.9661,
+              "support": 2006
+            },
+            "BULK": {
+              "precision": 0.9768,
+              "recall": 0.9968,
+              "f1": 0.9867,
+              "support": 2194
+            },
+            "WEB_VOICE": {
+              "precision": 0.9849,
+              "recall": 0.9494,
+              "f1": 0.9668,
+              "support": 1166
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                2395,
+                1,
+                6,
+                0,
+                0,
+                2
+              ],
+              [
+                61,
+                2623,
+                1,
+                0,
+                0,
+                3
+              ],
+              [
+                0,
+                0,
+                1939,
+                50,
+                17,
+                0
+              ],
+              [
+                0,
+                0,
+                7,
+                2187,
+                0,
+                0
+              ],
+              [
+                2,
+                0,
+                55,
+                2,
+                1107,
+                0
+              ]
+            ]
+          },
+          "accuracy_on_accepted": 0.9807
+        },
+        "ece": 0.0021,
+        "nll": 0.0688
+      },
+      "deterministic_rules": {
+        "windows": 10458,
+        "accuracy": 0.763,
+        "macro_f1": 0.7527,
+        "unknown_rate": 0.0654,
+        "per_class": {
+          "INTERACTIVE": {
+            "precision": 0.855,
+            "recall": 0.9002,
+            "f1": 0.877,
+            "support": 2404
+          },
+          "GAMING_LIKE": {
+            "precision": 0.9958,
+            "recall": 0.7995,
+            "f1": 0.8869,
+            "support": 2688
+          },
+          "STREAMING_LIKE": {
+            "precision": 0.8769,
+            "recall": 0.4831,
+            "f1": 0.623,
+            "support": 2006
+          },
+          "BULK": {
+            "precision": 0.631,
+            "recall": 1.0,
+            "f1": 0.7738,
+            "support": 2194
+          },
+          "WEB_VOICE": {
+            "precision": 1.0,
+            "recall": 0.4314,
+            "f1": 0.6028,
+            "support": 1166
+          }
+        },
+        "confusion_matrix": {
+          "rows_true": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE"
+          ],
+          "columns_predicted": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE",
+            "UNKNOWN"
+          ],
+          "counts": [
+            [
+              2164,
+              1,
+              0,
+              184,
+              0,
+              55
+            ],
+            [
+              367,
+              2149,
+              0,
+              0,
+              0,
+              172
+            ],
+            [
+              0,
+              0,
+              969,
+              1037,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2194,
+              0,
+              0
+            ],
+            [
+              0,
+              8,
+              136,
+              62,
+              503,
+              457
+            ]
+          ]
+        }
+      },
+      "breakdown": {
+        "tick_0.2s": {
+          "windows": 6078,
+          "model_accuracy": 0.9877,
+          "rules_accuracy": 0.8193
+        },
+        "tick_1.0s": {
+          "windows": 4380,
+          "model_accuracy": 0.9708,
+          "rules_accuracy": 0.6847
+        },
+        "unshaped": {
+          "windows": 7423,
+          "model_accuracy": 0.9795,
+          "rules_accuracy": 0.7483
+        },
+        "shaped": {
+          "windows": 3035,
+          "model_accuracy": 0.9832,
+          "rules_accuracy": 0.7987
+        }
+      }
+    },
+    "test_unseen_link": {
+      "runs": 50,
+      "model": {
+        "top1": {
+          "windows": 8952,
+          "accuracy": 0.9632,
+          "macro_f1": 0.9589,
+          "unknown_rate": 0.0,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.9703,
+              "recall": 0.9412,
+              "f1": 0.9555,
+              "support": 1906
+            },
+            "GAMING_LIKE": {
+              "precision": 0.9848,
+              "recall": 0.9697,
+              "f1": 0.9772,
+              "support": 2345
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.923,
+              "recall": 0.9631,
+              "f1": 0.9426,
+              "support": 1868
+            },
+            "BULK": {
+              "precision": 0.9891,
+              "recall": 0.9948,
+              "f1": 0.9919,
+              "support": 1909
+            },
+            "WEB_VOICE": {
+              "precision": 0.9265,
+              "recall": 0.9275,
+              "f1": 0.927,
+              "support": 924
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                1794,
+                35,
+                59,
+                0,
+                18,
+                0
+              ],
+              [
+                46,
+                2274,
+                23,
+                0,
+                2,
+                0
+              ],
+              [
+                0,
+                0,
+                1799,
+                21,
+                48,
+                0
+              ],
+              [
+                0,
+                0,
+                10,
+                1899,
+                0,
+                0
+              ],
+              [
+                9,
+                0,
+                58,
+                0,
+                857,
+                0
+              ]
+            ]
+          }
+        },
+        "with_confidence_threshold": {
+          "threshold": 0.45,
+          "windows": 8952,
+          "accuracy": 0.9622,
+          "macro_f1": 0.9595,
+          "unknown_rate": 0.0031,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.9707,
+              "recall": 0.9381,
+              "f1": 0.9541,
+              "support": 1906
+            },
+            "GAMING_LIKE": {
+              "precision": 0.9848,
+              "recall": 0.9684,
+              "f1": 0.9766,
+              "support": 2345
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.9297,
+              "recall": 0.9631,
+              "f1": 0.9461,
+              "support": 1868
+            },
+            "BULK": {
+              "precision": 0.9891,
+              "recall": 0.9948,
+              "f1": 0.9919,
+              "support": 1909
+            },
+            "WEB_VOICE": {
+              "precision": 0.9305,
+              "recall": 0.9275,
+              "f1": 0.929,
+              "support": 924
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                1788,
+                35,
+                55,
+                0,
+                14,
+                14
+              ],
+              [
+                45,
+                2271,
+                14,
+                0,
+                2,
+                13
+              ],
+              [
+                0,
+                0,
+                1799,
+                21,
+                48,
+                0
+              ],
+              [
+                0,
+                0,
+                10,
+                1899,
+                0,
+                0
+              ],
+              [
+                9,
+                0,
+                57,
+                0,
+                857,
+                1
+              ]
+            ]
+          },
+          "accuracy_on_accepted": 0.9653
+        },
+        "ece": 0.0071,
+        "nll": 0.1158
+      },
+      "deterministic_rules": {
+        "windows": 8952,
+        "accuracy": 0.7034,
+        "macro_f1": 0.7046,
+        "unknown_rate": 0.0609,
+        "per_class": {
+          "INTERACTIVE": {
+            "precision": 0.7057,
+            "recall": 0.7964,
+            "f1": 0.7483,
+            "support": 1906
+          },
+          "GAMING_LIKE": {
+            "precision": 0.9901,
+            "recall": 0.6853,
+            "f1": 0.81,
+            "support": 2345
+          },
+          "STREAMING_LIKE": {
+            "precision": 0.8471,
+            "recall": 0.4449,
+            "f1": 0.5834,
+            "support": 1868
+          },
+          "BULK": {
+            "precision": 0.5929,
+            "recall": 1.0,
+            "f1": 0.7444,
+            "support": 1909
+          },
+          "WEB_VOICE": {
+            "precision": 1.0,
+            "recall": 0.4675,
+            "f1": 0.6372,
+            "support": 924
+          }
+        },
+        "confusion_matrix": {
+          "rows_true": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE"
+          ],
+          "columns_predicted": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE",
+            "UNKNOWN"
+          ],
+          "counts": [
+            [
+              1518,
+              4,
+              0,
+              243,
+              0,
+              141
+            ],
+            [
+              633,
+              1607,
+              0,
+              0,
+              0,
+              105
+            ],
+            [
+              0,
+              0,
+              831,
+              1036,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              1909,
+              0,
+              0
+            ],
+            [
+              0,
+              12,
+              150,
+              32,
+              432,
+              298
+            ]
+          ]
+        }
+      },
+      "breakdown": {
+        "tick_0.2s": {
+          "windows": 3334,
+          "model_accuracy": 0.9835,
+          "rules_accuracy": 0.7612
+        },
+        "tick_1.0s": {
+          "windows": 5618,
+          "model_accuracy": 0.9512,
+          "rules_accuracy": 0.6691
+        },
+        "unshaped": {
+          "windows": 6310,
+          "model_accuracy": 0.9561,
+          "rules_accuracy": 0.7025
+        },
+        "shaped": {
+          "windows": 2642,
+          "model_accuracy": 0.9803,
+          "rules_accuracy": 0.7055
+        }
+      }
+    },
+    "test_real": {
+      "runs": 767,
+      "model": {
+        "top1": {
+          "windows": 5239,
+          "accuracy": 0.4316,
+          "macro_f1": 0.1877,
+          "unknown_rate": 0.0,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.1005,
+              "recall": 0.2757,
+              "f1": 0.1473,
+              "support": 301
+            },
+            "GAMING_LIKE": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.5394,
+              "recall": 0.8016,
+              "f1": 0.6449,
+              "support": 2434
+            },
+            "BULK": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "WEB_VOICE": {
+              "precision": 0.3815,
+              "recall": 0.0907,
+              "f1": 0.1465,
+              "support": 2504
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                83,
+                39,
+                70,
+                0,
+                109,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                168,
+                44,
+                1951,
+                12,
+                259,
+                0
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                575,
+                76,
+                1596,
+                30,
+                227,
+                0
+              ]
+            ]
+          }
+        },
+        "with_confidence_threshold": {
+          "threshold": 0.45,
+          "windows": 5239,
+          "accuracy": 0.4209,
+          "macro_f1": 0.1865,
+          "unknown_rate": 0.0643,
+          "per_class": {
+            "INTERACTIVE": {
+              "precision": 0.1039,
+              "recall": 0.2392,
+              "f1": 0.1449,
+              "support": 301
+            },
+            "GAMING_LIKE": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "STREAMING_LIKE": {
+              "precision": 0.5565,
+              "recall": 0.7925,
+              "f1": 0.6539,
+              "support": 2434
+            },
+            "BULK": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 0
+            },
+            "WEB_VOICE": {
+              "precision": 0.3709,
+              "recall": 0.0815,
+              "f1": 0.1336,
+              "support": 2504
+            }
+          },
+          "confusion_matrix": {
+            "rows_true": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE"
+            ],
+            "columns_predicted": [
+              "INTERACTIVE",
+              "GAMING_LIKE",
+              "STREAMING_LIKE",
+              "BULK",
+              "WEB_VOICE",
+              "UNKNOWN"
+            ],
+            "counts": [
+              [
+                72,
+                36,
+                62,
+                0,
+                95,
+                36
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                133,
+                44,
+                1929,
+                12,
+                251,
+                65
+              ],
+              [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                488,
+                71,
+                1475,
+                30,
+                204,
+                236
+              ]
+            ]
+          },
+          "accuracy_on_accepted": 0.4498
+        },
+        "ece": 0.2604,
+        "nll": 1.2595
+      },
+      "deterministic_rules": {
+        "windows": 5239,
+        "accuracy": 0.1136,
+        "macro_f1": 0.1,
+        "unknown_rate": 0.5499,
+        "per_class": {
+          "INTERACTIVE": {
+            "precision": 0.1692,
+            "recall": 0.1096,
+            "f1": 0.1331,
+            "support": 301
+          },
+          "GAMING_LIKE": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "STREAMING_LIKE": {
+            "precision": 0.7713,
+            "recall": 0.0818,
+            "f1": 0.1478,
+            "support": 2434
+          },
+          "BULK": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "WEB_VOICE": {
+            "precision": 0.4498,
+            "recall": 0.145,
+            "f1": 0.2193,
+            "support": 2504
+          }
+        },
+        "confusion_matrix": {
+          "rows_true": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE"
+          ],
+          "columns_predicted": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE",
+            "UNKNOWN"
+          ],
+          "counts": [
+            [
+              33,
+              1,
+              2,
+              0,
+              97,
+              168
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              237,
+              199,
+              311,
+              347,
+              1340
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              162,
+              42,
+              57,
+              507,
+              363,
+              1373
+            ]
+          ]
+        }
+      },
+      "breakdown": {
+        "tick_1.0s": {
+          "windows": 5239,
+          "model_accuracy": 0.4316,
+          "rules_accuracy": 0.1136
+        },
+        "unshaped": {
+          "windows": 5239,
+          "model_accuracy": 0.4316,
+          "rules_accuracy": 0.1136
+        }
+      }
+    }
+  },
+  "previous_model_on_test_real": {
+    "model_version": "model1-window-lgbm-v1-8d5c441a",
+    "model": {
+      "top1": {
+        "windows": 5239,
+        "accuracy": 0.2985,
+        "macro_f1": 0.1448,
+        "unknown_rate": 0.0,
+        "per_class": {
+          "INTERACTIVE": {
+            "precision": 0.0963,
+            "recall": 0.2392,
+            "f1": 0.1373,
+            "support": 301
+          },
+          "GAMING_LIKE": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "STREAMING_LIKE": {
+            "precision": 0.3524,
+            "recall": 0.0481,
+            "f1": 0.0846,
+            "support": 2434
+          },
+          "BULK": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "WEB_VOICE": {
+            "precision": 0.4623,
+            "recall": 0.5491,
+            "f1": 0.502,
+            "support": 2504
+          }
+        },
+        "confusion_matrix": {
+          "rows_true": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE"
+          ],
+          "columns_predicted": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE",
+            "UNKNOWN"
+          ],
+          "counts": [
+            [
+              72,
+              229,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              320,
+              350,
+              117,
+              48,
+              1599,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              356,
+              420,
+              215,
+              138,
+              1375,
+              0
+            ]
+          ]
+        }
+      },
+      "with_confidence_threshold": {
+        "threshold": 0.45,
+        "windows": 5239,
+        "accuracy": 0.296,
+        "macro_f1": 0.1438,
+        "unknown_rate": 0.0103,
+        "per_class": {
+          "INTERACTIVE": {
+            "precision": 0.0963,
+            "recall": 0.2392,
+            "f1": 0.1373,
+            "support": 301
+          },
+          "GAMING_LIKE": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "STREAMING_LIKE": {
+            "precision": 0.3814,
+            "recall": 0.0456,
+            "f1": 0.0815,
+            "support": 2434
+          },
+          "BULK": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "WEB_VOICE": {
+            "precision": 0.4611,
+            "recall": 0.5463,
+            "f1": 0.5001,
+            "support": 2504
+          }
+        },
+        "confusion_matrix": {
+          "rows_true": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE"
+          ],
+          "columns_predicted": [
+            "INTERACTIVE",
+            "GAMING_LIKE",
+            "STREAMING_LIKE",
+            "BULK",
+            "WEB_VOICE",
+            "UNKNOWN"
+          ],
+          "counts": [
+            [
+              72,
+              229,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              320,
+              350,
+              111,
+              46,
+              1599,
+              8
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              356,
+              420,
+              180,
+              134,
+              1368,
+              46
+            ]
+          ]
+        },
+        "accuracy_on_accepted": 0.2991
+      },
+      "ece": 0.5742,
+      "nll": 4.2659
+    }
+  },
+  "ablation_is_udp": {
+    "test": {
+      "macro_f1_without_is_udp": 0.9729,
+      "macro_f1_with_is_udp": 0.9786
+    },
+    "test_unseen_link": {
+      "macro_f1_without_is_udp": 0.9545,
+      "macro_f1_with_is_udp": 0.9589
+    }
+  },
+  "feature_importance_gain_share": {
+    "active_time_ratio": 0.2955,
+    "min_packet_bytes": 0.1959,
+    "mean_packet_bytes": 0.1447,
+    "max_packet_bytes": 0.1245,
+    "is_udp": 0.0856,
+    "std_interarrival_ms": 0.0502,
+    "bytes_per_second": 0.0381,
+    "mean_interarrival_ms": 0.0236,
+    "std_packet_bytes": 0.0232,
+    "packets_per_second": 0.0094,
+    "is_upload": 0.0064,
+    "burst_count": 0.0029
+  },
+  "inference_latency": {
+    "median_us": 114.2,
+    "p95_us": 235.0,
+    "machine": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel"
+  }
+}

@@ -55,6 +55,12 @@ SINGLE_QUEUE_BASELINES = frozenset(
 )
 # The simulator has no CAKE model, so these run only in the laboratory.
 CAKE_MODES = frozenset({ExperimentMode.FIXED_CAKE, ExperimentMode.ADAPTIVE_CAKE})
+# Scenarios that only mean something on the real laboratory. The simulator has
+# no notion of address families, so a simulated dual-stack run would be the
+# single-stack scenario under another name.
+LIVE_ONLY_SCENARIOS = frozenset(
+    {"dual_stack_call", "real_4g_steady", "real_4g_variable", "real_app_traffic"}
+)
 
 
 class QueueDiscipline(StrEnum):

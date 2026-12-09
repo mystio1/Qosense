@@ -74,7 +74,7 @@ Measured numbers are not repeated here; they live in `docs/RESULTS.md`, which is
 
 | Check | Status | Evidence |
 |---|---|---|
-| IPv4 and IPv6 | Not done | IPv4 only so far. Planned: IPv6 shaping and the Flent `rrul46` test |
+| IPv4 and IPv6 | Done (7 Dec 2026) | Dual-stack lab; IPv6 traffic is classed, shaped and counted; `dual_stack_call` LIVE batch shows the same delay as IPv4 (`PROJECT_STATUS.md` 4.4 item 8). Flent `rrul46` still planned |
 | No decryption | Done | Flow metadata only; see the privacy test |
 | Rollback | Done | Section A |
 | Confidence shown, and the user can correct a class | Done | Live Traffic page; a corrected flow shows a "Corrected" badge |

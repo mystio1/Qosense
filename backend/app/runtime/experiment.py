@@ -1448,6 +1448,7 @@ class ExperimentRuntime:
             preemptive_switches_last_minute=sum(
                 1 for at in self._preemptive_applied if result.elapsed_seconds - at < 60.0
             ),
+            installed_total_mbps=self.shaped_total_mbps,
         )
         proposal = apply_safety_result(proposal, safety)
         self.current_proposal = proposal

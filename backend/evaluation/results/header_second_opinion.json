@@ -1,0 +1,108 @@
+{
+  "experiment": "Packet-header features as a second opinion behind Model 1 (offline)",
+  "generated_at": "2026-12-07T20:05:34.130370+00:00",
+  "data_mode": "REPLAY",
+  "dataset": {
+    "name": "Encrypted VPN dataset",
+    "authors": "Naas and Fesl",
+    "doi": "10.1016/j.dib.2023.108945",
+    "data_doi": "10.5281/zenodo.7301756",
+    "licence": "CC BY 4.0",
+    "classes": {
+      "meet": "INTERACTIVE",
+      "streaming": "STREAMING_LIKE",
+      "non_streaming": "WEB_VOICE"
+    }
+  },
+  "method": {
+    "counter_features": [
+      "mean_packet_bytes",
+      "std_packet_bytes",
+      "min_packet_bytes",
+      "max_packet_bytes",
+      "mean_interarrival_ms",
+      "std_interarrival_ms",
+      "packets_per_second",
+      "bytes_per_second",
+      "burst_count",
+      "active_time_ratio",
+      "is_upload",
+      "is_udp"
+    ],
+    "header_features": "first 20 packets: size signed by direction, gap",
+    "tick_seconds": 1.0,
+    "window_seconds": 2.0,
+    "unsure_below": 0.45,
+    "cross_validation": "5-fold, grouped by connection",
+    "model": {
+      "objective": "multiclass",
+      "n_estimators": 200,
+      "learning_rate": 0.05,
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "random_state": 2026
+    },
+    "caveat": "The counter model is trained on this dataset as a stand-in for Model 1; the shipped Model 1 was trained on simulation and is unchanged."
+  },
+  "without_vpn": {
+    "windows": 15317,
+    "connections": 2321,
+    "connections_per_class": {
+      "INTERACTIVE": 20,
+      "STREAMING_LIKE": 801,
+      "WEB_VOICE": 1500
+    },
+    "windows_per_class": {
+      "INTERACTIVE": 354,
+      "STREAMING_LIKE": 8061,
+      "WEB_VOICE": 6902
+    },
+    "macro_f1": {
+      "counters": 0.5275,
+      "counters_headers": 0.5555,
+      "counters_headers_ports": 0.5563,
+      "headers": 0.5225,
+      "hybrid_counters_headers": 0.5296,
+      "hybrid_counters_headers_ports": 0.5311
+    },
+    "counter_model_unsure_share": 0.0021,
+    "unsure_windows": {
+      "count": 32,
+      "accuracy_counters": 0.25,
+      "accuracy_counters_headers": 0.6562,
+      "accuracy_counters_headers_ports": 0.5625
+    }
+  },
+  "through_vpn": {
+    "windows": 92863,
+    "connections": 5825,
+    "connections_per_class": {
+      "INTERACTIVE": 10,
+      "STREAMING_LIKE": 479,
+      "WEB_VOICE": 5336
+    },
+    "windows_per_class": {
+      "INTERACTIVE": 843,
+      "STREAMING_LIKE": 17090,
+      "WEB_VOICE": 74930
+    },
+    "macro_f1": {
+      "counters": 0.5874,
+      "counters_headers": 0.483,
+      "counters_headers_ports": 0.4866,
+      "headers": 0.4481,
+      "hybrid_counters_headers": 0.5861,
+      "hybrid_counters_headers_ports": 0.5862
+    },
+    "counter_model_unsure_share": 0.0005,
+    "unsure_windows": {
+      "count": 42,
+      "accuracy_counters": 0.381,
+      "accuracy_counters_headers": 0.3571,
+      "accuracy_counters_headers_ports": 0.4286
+    }
+  }
+}

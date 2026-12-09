@@ -506,3 +506,45 @@ class TestUtilisation:
             )
             assert est._estimate_mbps <= limit * KNOWN_LIMIT_FRACTION + 1e-6
             t += 1.0
+
+
+class TestDelayNotRelievedByBackingOff:
+    """Cutting the rate must stop once it plainly does not reduce the delay."""
+
+    @staticmethod
+    def _closed_loop(delay_for_rate, seconds: int = 60) -> list[CapacityEstimate]:
+        settings = Settings()
+        est = CapacityEstimator(settings, Direction.DOWNLOAD)
+        # A first saturated sample gives an estimate, as on a busy 100 Mbps link.
+        _feed(est, 0.0, served_mbps=60.0, offered_mbps=60.0,
+              queue_occupancy_percent=0.0, added_delay_ms=20.0, shaped_total_mbps=None)
+        out = []
+        for t in range(1, seconds):
+            shaped = (est.current(now=T0 + timedelta(seconds=t)).usable_capacity_mbps or 60.0)
+            served = shaped * 0.98
+            out.append(
+                _feed(est, float(t), served_mbps=served, offered_mbps=served,
+                      queue_occupancy_percent=0.0, added_delay_ms=delay_for_rate(served),
+                      shaped_total_mbps=shaped)
+            )
+        return out
+
+    def test_delay_from_elsewhere_does_not_ratchet_the_rate_down(self) -> None:
+        # Delay stays at 40 ms whatever the rate: not this link's queue.
+        history = self._closed_loop(lambda _rate: 40.0)
+        lowest = min(e.usable_capacity_mbps or 0.0 for e in history)
+        assert lowest >= 25.0, lowest
+        assert any(
+            e.reason == "DELAY_NOT_RELIEVED_BY_LOWER_RATE_HOLDING_ESTIMATE" for e in history
+        )
+        # Holding keeps the estimate fresh, so the policy can still be corrected.
+        assert history[-1].quality is not DataQuality.STALE
+
+    def test_a_real_link_limit_is_still_found(self) -> None:
+        # A 30 Mbps link: delay only while the rate is above it.
+        history = self._closed_loop(lambda rate: 40.0 if rate > 30.0 else 1.0)
+        final = history[-1].usable_capacity_mbps or 0.0
+        assert final <= 31.0, final
+        assert not any(
+            e.reason == "DELAY_NOT_RELIEVED_BY_LOWER_RATE_HOLDING_ESTIMATE" for e in history
+        )

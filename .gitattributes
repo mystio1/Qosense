@@ -1,0 +1,4 @@
+# Model artifacts are read by LightGBM, which cannot parse CRLF line endings.
+# Keep them byte-for-byte as stored, whatever the checkout's line-ending setting.
+backend/app/models/artifacts/** -text
+archive_v2_shelved/traffic_classifier_window_v2/** -text
