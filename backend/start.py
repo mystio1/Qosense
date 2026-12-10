@@ -1,4 +1,4 @@
-
+import paramiko
 import os
 import time
 import logging
@@ -68,18 +68,22 @@ def main() -> None:
     try:
         logger.info("Connecting to Azure QoSense VM...")
 
-        tunnel = SSHTunnelForwarder(
-            ssh_address_or_host=("172.128.33.179", 22),
-            ssh_username="azureuser",
-            ssh_pkey=str(key_path),
-            ssh_host_key=host_key,
-            ssh_config_file=None,
-            allow_agent=False,
-            local_bind_address=("127.0.0.1", 8100),
-            remote_bind_address=("127.0.0.1", 8100),
-            set_keepalive=30.0,
-            threaded=True,
-        )
+       ssh_key = paramiko.Ed25519Key.from_private_key_file(
+    str(key_path)
+)
+
+tunnel = SSHTunnelForwarder(
+    ssh_address_or_host=("172.128.33.179", 22),
+    ssh_username="azureuser",
+    ssh_pkey=ssh_key,
+    ssh_host_key=host_key,
+    ssh_config_file=None,
+    allow_agent=False,
+    local_bind_address=("127.0.0.1", 8100),
+    remote_bind_address=("127.0.0.1", 8100),
+    set_keepalive=30.0,
+    threaded=True,
+)
 
         tunnel.start()
 
