@@ -41,6 +41,8 @@ import {
 } from './nodes';
 import { Topology2D } from './Topology2D';
 import { detectWebgl, useSceneMotion } from './useSceneMotion';
+import { SCENE } from '@/theme/palette';
+import { useTheme } from '@/theme/useTheme';
 
 const GATEWAY = new THREE.Vector3(0, 0.62, 0);
 const INTERNET = new THREE.Vector3(0, 4.15, -1.15);
@@ -99,13 +101,13 @@ function RoomBackdrop() {
     <group>
       <mesh position={[0, 2.8, -8.6]} receiveShadow>
         <boxGeometry args={[21, 6.2, 0.35]} />
-        <meshStandardMaterial color="#102523" roughness={0.86} metalness={0.18} />
+        <meshStandardMaterial color={SCENE.slab} roughness={0.86} metalness={0.18} />
       </mesh>
       <mesh position={[0, 3.25, -8.38]}>
         <boxGeometry args={[8.2, 2.65, 0.08]} />
         <meshStandardMaterial
-          color="#102b31"
-          emissive="#214751"
+          color={SCENE.panel}
+          emissive={SCENE.none}
           emissiveIntensity={0.5}
           roughness={0.2}
           metalness={0.35}
@@ -119,29 +121,29 @@ function RoomBackdrop() {
       ].map((frame) => (
         <mesh key={frame.position.join(':')} position={frame.position}>
           <boxGeometry args={[frame.size[0], frame.size[1], frame.size[2]]} />
-          <meshStandardMaterial color="#98734c" metalness={0.7} roughness={0.32} />
+          <meshStandardMaterial color={SCENE.metal} metalness={0.7} roughness={0.32} />
         </mesh>
       ))}
       {[-9.8, 9.8].map((x) => (
         <mesh key={x} position={[x, 2.8, 0]}>
           <boxGeometry args={[0.3, 6.2, 17.4]} />
-          <meshStandardMaterial color="#0b201f" roughness={0.9} metalness={0.12} />
+          <meshStandardMaterial color={SCENE.floorEdge} roughness={0.9} metalness={0.12} />
         </mesh>
       ))}
       {[-7.4, 7.4].map((x) => (
         <group key={x} position={[x, 0, -5.6]}>
           <mesh position={[0, 0.08, 0]}>
             <boxGeometry args={[1.3, 0.16, 1.25]} />
-            <meshStandardMaterial color="#26312b" roughness={0.8} />
+            <meshStandardMaterial color={SCENE.furniture} roughness={0.8} />
           </mesh>
           <mesh position={[0, 0.82, 0]}>
             <cylinderGeometry args={[0.13, 0.2, 1.35, 8]} />
-            <meshStandardMaterial color="#42362a" roughness={0.9} />
+            <meshStandardMaterial color={SCENE.furnitureDark} roughness={0.9} />
           </mesh>
           {[-1, 1].map((side) => (
             <mesh key={side} position={[side * 0.28, 1.3, 0]} rotation={[0, 0, side * 0.5]}>
               <coneGeometry args={[0.42, 0.9, 7]} />
-              <meshStandardMaterial color={side < 0 ? '#21483d' : '#2d5747'} roughness={0.95} />
+              <meshStandardMaterial color={side < 0 ? SCENE.plantDark : SCENE.plant} roughness={0.95} />
             </mesh>
           ))}
         </group>
@@ -151,18 +153,18 @@ function RoomBackdrop() {
           <mesh>
             <boxGeometry args={[0.18, 0.42, 0.12]} />
             <meshStandardMaterial
-              color="#d6aa70"
-              emissive="#e4a866"
+              color={SCENE.lamp}
+              emissive={SCENE.none}
               emissiveIntensity={1.4}
               toneMapped={false}
             />
           </mesh>
-          <pointLight position={[0, -0.2, 0.45]} color="#e5a56b" intensity={5} distance={4} />
+          <pointLight position={[0, -0.2, 0.45]} color={SCENE.warmLight} intensity={5} distance={4} />
         </group>
       ))}
-      <pointLight position={[0, 5.2, -3.8]} intensity={24} distance={19} color="#d7a468" />
-      <pointLight position={[-5.5, 4.2, 1]} intensity={11} distance={16} color="#52d4d0" />
-      <pointLight position={[5.5, 4.2, 1]} intensity={10} distance={16} color="#d2a4ff" />
+      <pointLight position={[0, 5.2, -3.8]} intensity={24} distance={19} color={SCENE.light} />
+      <pointLight position={[-5.5, 4.2, 1]} intensity={11} distance={16} color={SCENE.light} />
+      <pointLight position={[5.5, 4.2, 1]} intensity={10} distance={16} color={SCENE.light} />
     </group>
   );
 }
@@ -187,8 +189,8 @@ function NetworkRail({
   return (
     <mesh geometry={geometry}>
       <meshStandardMaterial
-        color={active ? color : '#42615b'}
-        emissive={active ? color : '#193d3a'}
+        color={active ? color : SCENE.linkIdle}
+        emissive={active ? color : SCENE.none}
         emissiveIntensity={active ? 0.9 : 0.28}
         metalness={0.72}
         roughness={0.28}
@@ -306,8 +308,8 @@ function Scene({
     <>
       <ambientLight intensity={0.55} />
       <directionalLight position={[6, 11, 5]} intensity={0.9} castShadow />
-      <directionalLight position={[-7, 6, -4]} intensity={0.45} color="#4fcbd0" />
-      <pointLight position={[0, 3.2, 0]} intensity={18} distance={9} color="#c69a5b" />
+      <directionalLight position={[-7, 6, -4]} intensity={0.45} color={SCENE.light} />
+      <pointLight position={[0, 3.2, 0]} intensity={18} distance={9} color={SCENE.warmLight} />
 
       <CameraControls />
       <RoomBackdrop />
@@ -320,7 +322,7 @@ function Scene({
             key={`rail-${rail.deviceId}`}
             path={rail.path}
             active={Boolean(activeClass)}
-            color={activeClass ? CLASS_COLOR[activeClass] : '#42615b'}
+            color={activeClass ? CLASS_COLOR[activeClass] : SCENE.linkIdle}
           />
         );
       })}
@@ -331,7 +333,7 @@ function Scene({
           new THREE.Vector3(0, 0.12, 0),
         ]}
         active={flows.some((flow) => flow.packets_per_second > 0)}
-        color="#58c9d0"
+        color={SCENE.wan}
       />
 
       <GatewayModel shaping={shapingActive} animate={animate} pulse={policyPulse} />
@@ -384,6 +386,10 @@ function Scene({
 }
 
 export function NetworkTopology3D(props: NetworkTopology3DProps) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const { animate, reducedMotion, hidden } = useSceneMotion();
   const [webglAvailable] = useState(detectWebgl);
   const [crashed, setCrashed] = useState(false);
@@ -411,9 +417,9 @@ export function NetworkTopology3D(props: NetworkTopology3DProps) {
         <div className="scene-overlay scene-overlay--top-right">
           <span className="badge badge--muted">
             {!webglAvailable
-              ? 'Two-dimensional view · WebGL unavailable'
+              ? 'Two-dimensional view, because WebGL is unavailable'
               : crashed
-                ? 'Two-dimensional view · 3D renderer failed'
+                ? 'Two-dimensional view, because the 3D view failed'
                 : 'Two-dimensional view'}
           </span>
         </div>
@@ -432,7 +438,7 @@ export function NetworkTopology3D(props: NetworkTopology3DProps) {
         // simulator advances on the server.
         frameloop={animate ? 'always' : 'demand'}
         onCreated={({ gl }) => {
-          gl.setClearColor('#081c1d', 0);
+          gl.setClearColor(SCENE.clear, 0);
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.12;
           gl.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -455,7 +461,7 @@ export function NetworkTopology3D(props: NetworkTopology3DProps) {
       </div>
 
       <div className="scene-overlay scene-overlay--bottom-right">
-        Drag to rotate · scroll to zoom · click a device for its rates
+        Drag to rotate, scroll to zoom, click a device for its rates
       </div>
 
       {/* Top left is empty wall at every allowed camera angle; at the bottom the

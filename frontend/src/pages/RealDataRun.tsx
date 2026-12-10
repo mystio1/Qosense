@@ -8,6 +8,7 @@
  * visitor starts has produced one.
  */
 
+import { Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { api } from '@/api/client';
@@ -19,7 +20,7 @@ import type {
   RealWorldTest,
   ScenarioDefinition,
 } from '@/api/types';
-import { Badge, EmptyState, Notice, PageHeader, Panel } from '@/components/primitives';
+import { Badge, Button, EmptyState, Notice, PageHeader, Panel } from '@/components/primitives';
 import { MODES } from '@/lib/modes';
 import { formatStat, metricInfo } from '@/lib/results';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
@@ -188,8 +189,8 @@ function LinkNumbers({ parameters }: { parameters: Record<string, number> }) {
   if (rtt) bits.push(`${rtt} ms base round trip`);
   if (queue) bits.push(`${queue}-packet provider buffer`);
   return (
-    <span className="mono small" style={{ whiteSpace: 'normal' }}>
-      {bits.join(' · ')}
+    <span className="small num" style={{ whiteSpace: 'normal' }}>
+      {bits.join(', ')}
     </span>
   );
 }
@@ -199,8 +200,8 @@ function SourceLine({ source }: { source: RealWorldSource }) {
     <div className="muted small">
       <strong>Source:</strong> {source.dataset}
       {source.period ? `, ${source.period}` : ''}
-      {source.authors ? ` · ${source.authors}` : ''}
-      {source.venue ? `, ${source.venue}` : ''} · Licence: {source.licence} ·{' '}
+      {source.authors ? `, ${source.authors}` : ''}
+      {source.venue ? `, ${source.venue}` : ''}. Licence: {source.licence}.{' '}
       <a href={source.url} target="_blank" rel="noreferrer">
         {source.doi ? `DOI ${source.doi}` : 'source'}
       </a>
@@ -365,14 +366,14 @@ function DatasetCard({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="btn btn--primary"
+            <Button
+              variant="primary"
+              icon={<Play size={16} strokeWidth={2} aria-hidden="true" />}
               disabled={busy || blocked}
               onClick={() => onRun(option)}
             >
-              ▶ Run this
-            </button>
+              Run this
+            </Button>
           </div>
         </div>
       ))}
@@ -437,7 +438,7 @@ export function RealDataRun() {
         description="Four public datasets, kept separate from our own invented scenarios. Pick one and run it yourself: the conditions are real recordings and real measurements, and every result is measured here, in our laboratory."
       />
 
-      <Panel title="How to run one">
+      <Panel title="How to run one" tour="realdata-how">
         <div className="field-row">
           <label className="field">
             <span className="field__label">Data source</span>
@@ -490,7 +491,7 @@ export function RealDataRun() {
 
       {!tests && !failed && <EmptyState title="Loading the datasets…" />}
 
-      <div className="dataset-grid">
+      <div className="dataset-grid" data-tour="realdata-sets">
         {datasets.map((dataset) => (
           <DatasetCard
             key={dataset.key}

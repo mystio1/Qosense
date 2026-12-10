@@ -1,68 +1,122 @@
 /*
- * QoSense visual system: Theme 05, Deep Teal and Bronze.
+ * QoSense design tokens.
  *
- * Bronze is the brand accent. It is never used in place of a traffic class
- * colour, because the class legend has to mean the same thing on every page
- * and in the three-dimensional scene.
+ * Visual direction: docs/design/DESIGN_REFERENCE.md. A warm cream canvas,
+ * white surfaces lifted by a hairline border (never a shadow), charcoal ink,
+ * Inter at 400 and 500, and one orange accent kept for QoSense's own result
+ * and its primary action.
+ *
+ * Colour values must match src/theme/palette.ts, in both themes;
+ * design.test.tsx checks it. The dark block below overrides only colour:
+ * spacing, type and shape are the same in both themes.
  */
 
 :root {
   /* Surfaces */
-  --bg: #08191a;
-  --surface: #102827;
-  --surface-raised: #18302f;
-  --surface-sunken: #0b2020;
-  --border: #274340;
-  --border-strong: #3c5b56;
+  --canvas: #f5f1ec;
+  --surface: #ffffff;
+  --surface-2: #ebe7e1;
+  --hairline: #d3cec6;
+  --hairline-soft: #ebe7e1;
 
-  /* Brand and text */
-  --bronze: #c69a5b;
-  --bronze-dim: #92734b;
-  --champagne: #e7ece7;
-  --text: #e7ece7;
-  --text-muted: #9faeaa;
-  --text-faint: #748682;
+  /* Ink */
+  --ink: #111111;
+  --ink-muted: #626260;
+  --ink-subtle: #7b7b78;
+  --ink-tertiary: #9c9fa5;
+  --on-ink: #ffffff;
 
-  /* Status */
-  --success: #58b99d;
-  --warning: #e59a4d;
-  --critical: #d65c54;
-  --info: #49c6d1;
+  /* The one accent */
+  --accent: #ff5600;
+  --accent-ink: #c23f00;
+  --ink-hover: #000000;
+  --accent-ink-hover: #a83600;
 
-  /* Traffic classes. These are semantic and must not be re-themed. */
-  --class-interactive: #49c6d1;
-  --class-gaming: #a58acb;
-  --class-streaming: #e59a4d;
-  --class-bulk: #669fc2;
-  --class-web-voice: #58b99d;
-  --class-unknown: #748682;
+  /* Status, as text on white */
+  --success: #0a7d33;
+  --warning: #a35200;
+  --critical: #c41c1c;
+  --info: #1f5fbf;
+
+  /* Traffic classes. Semantic: the same meaning on every page and in the scene. */
+  --class-interactive: #1f7fd1;
+  --class-gaming: #d4145a;
+  --class-streaming: #e04800;
+  --class-bulk: #0007cb;
+  --class-web-voice: #0b8a3e;
+  --class-unknown: #7b7b78;
 
   /* Data modes */
-  --mode-simulation: #c69a5b;
-  --mode-live: #58b99d;
-  --mode-replay: #a78bda;
+  --mode-simulation: #626260;
+  --mode-live: #0a7d33;
+  --mode-replay: #1f5fbf;
 
-  /* Spacing and shape */
-  --radius-sm: 4px;
-  --radius: 8px;
+  /* Spacing: an 8px base */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 96px;
+
+  /* Radii: small chips 4, tags 6, buttons and inputs 8, cards 12, the map 16 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
   --radius-lg: 12px;
-  --gap-xs: 4px;
-  --gap-sm: 8px;
-  --gap: 12px;
-  --gap-md: 16px;
-  --gap-lg: 24px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
 
   /* Type */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", ui-monospace, monospace;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 13px;
-  --text-md: 15px;
-  --text-lg: 19px;
-  --text-xl: 26px;
-  --text-2xl: 34px;
+  --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
 
-  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 28%);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--bronze);
+  --text-caption: 12px;
+  --text-sm: 14px;
+  --text-body: 16px;
+  --text-lead: 18px;
+  --text-subhead: 20px;
+  --text-card: 22px;
+  --text-headline: 28px;
+  --text-display: 40px;
+  /* The landing hero only: large enough to carry the page, capped so it never
+     outgrows a laptop screen. Every other heading uses the scale above. */
+  --text-hero: clamp(34px, 4.6vw, 52px);
+
+  --content-width: 1280px;
+  --topbar-height: 56px;
+
+  --focus-ring: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink);
+}
+
+[data-theme='dark'] {
+  --canvas: #15120f;
+  --surface: #1c1917;
+  --surface-2: #262220;
+  --hairline: #3a3530;
+  --hairline-soft: #2b2724;
+  --ink: #f5f1ec;
+  --ink-muted: #b8b2a8;
+  --ink-subtle: #8f8980;
+  --ink-tertiary: #6b665f;
+  --on-ink: #15120f;
+  --accent: #ff7a33;
+  --accent-ink: #ff8a4d;
+  --ink-hover: #ffffff;
+  --accent-ink-hover: #ffa570;
+  --success: #4fc97a;
+  --warning: #e0a33a;
+  --critical: #ff6b6b;
+  --info: #79b0f5;
+  --class-interactive: #4ea8f5;
+  --class-gaming: #ff5f8f;
+  --class-streaming: #ff7a3d;
+  --class-bulk: #8b93ff;
+  --class-web-voice: #3fc77a;
+  --class-unknown: #9a948b;
+  --mode-simulation: #b8b2a8;
+  --mode-live: #4fc97a;
+  --mode-replay: #79b0f5;
 }

@@ -48,7 +48,7 @@ function SourceNote({
 }) {
   return (
     <div className="muted small">
-      <p style={{ margin: '0 0 4px' }}>
+      <p>
         <strong>Source:</strong> {source.dataset}
         {source.authors ? `, ${source.authors}` : ''}
         {source.venue ? `, ${source.venue}` : ''}
@@ -59,7 +59,7 @@ function SourceNote({
           {source.doi ?? source.url}
         </a>
       </p>
-      <ul className="plain-list" style={{ margin: 0 }}>
+      <ul className="plain-list">
         {[...(adjustments ?? []), ...source.caveats].map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -74,7 +74,7 @@ function TestPanel({ test }: { test: RealWorldTest }) {
   return (
     <Panel title={TITLES[test.test_id] ?? test.test_id}>
       {link && (
-        <p style={{ marginTop: 0 }}>
+        <p>
           Link: <span className="mono">{link.bottleneck_download_mbps} Mbps</span> down,{' '}
           <span className="mono">{link.bottleneck_upload_mbps} Mbps</span> up,{' '}
           <span className="mono">{link.base_rtt_ms} ms</span> round trip
@@ -89,10 +89,10 @@ function TestPanel({ test }: { test: RealWorldTest }) {
       {test.scenarios.map((scenario) => {
         const modes = MODES.filter((m) => scenario.modes[m.id]);
         return (
-          <div key={scenario.scenario_id} style={{ marginBottom: 'var(--gap-md)' }}>
-            <h4 style={{ margin: '0 0 6px' }}>
+          <div key={scenario.scenario_id} className="stack stack--tight">
+            <h3 className="panel__title">
               {SCENARIO_TITLES[scenario.scenario_id] ?? scenario.scenario_id}
-            </h4>
+            </h3>
             <div className="table-wrap">
               <table className="data results-table">
                 <thead>
@@ -101,7 +101,7 @@ function TestPanel({ test }: { test: RealWorldTest }) {
                     {modes.map((m) => (
                       <th scope="col" className="num" key={m.id}>
                         {m.number}
-                        <div className="faint small" style={{ textTransform: 'none', letterSpacing: 0 }}>
+                        <div className="faint small">
                           {m.short}
                         </div>
                       </th>
@@ -118,7 +118,7 @@ function TestPanel({ test }: { test: RealWorldTest }) {
                         {modes.map((m) => {
                           const value = scenario.modes[m.id]?.metrics[key];
                           return (
-                            <td className="num mono" key={m.id}>
+                            <td className="num" key={m.id}>
                               {value ? formatStat(value.median, info) : '—'}
                             </td>
                           );
@@ -166,16 +166,16 @@ export function RealWorldSection() {
   return (
     <section
       aria-label="Real-world conditions"
-      style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-md)' }}
+      className="stack"
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <h2 style={{ margin: 0 }}>Real-world conditions</h2>
+      <div className="toolbar">
+        <h2 className="section-title">Real-world conditions</h2>
         <DataModeBadge
           mode="LIVE"
           title="Real-world link recordings replayed in the laboratory; results measured by us."
         />
       </div>
-      <p className="muted" style={{ margin: 0 }}>
+      <p className="section-lead">
         The same household and controller, on internet links taken from public measurements of
         real connections, and with application traffic replayed packet by packet from public
         recordings of real use. The recordings are replayed in our laboratory; every result

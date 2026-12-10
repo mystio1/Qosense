@@ -1,5 +1,11 @@
 # QoSense UI and 3D Animation Specification
 
+> **Superseded.** This is the original build-pack copy, kept as a record of the
+> brief as it was given. The current specification is
+> [`docs/UI_SPEC.md`](docs/UI_SPEC.md), and the approved visual direction is
+> [`docs/design/DESIGN_REFERENCE.md`](docs/design/DESIGN_REFERENCE.md). The
+> Deep Teal & Bronze palette below is no longer the target.
+
 ## 1. Approved visual direction
 
 Use **Theme 05 — Deep Teal & Bronze** from the supplied reference image `references/QoSense_Deep_Teal_Bronze_UI_Reference.png`.

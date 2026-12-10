@@ -171,9 +171,8 @@ export function Captions() {
 
   return (
     <section className="captions" aria-live="polite" aria-label="What just happened">
-      <span className="captions__label">What just happened</span>
       {captions.length === 0 ? (
-        <span className="captions__item captions__item--info">Waiting for the first event…</span>
+        <span className="captions__item">Waiting for the first event…</span>
       ) : (
         <ol className="captions__list">
           {captions.map((caption, index) => (
@@ -183,10 +182,10 @@ export function Captions() {
                 index === 0 ? ' captions__item--latest' : ''
               }`}
             >
-              <span className="captions__time mono">
+              {caption.text}
+              <span className="captions__time">
                 {new Date(caption.at).toLocaleTimeString('en-GB', { hour12: false })}
               </span>
-              {caption.text}
             </li>
           ))}
         </ol>

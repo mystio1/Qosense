@@ -12,6 +12,7 @@ import type { ClassificationResult, Direction, FlowState, TrafficClass } from '@
 import { CLASS_COLOR, CLASS_LABEL, CLASS_ORDER } from '@/lib/colors';
 import { NOT_MEASURED, bytesPerSecondToMbps, clockTime, integer, num } from '@/lib/format';
 import { Badge, EmptyState } from './primitives';
+import { useTheme } from '@/theme/useTheme';
 
 export interface FlowTableProps {
   flows: FlowState[];
@@ -33,6 +34,10 @@ export function FlowTable({
   showFilters = false,
   onCorrect,
 }: FlowTableProps) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const [classFilter, setClassFilter] = useState<TrafficClass | 'ALL'>('ALL');
   const [directionFilter, setDirectionFilter] = useState<Direction | 'ALL'>('ALL');
   const [deviceFilter, setDeviceFilter] = useState<string>('ALL');

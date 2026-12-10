@@ -5,7 +5,7 @@
  * live Linux change.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,7 +15,7 @@ import { captionFor } from '@/components/Captions';
 import { NextStep } from '@/components/NextStep';
 import { resetLiveResults } from '@/lib/results';
 import { Results } from '@/pages/Results';
-import { Welcome } from '@/pages/Welcome';
+import { Landing } from '@/pages/Landing';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
 import * as fx from './fixtures';
 
@@ -72,9 +72,11 @@ afterEach(() => {
 describe('start here', () => {
   it('shows the published numbers, unchanged, with their cost', async () => {
     vi.spyOn(api, 'liveResults').mockResolvedValue(PUBLISHED);
-    render(<Welcome />);
-    expect(await screen.findByText('270.6 ms')).toBeInTheDocument();
-    expect(screen.getByText('0.2 ms')).toBeInTheDocument();
+    render(<Landing />);
+    // The figure appears twice on purpose: in the opening claim and in the
+    // measured-results row. Both must be the published value.
+    expect(await screen.findAllByText('270.6 ms')).toHaveLength(2);
+    expect(screen.getAllByText('0.2 ms')).toHaveLength(2);
     expect(screen.getByText('85%')).toBeInTheDocument();
     expect(screen.getByText('93%')).toBeInTheDocument();
     expect(screen.getByText(/1153 MB → 472 MB/)).toBeInTheDocument();
@@ -86,8 +88,8 @@ describe('start here', () => {
     const playRecording = vi.fn().mockResolvedValue(undefined);
     useQoSenseStore.setState({ playRecording });
     const user = userEvent.setup();
-    render(<Welcome />);
-    const fix = await screen.findByRole('button', { name: /Watch \(Mode 3/ });
+    render(<Landing />);
+    const fix = await screen.findByRole('button', { name: /Watch QoSense fix it \(Mode 3/ });
     await waitFor(() => expect(fix).toBeEnabled());
     await user.click(fix);
     expect(playRecording).toHaveBeenCalledWith({
@@ -100,23 +102,26 @@ describe('start here', () => {
 
   it('shows no result at all when none is published', async () => {
     vi.spyOn(api, 'liveResults').mockResolvedValue({ available: false, reason: 'none' });
-    render(<Welcome />);
+    render(<Landing />);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /Watch \(Mode 1/ })).toBeDisabled(),
+      expect(screen.getByRole('button', { name: /See the problem first \(Mode 1/ })).toBeDisabled(),
     );
-    expect(screen.queryByText(/Without QoSense/)).not.toBeInTheDocument();
+    // The results row is absent; only the bundled, source-labelled recording chart remains.
+    expect(screen.queryByText(/Measured over/)).not.toBeInTheDocument();
+    expect(screen.queryByText('270.6 ms')).not.toBeInTheDocument();
   });
 });
 
 describe('results page', () => {
   it('lists measured modes and marks the unmeasured one as not measured', async () => {
     vi.spyOn(api, 'liveResults').mockResolvedValue(PUBLISHED);
-    render(<Results />);
+    const { container } = render(<Results />);
     expect(await screen.findByText('Results from the Linux laboratory')).toBeInTheDocument();
     // The fixed baseline and Mode 4 have no runs in this fixture.
-    expect(screen.getAllByText('not measured yet')).toHaveLength(2);
+    const bars = container.querySelector('.delay-bars') as HTMLElement;
+    expect(within(bars).getAllByText('not measured yet')).toHaveLength(2);
     expect(screen.getAllByText('270.6 ms').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /Replay/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Replay Mode/ })).toHaveLength(2);
   });
 
   it('shows the testbed noise from A/A runs when the batch has them', async () => {
@@ -171,9 +176,9 @@ describe('results page', () => {
     });
     render(<Results />);
     expect(await screen.findByText(/what home routers already ship/)).toBeInTheDocument();
-    expect(screen.getByText('Baseline · Fixed CAKE')).toBeInTheDocument();
+    expect(screen.getByText('Baseline: Fixed CAKE')).toBeInTheDocument();
     expect(screen.getByText('41.2 ms')).toBeInTheDocument();
-    expect(screen.getByText(/10 runs per cell/)).toBeInTheDocument();
+    expect(screen.getByText(/10 runs per case/)).toBeInTheDocument();
   });
 
   it('says plainly when the fixed baseline did as well as QoSense', async () => {

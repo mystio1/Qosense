@@ -3,6 +3,7 @@
 import type {
   ClassificationResult,
   EventEnvelope,
+  ExperimentState,
   FlowState,
   MetricsSnapshot,
   PolicyProposal,
@@ -230,5 +231,45 @@ export function event<T>(
     summary: '',
     payload: payload as Record<string, unknown>,
     ...overrides,
+  };
+}
+
+/** A simulated run in progress, as the experiment endpoints return it. */
+export function experimentState(
+  overrides: Partial<ExperimentState['config']> = {},
+): ExperimentState {
+  return {
+    config: {
+      experiment_id: 'exp-0001',
+      scenario_id: 'iso_during_call',
+      scenario_name: 'Disc image download during a work call',
+      mode: 'CLASSIFIER_ONLY',
+      data_mode: 'SIMULATION',
+      seed: 42,
+      duration_seconds: 120,
+      tick_seconds: 0.2,
+      parameters: {},
+      repeat_label: null,
+      created_at: '2026-01-01T00:00:00Z',
+      weights_version: 'qosense-policy-weights-v1',
+      feature_schema_version: 'flow-features-v1',
+      model_versions: {},
+      ...overrides,
+    },
+    status: 'RUNNING',
+    mode_availability: {
+      mode: overrides.mode ?? 'CLASSIFIER_ONLY',
+      available: true,
+      degraded: false,
+      requires: [],
+      detail: '',
+    },
+    started_at: '2026-01-01T00:00:00Z',
+    stopped_at: null,
+    elapsed_seconds: 10,
+    tick_count: 50,
+    event_count: 12,
+    last_sequence: 12,
+    notes: [],
   };
 }

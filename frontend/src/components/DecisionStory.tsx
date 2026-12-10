@@ -8,6 +8,8 @@
  * plausible example.
  */
 
+import { AlertTriangle, Circle, CircleAlert, CircleCheck, CircleDot } from 'lucide-react';
+
 import type {
   ClassificationResult,
   CongestionPrediction,
@@ -19,7 +21,6 @@ import type {
 } from '@/api/types';
 import { num } from '@/lib/format';
 import { profileLabel, readable } from '@/lib/labels';
-import { modeInfo } from '@/lib/modes';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
 
 type Tone = 'success' | 'warning' | 'critical' | 'info' | 'muted';
@@ -180,7 +181,7 @@ function verifyStep(verification: VerificationResult | null): Step {
   const after = verification.after_added_delay_ms;
   const delay =
     before !== null && after !== null
-      ? `Added delay ${num(before, 1)} → ${num(after, 1)} ms.`
+      ? `Added delay went from ${num(before, 1)} to ${num(after, 1)} ms.`
       : 'Delay could not be compared.';
   const outcome = verification.outcome;
   return {
@@ -201,6 +202,18 @@ function verifyStep(verification: VerificationResult | null): Step {
   };
 }
 
+const ICONS: Record<Tone, typeof Circle> = {
+  success: CircleCheck,
+  warning: AlertTriangle,
+  critical: CircleAlert,
+  info: CircleDot,
+  muted: Circle,
+};
+
+/**
+ * The seven steps as a vertical list for the Run page. Renders nothing until a
+ * run exists; the Run page shows the setup form instead.
+ */
 export function DecisionStory({ flows }: { flows: FlowState[] }) {
   const experiment = useQoSenseStore((s) => s.experiment);
   const classifications = useQoSenseStore((s) => s.classifications);
@@ -208,25 +221,8 @@ export function DecisionStory({ flows }: { flows: FlowState[] }) {
   const proposal = useQoSenseStore((s) => s.proposal);
   const enforcement = useQoSenseStore((s) => s.lastEnforcement);
   const verification = useQoSenseStore((s) => s.lastVerification);
-  const setPage = useQoSenseStore((s) => s.setPage);
 
-  if (!experiment) {
-    return (
-      <section className="story story--empty" aria-label="How QoSense works">
-        <div>
-          <div className="story__heading">No run yet</div>
-          <p className="story__lead">
-            Pick a scenario and press <strong>Start</strong>. QoSense then detects each flow,
-            sorts it, decides a traffic-shaping profile, checks it for safety, applies it and
-            measures whether it helped. Every step below updates live.
-          </p>
-        </div>
-        <button type="button" className="btn btn--primary" onClick={() => setPage('experiments')}>
-          Choose a scenario
-        </button>
-      </section>
-    );
-  }
+  if (!experiment) return null;
 
   const steps = [
     detectStep(flows),
@@ -237,28 +233,22 @@ export function DecisionStory({ flows }: { flows: FlowState[] }) {
     applyStep(enforcement),
     verifyStep(verification),
   ];
-  const mode = modeInfo(experiment.config.mode);
 
   return (
-    <section className="story" aria-label="How QoSense is handling the network right now">
-      <div className="story__head">
-        <span className="story__heading">How QoSense is handling the network right now</span>
-        <span className="small faint">
-          {mode?.label ?? experiment.config.mode} · {experiment.config.scenario_name}
-        </span>
-      </div>
-      <ol className="story__steps">
-        {steps.map((step, index) => (
-          <li key={step.title} className={`story__step story__step--${step.tone}`}>
-            <span className="story__num" aria-hidden="true">
-              {index + 1}
+    <ol className="now-steps" aria-label="How QoSense is handling the network right now">
+      {steps.map((step) => {
+        const Icon = ICONS[step.tone];
+        return (
+          <li key={step.title} className={`now-step now-step--${step.tone}`}>
+            <Icon className="now-step__icon" size={16} strokeWidth={2} aria-hidden="true" />
+            <span className="now-step__line">
+              <span className="now-step__title">{step.title}</span>
+              <span className="now-step__status">{step.status}</span>
             </span>
-            <span className="story__title">{step.title}</span>
-            <span className="story__status">{step.status}</span>
-            <span className="story__detail">{step.detail}</span>
+            <span className="now-step__detail">{step.detail}</span>
           </li>
-        ))}
-      </ol>
-    </section>
+        );
+      })}
+    </ol>
   );
 }

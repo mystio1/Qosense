@@ -10,7 +10,7 @@
  * path a viewer without WebGL gets.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -160,10 +160,11 @@ describe('application shell', () => {
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => stubFetch(String(input))));
     vi.stubGlobal('WebSocket', StubSocket as unknown as typeof WebSocket);
     StubSocket.instances = [];
+    window.history.replaceState(null, '', '/run');
     useQoSenseStore.setState({
       bootstrapped: false,
       bootstrapError: null,
-      page: 'overview',
+      settingsOpen: false,
       prefer2D: true,
       snapshot: null,
       series: [],
@@ -188,89 +189,105 @@ describe('application shell', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
   });
 
-  it('boots and shows the simulation badge', async () => {
+  it('boots into the run page and offers only a start button', async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getAllByText('SIMULATION').length).toBeGreaterThan(0));
-    expect(screen.getByText('QoSense')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Start run' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'QoSense home' })).toBeInTheDocument();
+    // No run exists, so there is no run bar and nothing reads as measured.
+    expect(screen.queryByRole('region', { name: 'Current run' })).not.toBeInTheDocument();
+    expect(screen.queryByText('68.4')).not.toBeInTheDocument();
   });
 
-  it('shows no measured values before any experiment runs', async () => {
-    render(<App />);
-    await waitFor(() => expect(screen.getByText('Download')).toBeInTheDocument());
-    // Every top metric tile should read as unmeasured, not as zero.
-    const dashes = screen.getAllByText('—');
-    expect(dashes.length).toBeGreaterThan(0);
-  });
-
-  it('renders every page without crashing', async () => {
+  it('moves between pages through real links and keeps the address bar in step', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Network Overview')).toBeInTheDocument());
+    await screen.findByRole('button', { name: 'Start run' });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
 
-    for (const label of [
-      'Start here',
-      'Results',
-      'Run a scenario',
-      'Live Traffic',
-      'AI Models',
-      'QoS Controller',
-      'Performance',
-      'Safety & Logs',
-      'Settings',
-      'Network Overview',
-    ]) {
-      await user.click(screen.getByRole('button', { name: new RegExp(label, 'i') }));
+    for (const [label, path] of [
+      ['Home', '/'],
+      ['Real data', '/real-data'],
+      ['Results', '/results'],
+      ['Under the hood', '/details'],
+      ['Run', '/run'],
+    ] as const) {
+      await user.click(within(nav).getByRole('link', { name: label }));
       await waitFor(() =>
-        expect(screen.getByRole('button', { name: new RegExp(label, 'i') })).toHaveAttribute(
-          'aria-current',
-          'page',
-        ),
+        expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page'),
       );
+      expect(window.location.pathname).toBe(path);
     }
   });
 
-  it('marks the two model-dependent modes as degraded', async () => {
+  it('follows the browser back button', async () => {
     const user = userEvent.setup();
     render(<App />);
-    await waitFor(() => expect(screen.getByText('AI Models')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /AI Models/i }));
+    await screen.findByRole('button', { name: 'Start run' });
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await user.click(within(nav).getByRole('link', { name: 'Results' }));
+    expect(useQoSenseStore.getState().page).toBe('results');
 
-    // Each model appears both as its own card and inside the pipeline panel.
+    act(() => {
+      window.history.pushState(null, '', '/details?section=safety');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(useQoSenseStore.getState().page).toBe('details'));
+    expect(useQoSenseStore.getState().detailsSection).toBe('safety');
+  });
+
+  it('marks the two model-dependent modes as degraded', async () => {
+    window.history.replaceState(null, '', '/details?section=models');
+    render(<App />);
     await waitFor(() =>
       expect(screen.getAllByText('Model 1 - Traffic classifier').length).toBeGreaterThan(0),
     );
-    expect(
-      screen.getAllByText('Model 2 - Congestion-risk predictor').length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('Model 2 - Congestion-risk predictor').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Not trained yet').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/not producing any prediction/).length).toBeGreaterThan(0);
   });
 
-  it('updates the interface from a streamed metrics snapshot', async () => {
+  it('updates the run page from a streamed metrics snapshot', async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Download')).toBeInTheDocument());
+    await screen.findByRole('button', { name: 'Start run' });
 
-    useQoSenseStore.getState().ingest(fx.event('metrics.snapshot', fx.snapshot()));
+    act(() => {
+      useQoSenseStore.setState({ experiment: fx.experimentState() });
+      useQoSenseStore.getState().ingest(fx.event('metrics.snapshot', fx.snapshot()));
+    });
 
     await waitFor(() => expect(screen.getByText('68.4')).toBeInTheDocument());
-    // Measured congestion is surfaced in the metric strip and the health panel.
+    expect(screen.getByRole('region', { name: 'Current run' })).toBeInTheDocument();
     expect(screen.getAllByText('Congested').length).toBeGreaterThan(0);
-    // The predicted-risk tile must stay explicitly unavailable.
+    // Model 2 is not trained, so the forecast tile must say so, not show a number.
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
   });
 
   it('never offers a live data mode while no agent is connected', async () => {
     const user = userEvent.setup();
     render(<App />);
-    // The backend reports SIMULATION only, so that is the only source offered.
-    const source = (await screen.findByLabelText(/Data source/i)) as HTMLSelectElement;
-    expect(Array.from(source.options).map((o) => o.value)).toEqual(['SIMULATION']);
+    const source = await screen.findByRole('radiogroup', { name: /Data source/i });
+    expect(within(source).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Simulation']);
 
-    await user.click(screen.getByRole('button', { name: /Settings/i }));
-    await waitFor(() => expect(screen.getByText('API base URL')).toBeInTheDocument());
-    expect(screen.getByText(/LIVE is offered only while an Ubuntu laboratory/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(within(drawer).getByText('API base URL')).toBeInTheDocument();
+    expect(within(drawer).getByText(/LIVE is offered only while an Ubuntu laboratory/)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).not.toBeInTheDocument());
+  });
+
+  it('shows an action error wherever the person is, and lets them dismiss it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('button', { name: 'Start run' });
+    act(() => useQoSenseStore.setState({ actionError: 'The run could not start: scenario unknown.' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('scenario unknown');
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('reports a backend it cannot reach instead of showing placeholder data', async () => {

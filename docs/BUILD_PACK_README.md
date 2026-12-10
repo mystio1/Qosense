@@ -10,7 +10,10 @@ This pack gives Claude Code the product requirements, detailed architecture, mac
 - `docs/ARCHITECTURE.md` — detailed operational flow, branches and packet paths.
 - `docs/ML_SPEC.md` — Model 1, Model 2, datasets and evaluation.
 - `docs/API_CONTRACT.md` — API and WebSocket data contracts.
-- `docs/UI_SPEC.md` — Deep Teal & Bronze visual system and event-driven 3D animation.
+- `docs/UI_SPEC.md` — the current visual system, pages and event-driven 3D
+  animation. The approved direction it follows is
+  `docs/design/DESIGN_REFERENCE.md`; the Deep Teal & Bronze direction this
+  build pack originally named was replaced on 10 December 2026.
 - `docs/SAFETY_SECURITY.md` — safety, security and privileged lab-agent boundary.
 - `docs/IMPLEMENTATION_PLAN.md` — phased build order and definition of done.
 - `docs/COMPETITOR_STUDY.md` — AQoSE lessons to investigate and improve upon.
@@ -20,7 +23,7 @@ This pack gives Claude Code the product requirements, detailed architecture, mac
 
 - Final intended system: two separate LightGBM models (traffic classification and future congestion-risk prediction).
 - Non-ML components: capacity estimation, deterministic policy engine, Linux enforcement, verification and rollback.
-- UI palette: Deep Teal & Bronze.
+- UI palette: see `docs/UI_SPEC.md` section 1 (originally Deep Teal & Bronze).
 - Frontend: React + TypeScript + Vite + Three.js / React Three Fiber.
 - Backend: FastAPI.
 - Real network enforcement: separate Ubuntu lab VM/agent, not a standard public web container.

@@ -8,10 +8,10 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { EnforcementResult, ExperimentState } from '@/api/types';
+import { RunBar } from '@/components/AppShell';
 import { DecisionStory } from '@/components/DecisionStory';
 import { modelStateLabel, profileLabel, readable } from '@/lib/labels';
-import { MODES, modeLabel } from '@/lib/modes';
-import { ExperimentRunner } from '@/panels/ExperimentRunner';
+import { MODES, modeInfo, modeLabel } from '@/lib/modes';
 import { placeFlow, useQoSenseStore } from '@/store/useQoSenseStore';
 import * as fx from './fixtures';
 
@@ -99,13 +99,13 @@ describe('backend codes read as plain language', () => {
 
 describe('the four modes have one name each', () => {
   it('uses the numbered names from the published results', () => {
-    expect(modeLabel('NO_QOS')).toBe('Mode 1 · No QoS');
-    expect(modeLabel('CLASSIFIER_ONLY')).toBe('Mode 3 · Model 1 classifier');
-    expect(modeLabel('FULL_QOSENSE')).toBe('Mode 4 · Models 1 + 2');
+    expect(modeLabel('NO_QOS')).toBe('Mode 1: No QoS');
+    expect(modeLabel('CLASSIFIER_ONLY')).toBe('Mode 3: Model 1 classifier');
+    expect(modeLabel('FULL_QOSENSE')).toBe('Mode 4: Models 1 + 2');
   });
 
   it('names the fixed baseline as a baseline, not a QoSense mode', () => {
-    expect(modeLabel('FIXED_SHAPING')).toBe('Baseline · Fixed FQ-CoDel');
+    expect(modeLabel('FIXED_SHAPING')).toBe('Baseline: Fixed FQ-CoDel');
   });
 
   it('shows an unknown mode as sent', () => {
@@ -170,10 +170,9 @@ describe('the flow list follows the classifier', () => {
 describe('decision chain summary', () => {
   beforeEach(resetStore);
 
-  it('tells a first-time visitor how to start', () => {
-    render(<DecisionStory flows={[]} />);
-    expect(screen.getByText('No run yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose a scenario' })).toBeInTheDocument();
+  it('stays empty until a run exists, leaving the set-up panel to speak', () => {
+    const { container } = render(<DecisionStory flows={[]} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('reads the chosen profile and never claims a Linux install for a simulated one', () => {
@@ -187,7 +186,6 @@ describe('decision chain summary', () => {
     expect(screen.getByText('Passed 2 of 2 checks')).toBeInTheDocument();
     expect(screen.getByText('Applied to the simulator')).toBeInTheDocument();
     expect(screen.queryByText('Installed on Linux')).not.toBeInTheDocument();
-    expect(screen.getByText(/Mode 3 · Model 1 classifier/)).toBeInTheDocument();
   });
 
   it('counts the same flows in Detect as in Classify, and says how many are sending', () => {
@@ -246,30 +244,31 @@ describe('laboratory flows land on their devices', () => {
   });
 });
 
-describe('the experiment panel during a run', () => {
+describe('the run bar during a run', () => {
   beforeEach(resetStore);
 
-  it('shows the run that is going, not the settings for the next one', () => {
+  it('shows the run that is going, with its data source, scenario and mode', () => {
     const replay = experiment('CLASSIFIER_ONLY');
     replay.config.data_mode = 'REPLAY';
-    useQoSenseStore.setState({
-      experiment: replay,
-      scenarios: [
-        { scenario_id: 'iso_during_call', name: 'Disc image download', summary: '', parameters: [] },
-      ] as unknown as import('@/api/types').ScenarioDefinition[],
-    });
-    render(<ExperimentRunner compact />);
-    expect(screen.getByText('Now running')).toBeInTheDocument();
-    expect(screen.getByText('Mode 3 · Model 1 classifier')).toBeInTheDocument();
-    expect(screen.getByText('Replay a recorded run')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Data source/i)).not.toBeInTheDocument();
+    useQoSenseStore.setState({ experiment: replay, page: 'results' });
+    render(<RunBar />);
+    const bar = screen.getByRole('region', { name: 'Current run' });
+    expect(bar).toHaveTextContent('REPLAY');
+    expect(bar).toHaveTextContent('Disc image download during a work call');
+    expect(bar).toHaveTextContent(modeInfo('CLASSIFIER_ONLY')!.short);
+    expect(screen.getByRole('link', { name: /Open run/ })).toBeInTheDocument();
+  });
+
+  it('is absent when there is no run', () => {
+    const { container } = render(<RunBar />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
 describe('CAKE baselines', () => {
   it('are named as baselines and marked laboratory only', () => {
-    expect(modeLabel('FIXED_CAKE')).toBe('Baseline · Fixed CAKE');
-    expect(modeLabel('ADAPTIVE_CAKE')).toBe('Baseline · CAKE + autorate');
+    expect(modeLabel('FIXED_CAKE')).toBe('Baseline: Fixed CAKE');
+    expect(modeLabel('ADAPTIVE_CAKE')).toBe('Baseline: CAKE + autorate');
     const liveOnly = MODES.filter((m) => m.liveOnly).map((m) => m.id);
     expect(liveOnly).toEqual(['FIXED_CAKE', 'ADAPTIVE_CAKE']);
   });

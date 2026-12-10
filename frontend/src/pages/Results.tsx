@@ -6,10 +6,20 @@
  * measured, never estimated.
  */
 
+import { Play } from 'lucide-react';
 import { useState } from 'react';
 
 import type { AANoise, ExperimentMode, LiveResults, Model2Verdict, RepeatedStat } from '@/api/types';
-import { DataModeBadge, EmptyState, Notice, PageHeader, Panel } from '@/components/primitives';
+import {
+  Button,
+  DataModeBadge,
+  EmptyState,
+  PageHeader,
+  Panel,
+  Tabs,
+} from '@/components/primitives';
+import { SessionRuns } from '@/components/SessionRuns';
+import { readQuery, writeQuery } from '@/lib/router';
 import { MODES, modeInfo } from '@/lib/modes';
 import {
   RESULT_METRICS,
@@ -23,18 +33,22 @@ import { useQoSenseStore } from '@/store/useQoSenseStore';
 
 import { RealWorldSection } from './RealWorld';
 
+/** No QoS is the problem (ink); Mode 3 is what QoSense ships (the accent). */
 const MODE_COLOR: Record<ExperimentMode, string> = {
-  NO_QOS: 'var(--critical)',
-  FIXED_SHAPING: 'var(--warning)',
-  FIXED_CAKE: 'var(--warning)',
-  ADAPTIVE_CAKE: 'var(--info)',
-  TRADITIONAL_ADAPTIVE: 'var(--info)',
-  CLASSIFIER_ONLY: 'var(--success)',
-  FULL_QOSENSE: 'var(--bronze)',
+  NO_QOS: 'var(--ink)',
+  FIXED_SHAPING: 'var(--ink-subtle)',
+  FIXED_CAKE: 'var(--ink-subtle)',
+  ADAPTIVE_CAKE: 'var(--ink-subtle)',
+  TRADITIONAL_ADAPTIVE: 'var(--ink-subtle)',
+  CLASSIFIER_ONLY: 'var(--accent)',
+  FULL_QOSENSE: 'var(--ink-subtle)',
 };
 
 function DelayBars({ scenarioId }: { scenarioId: string }) {
   const results = useLiveResults();
+  const busy = useQoSenseStore((s) => s.busy);
+  const pendingRecording = useQoSenseStore((s) => s.pendingRecordingId);
+  const playRecording = useQoSenseStore((s) => s.playRecording);
   const info = metricInfo('added_delay_median_ms');
   // Laboratory-only baselines appear once they have been measured.
   const rows = MODES.map((m) => ({
@@ -44,11 +58,16 @@ function DelayBars({ scenarioId }: { scenarioId: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value?.median ?? 0));
 
   return (
-    <div className="delay-bars" role="img" aria-label="Typical extra delay for each mode">
-      {rows.map(({ mode, value }) => (
+    <div className="delay-bars">
+      {rows.map(({ mode, value }) => {
+        const recordingId = cell(results, scenarioId, mode.id)?.recording_id ?? null;
+        return (
         <div className="delay-bars__row" key={mode.id}>
-          <span className="delay-bars__label">{mode.label}</span>
-          <span className="delay-bars__track">
+          <span className="delay-bars__label">
+            <span className="delay-bars__number">{mode.number}</span>
+            {mode.short}
+          </span>
+          <span className="delay-bars__track" aria-hidden="true">
             {value && (
               <span
                 className="delay-bars__fill"
@@ -59,11 +78,29 @@ function DelayBars({ scenarioId }: { scenarioId: string }) {
               />
             )}
           </span>
-          <span className="delay-bars__value mono">
+          <span className="delay-bars__value">
             {value ? formatStat(value.median, info) : <span className="faint">not measured yet</span>}
+            {recordingId ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Play size={14} strokeWidth={2} aria-hidden="true" />}
+                aria-label={`Replay ${mode.label}`}
+                disabled={busy}
+                pending={pendingRecording === recordingId}
+                onClick={() =>
+                  void playRecording({ recordingId, scenarioId, mode: mode.id, speed: 2 })
+                }
+              >
+                Replay
+              </Button>
+            ) : (
+              <span className="faint small">no recording</span>
+            )}
           </span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -83,8 +120,8 @@ function BaselineReading({ scenarioId }: { scenarioId: string }) {
       <strong>Why not just switch on a fair queue?</strong> The{' '}
       {modeInfo('FIXED_SHAPING')?.label} column is that: one FQ-CoDel queue at 95% of the plan
       speed, set once. Here its worst-5% extra delay was{' '}
-      <span className="mono">{formatStat(fixed.median, info)}</span>, against{' '}
-      <span className="mono">{formatStat(mode3.median, info)}</span> for{' '}
+      {formatStat(fixed.median, info)}, against{' '}
+      {formatStat(mode3.median, info)} for{' '}
       {modeInfo('CLASSIFIER_ONLY')?.label}.{' '}
       {fixed.median <= mode3.median
         ? 'Here the fixed queue did as well or better: when the link speed stays as planned, a well-set fair queue is hard to beat. QoSense earns its place when the speed changes or traffic needs different treatment.'
@@ -100,14 +137,14 @@ function BaselineReading({ scenarioId }: { scenarioId: string }) {
 function NoisePanel({ noise }: { noise: AANoise }) {
   return (
     <Panel title="How much do two identical runs differ? (testbed noise)">
-      <p style={{ margin: 0 }}>
+      <p>
         We ran {modeInfo(noise.mode)?.label ?? noise.mode} twice on each of {noise.pairs} seeds,
         with the same code and the same traffic. The worst-5% extra delay of the two copies
         typically differed by{' '}
-        <strong className="mono">{noise.p95_delay_abs_difference_median_ms.toFixed(1)} ms</strong>{' '}
+        <strong>{noise.p95_delay_abs_difference_median_ms.toFixed(1)} ms</strong>{' '}
         (at most {noise.p95_delay_abs_difference_max_ms.toFixed(1)} ms). That is the lab&apos;s own
         noise: a difference between two modes smaller than this does not show that one is better.
-        These copies are not counted in the table above.
+        These copies are not counted in the main table.
       </p>
     </Panel>
   );
@@ -135,14 +172,12 @@ function CakePanel({ cake, scenarioId }: { cake: NonNullable<LiveResults['cake']
     modes.some((m) => scenario.modes[m.id]?.metrics[key]),
   );
   return (
-    <Panel title="Against what home routers already ship (CAKE)">
-      <p style={{ marginTop: 0 }}>
-        CAKE is the smart queue in many home routers. <strong>Fixed CAKE</strong> runs at 95% of
-        the plan rate and never changes. <strong>CAKE + autorate</strong> adds cake-autorate, an
-        open-source script that moves CAKE&apos;s rate from its own delay pings, with its default
-        settings. Neither sorts traffic. They were measured in the same batch as the table above (
-        {cake.repeats_per_cell ?? '?'} runs per cell); two modes from that table are repeated
-        here so you can compare them side by side.
+    <Panel title="Against what home routers already ship (CAKE)" tour="cake">
+      <p className="muted">
+        CAKE is the smart queue many home routers ship. Fixed CAKE runs at 95% of the plan rate;
+        CAKE with autorate adjusts that rate from its own delay pings. Neither sorts traffic.
+        Measured in their own batch ({cake.repeats_per_cell ?? '?'} runs per case), with two
+        modes from the main table run again alongside for a fair comparison.
       </p>
       <div className="table-wrap">
         <table className="data results-table">
@@ -150,7 +185,9 @@ function CakePanel({ cake, scenarioId }: { cake: NonNullable<LiveResults['cake']
             <tr>
               <th />
               {modes.map((m) => (
-                <th key={m.id}>{m.label}</th>
+                <th key={m.id} className="num">
+                  {m.label}
+                </th>
               ))}
             </tr>
           </thead>
@@ -161,7 +198,7 @@ function CakePanel({ cake, scenarioId }: { cake: NonNullable<LiveResults['cake']
                 {modes.map((m) => {
                   const value = scenario.modes[m.id]?.metrics[key];
                   return (
-                    <td key={m.id} className="mono">
+                    <td key={m.id} className="num">
                       {value ? formatStat(value.median, info) : key === 'recovery_seconds_after_drop' ? 'never' : '—'}
                     </td>
                   );
@@ -171,7 +208,7 @@ function CakePanel({ cake, scenarioId }: { cake: NonNullable<LiveResults['cake']
           </tbody>
         </table>
       </div>
-      <p className="muted" style={{ marginBottom: 0 }}>
+      <p className="small faint">
         cake-autorate&apos;s defaults aim to keep extra delay under about 30 ms, so it settles above
         the 10 ms this page counts as recovered. It measures round trips, so it cannot tell which
         direction is busy and also slows uploads.
@@ -189,7 +226,7 @@ function Model2VerdictPanel({ verdict, scenarioId }: { verdict: Model2Verdict; s
   const diff = row?.median_difference_ms;
   return (
     <Panel title="Does Model 2 help? Mode 4 against Mode 3">
-      <p style={{ marginTop: 0 }}>
+      <p>
         <strong>
           {verdict.model_2_kept
             ? 'Yes. Mode 4 beat Mode 3, so Model 2 is kept.'
@@ -201,10 +238,10 @@ function Model2VerdictPanel({ verdict, scenarioId }: { verdict: Model2Verdict; s
         {verdict.min_paired_seeds} paired runs.
       </p>
       {row && diff !== undefined && (
-        <p className="muted" style={{ marginBottom: 0 }}>
+        <p className="muted">
           In this case, over {row.paired_seeds} runs with the same traffic, Mode 4&apos;s worst
           moments were typically{' '}
-          <span className="mono">{Math.abs(diff).toFixed(1)} ms</span>{' '}
+          <strong className="num">{Math.abs(diff).toFixed(1)} ms</strong>{' '}
           {diff > 0 ? 'worse' : diff < 0 ? 'better' : 'different'} than Mode 3&apos;s
           {row.mode_4_better ? '.' : ', which is not a clear improvement.'} Mode 4 stays
           available here so you can replay it and check.
@@ -217,7 +254,7 @@ function Model2VerdictPanel({ verdict, scenarioId }: { verdict: Model2Verdict; s
 function Range({ value, digits, scale = 1 }: { value: RepeatedStat; digits: number; scale?: number }) {
   if (value.runs < 2 || value.min === value.max) return null;
   return (
-    <div className="faint small">
+    <div className="faint small" title="Lowest and highest run">
       {(value.min * scale).toFixed(digits)}–{(value.max * scale).toFixed(digits)}
     </div>
   );
@@ -225,22 +262,31 @@ function Range({ value, digits, scale = 1 }: { value: RepeatedStat; digits: numb
 
 export function Results() {
   const results = useLiveResults();
-  const busy = useQoSenseStore((s) => s.busy);
-  const actionError = useQoSenseStore((s) => s.actionError);
-  const playRecording = useQoSenseStore((s) => s.playRecording);
   const scenarios = results?.scenarios ?? [];
-  const [chosen, setChosen] = useState<string | null>(null);
-  const scenarioId = chosen ?? scenarios[0]?.scenario_id ?? null;
+  const [chosen, setChosen] = useState<string | null>(() => readQuery('scenario'));
+  const scenarioId =
+    (chosen && scenarios.some((s) => s.scenario_id === chosen) ? chosen : null) ??
+    scenarios[0]?.scenario_id ??
+    null;
+
+  const choose = (id: string) => {
+    setChosen(id);
+    writeQuery('scenario', id);
+  };
 
   if (!results) {
     return <EmptyState title="Loading the measured results…" />;
   }
   if (!results.available || !scenarioId) {
     return (
-      <EmptyState
-        title="No laboratory results are published on this server."
-        hint={results.reason ?? 'Run the LIVE comparison to publish them.'}
-      />
+      <>
+        <PageHeader title="Results from the Linux laboratory" />
+        <EmptyState
+          title="No laboratory results are published on this server."
+          hint={results.reason ?? 'Run the LIVE comparison to publish them.'}
+        />
+        <SessionRuns />
+      </>
     );
   }
 
@@ -251,159 +297,130 @@ export function Results() {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-md)' }}>
+    <>
       <PageHeader
         title="Results from the Linux laboratory"
-        description={`Each case was run ${results.repeats_per_cell ?? '—'} times in every mode on real Linux networking (${results.total_runs ?? '—'} runs in all). Values are medians; the small grey range underneath is the lowest and highest run.`}
+        description={`Every case was run ${results.repeats_per_cell ?? '—'} times in each mode on real Linux networking, ${results.total_runs ?? '—'} runs in all. Values are medians; the small range under a value is the lowest and highest run.`}
         actions={
           <DataModeBadge mode="LIVE" title="Measured on the Ubuntu laboratory, then published." />
         }
       />
 
-      <div className="segmented" role="tablist" aria-label="Scenario">
-        {scenarios.map((s) => (
-          <button
-            key={s.scenario_id}
-            type="button"
-            role="tab"
-            aria-selected={s.scenario_id === scenarioId}
-            className="segmented__item"
-            onClick={() => setChosen(s.scenario_id)}
-          >
-            {SCENARIO_STORY[s.scenario_id]?.title ?? s.scenario_id}
-          </button>
-        ))}
-      </div>
+      <div data-tour="scenario-tabs">
+      <Tabs
+        label="Scenario"
+        selected={scenarioId}
+        onSelect={choose}
+        items={scenarios.map((s) => ({
+          id: s.scenario_id,
+          label: SCENARIO_STORY[s.scenario_id]?.title ?? s.scenario_id,
+        }))}
+      >
+        {story && <p className="muted">{story.story}</p>}
 
-      {story && <p className="muted" style={{ margin: 0 }}>{story.story}</p>}
+        <Panel title="Extra delay for calls and games (lower is better)" hint="Median of every run" tour="delay-bars">
+          <DelayBars scenarioId={scenarioId} />
+        </Panel>
 
-      <Panel title="Extra delay for calls and games (lower is better)">
-        <DelayBars scenarioId={scenarioId} />
-      </Panel>
-
-      {actionError && <Notice tone="critical">{actionError}</Notice>}
-
-      <Panel title="Every measured value" flush>
-        <div className="table-wrap">
-          <table className="data results-table">
-            <thead>
-              <tr>
-                <th scope="col">Measure</th>
-                {measuredModes.map((m) => (
-                  <th scope="col" className="num" key={m.id}>
-                    {m.number}
-                    <div className="faint small" style={{ textTransform: 'none', letterSpacing: 0 }}>
-                      {m.short}
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {metrics.map((info) => (
-                <tr key={info.key}>
-                  <td>
-                    {info.label}
-                    {info.lowerIsBetter !== null && (
-                      <span className="faint small">
-                        {' '}
-                        · {info.lowerIsBetter ? 'lower is better' : 'higher is better'}
-                      </span>
-                    )}
-                  </td>
-                  {measuredModes.map((m) => {
-                    const value = cell(results, scenarioId, m.id)?.metrics[info.key];
-                    return (
-                      <td className="num" key={m.id}>
-                        {value ? (
-                          <>
-                            <span className="mono">{formatStat(value.median, info)}</span>
-                            <Range value={value} digits={info.digits} scale={info.scale} />
-                          </>
-                        ) : (
-                          <span className="faint">—</span>
-                        )}
-                      </td>
-                    );
-                  })}
+        <Panel title="Every measured value" flush>
+          <div className="table-wrap">
+            <table className="data results-table">
+              <thead>
+                <tr>
+                  <th scope="col">Measure</th>
+                  {measuredModes.map((m) => (
+                    <th scope="col" className="num" key={m.id}>
+                      {m.number}
+                      <div className="faint small">{m.short}</div>
+                    </th>
+                  ))}
                 </tr>
-              ))}
-              <tr>
-                <td>Watch a recorded run</td>
-                {measuredModes.map((m) => {
-                  const recordingId = cell(results, scenarioId, m.id)?.recording_id;
-                  return (
-                    <td className="num" key={m.id}>
-                      {recordingId ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{ padding: '3px 10px' }}
-                          disabled={busy}
-                          onClick={() =>
-                            void playRecording({
-                              recordingId,
-                              scenarioId,
-                              mode: m.id,
-                              speed: 2,
-                            })
-                          }
-                        >
-                          ▶ Replay
-                        </button>
-                      ) : (
-                        <span className="faint small">not available</span>
+              </thead>
+              <tbody>
+                {metrics.map((info) => (
+                  <tr key={info.key}>
+                    <td>
+                      {info.label}
+                      {info.lowerIsBetter !== null && (
+                        <div className="faint small">
+                          {info.lowerIsBetter ? 'Lower is better' : 'Higher is better'}
+                        </div>
                       )}
                     </td>
-                  );
-                })}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Panel>
+                    {measuredModes.map((m) => {
+                      const value = cell(results, scenarioId, m.id)?.metrics[info.key];
+                      return (
+                        <td className="num" key={m.id}>
+                          {value ? (
+                            <>
+                              {formatStat(value.median, info)}
+                              <Range value={value} digits={info.digits} scale={info.scale} />
+                            </>
+                          ) : (
+                            <span className="faint">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
 
-      {results.model_2_verdict && (
-        <Model2VerdictPanel verdict={results.model_2_verdict} scenarioId={scenarioId} />
-      )}
+        {results.cake && <CakePanel cake={results.cake} scenarioId={scenarioId} />}
 
-      {results.aa_noise?.[scenarioId] && <NoisePanel noise={results.aa_noise[scenarioId]!} />}
-
-      {results.cake && <CakePanel cake={results.cake} scenarioId={scenarioId} />}
-
-      <Panel title="Reading these results honestly">
-        <ul className="plain-list">
-          <li>
-            <strong>QoSense removes almost all of the extra delay</strong> that a download or a
-            speed drop causes, in every scenario.
-          </li>
-          <li>
-            <strong>Fixed rules (Mode 2) and Model 1 (Mode 3) are close, but not equal.</strong>{' '}
-            During the large download, rules kept the worst moments of delay lower; in the other
-            two cases the gap is within the lab&apos;s run-to-run noise. Model 1 sorts traffic correctly far more
-            often, and it lets the large download move more data. Both use the same capacity estimator, decision engine,
-            Safety Guard and verifier, so the comparison isolates the classifier.
-          </li>
-          <BaselineReading scenarioId={scenarioId} />
-          <li>
-            <strong>The trade-off:</strong> protecting calls gives large downloads less bandwidth
-            while they compete. Downloads keep moving; none stalled in any run.
-          </li>
-          <li>
-            <strong>{modeInfo('FULL_QOSENSE')?.label}</strong> adds Model 2, the congestion
-            predictor.{' '}
-            {results.model_2_verdict
-              ? 'It passed its offline tests first and was then measured here like every other mode; the panel above gives the verdict.'
-              : 'It is shown here only once it has passed its offline tests and been measured in the laboratory; until then its column is absent rather than estimated.'}
-          </li>
-          <li>
-            The broadband link is emulated with Linux <span className="mono">netem</span>. These are
-            laboratory measurements, not measurements of any internet provider.
-          </li>
-        </ul>
-      </Panel>
+        {results.model_2_verdict && (
+          <Model2VerdictPanel verdict={results.model_2_verdict} scenarioId={scenarioId} />
+        )}
+      </Tabs>
+      </div>
 
       <RealWorldSection />
-    </div>
+
+      <details className="disclosure method" data-tour="method">
+        <summary>Method and caveats</summary>
+        <div className="stack">
+          {results.aa_noise?.[scenarioId] && <NoisePanel noise={results.aa_noise[scenarioId]!} />}
+          <Panel title="Reading these results honestly">
+            <ul className="plain-list">
+              <li>
+                <strong>QoSense removes almost all of the extra delay</strong> that a download or a
+                speed drop causes, in every scenario.
+              </li>
+              <li>
+                <strong>Fixed rules (Mode 2) and Model 1 (Mode 3) are close, but not equal.</strong>{' '}
+                During the large download, rules kept the worst moments of delay lower; in the
+                other two cases the gap is within the laboratory&apos;s run-to-run noise. Model 1
+                sorts traffic correctly far more often and lets the download move more data. Both
+                share the same capacity estimator, decision engine, Safety Guard and verifier, so
+                the comparison isolates the classifier.
+              </li>
+              <BaselineReading scenarioId={scenarioId} />
+              <li>
+                <strong>The trade-off:</strong> protecting calls gives large downloads less
+                bandwidth while they compete. Downloads keep moving; none stalled in any run.
+              </li>
+              <li>
+                <strong>{modeInfo('FULL_QOSENSE')?.label}</strong> adds Model 2, the congestion
+                predictor.{' '}
+                {results.model_2_verdict
+                  ? 'It passed its offline tests first and was then measured here like every other mode; the Model 2 panel gives the verdict.'
+                  : 'It is shown only once it has passed its offline tests and been measured in the laboratory; until then its column is absent rather than estimated.'}
+              </li>
+              <li>
+                The broadband link is emulated with Linux <code>netem</code>. These are laboratory
+                measurements, not measurements of any internet provider.
+              </li>
+            </ul>
+          </Panel>
+        </div>
+      </details>
+
+      <div data-tour="session-runs">
+        <SessionRuns />
+      </div>
+    </>
   );
 }

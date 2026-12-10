@@ -1,321 +1,333 @@
-/** Application frame: sidebar, top metric strip and the active page. */
+/**
+ * Application frame: the top bar, the run bar (only while a run exists), the
+ * page, error toasts and the settings drawer.
+ */
 
-import { type ReactNode, useEffect, useRef } from 'react';
+import { HelpCircle, Menu, Moon, Pause, Play, Settings, Square, Sun, X } from 'lucide-react';
+import { type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 
-import type { PageId } from '@/store/useQoSenseStore';
-import { useQoSenseStore } from '@/store/useQoSenseStore';
-import { CLASS_COLOR, congestionColor } from '@/lib/colors';
-import { NOT_MEASURED, elapsedLabel, humanise, num } from '@/lib/format';
+import { elapsedLabel, humanise } from '@/lib/format';
 import { modeInfo } from '@/lib/modes';
-import { Badge, DataModeBadge, StatTile } from './primitives';
+import { type PageId, hrefFor } from '@/lib/router';
+import { useTourStore } from '@/lib/tours';
+import { useQoSenseStore } from '@/store/useQoSenseStore';
+import { useThemeStore } from '@/theme/useTheme';
+import { GuidedTour } from './GuidedTour';
+import { Button, ConfirmButton, DataModeBadge, StatusText } from './primitives';
+import { SettingsDrawer } from './SettingsDrawer';
 
-interface NavEntry {
-  id: PageId;
-  label: string;
-  glyph: string;
-}
-
-const NAV: NavEntry[] = [
-  { id: 'start', label: 'Start here', glyph: '★' },
-  { id: 'overview', label: 'Network Overview', glyph: '◉' },
-  { id: 'results', label: 'Results', glyph: '▤' },
-  { id: 'experiments', label: 'Run a scenario', glyph: '▶' },
-  { id: 'realdata', label: 'Real data run', glyph: '◆' },
+const NAV: { id: PageId; label: string }[] = [
+  { id: 'start', label: 'Home' },
+  { id: 'run', label: 'Run' },
+  { id: 'realdata', label: 'Real data' },
+  { id: 'results', label: 'Results' },
+  { id: 'details', label: 'Under the hood' },
 ];
 
-/** Every internal step, for a reader who wants the engineering detail. */
-const DETAIL_NAV: NavEntry[] = [
-  { id: 'traffic', label: 'Live Traffic', glyph: '≋' },
-  { id: 'intelligence', label: 'AI Models', glyph: '◈' },
-  { id: 'controller', label: 'QoS Controller', glyph: '⚙' },
-  { id: 'performance', label: 'Performance', glyph: '◳' },
-  { id: 'safety', label: 'Safety & Logs', glyph: '⚠' },
-  { id: 'settings', label: 'Settings', glyph: '⋯' },
-];
-
-function NavButton({
-  entry,
-  current,
-  onSelect,
-}: {
-  entry: NavEntry;
-  current: PageId;
-  onSelect: (page: PageId) => void;
-}) {
+/**
+ * Light or dark, in one press. The first press takes the choice away from the
+ * operating system; the settings drawer hands it back.
+ */
+function ThemeToggle() {
+  const theme = useThemeStore((s) => s.theme);
+  const toggle = useThemeStore((s) => s.toggle);
+  const next = theme === 'dark' ? 'light' : 'dark';
   return (
     <button
       type="button"
-      className="sidebar__link"
-      aria-current={current === entry.id ? 'page' : undefined}
-      onClick={() => onSelect(entry.id)}
+      className="icon-button"
+      aria-label={`Switch to the ${next} theme`}
+      title={`Switch to the ${next} theme`}
+      onClick={toggle}
     >
-      <span className="sidebar__link-icon" aria-hidden="true">
-        {entry.glyph}
-      </span>
-      {entry.label}
+      {theme === 'dark' ? (
+        <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
+      )}
     </button>
   );
 }
 
-function Sidebar() {
+/** Replays the guide for whichever page the reader is on. */
+function GuideButton() {
   const page = useQoSenseStore((s) => s.page);
-  const setPage = useQoSenseStore((s) => s.setPage);
-  const system = useQoSenseStore((s) => s.system);
-  const connection = useQoSenseStore((s) => s.connection);
-
+  const start = useTourStore((s) => s.start);
   return (
-    <nav className="sidebar" aria-label="Main">
-      <div className="sidebar__brand">
-        <span className="sidebar__mark" aria-hidden="true">
-          Qo
-        </span>
-        <span>
-          <span className="sidebar__title">QoSense</span>
-          <br />
-          <span className="sidebar__subtitle">Adaptive intent-aware QoS</span>
-        </span>
-      </div>
-
-      <div className="sidebar__nav">
-        {NAV.map((entry) => (
-          <NavButton key={entry.id} entry={entry} current={page} onSelect={setPage} />
-        ))}
-        <div className="sidebar__group">Engineering detail</div>
-        {DETAIL_NAV.map((entry) => (
-          <NavButton key={entry.id} entry={entry} current={page} onSelect={setPage} />
-        ))}
-      </div>
-
-      <div className="sidebar__footer">
-        <div>Build {system?.build_version ?? '—'}</div>
-        <div>
-          Event stream:{' '}
-          <span
-            style={{
-              color:
-                connection === 'open'
-                  ? 'var(--success)'
-                  : connection === 'connecting'
-                    ? 'var(--warning)'
-                    : 'var(--text-faint)',
-            }}
-          >
-            {connection}
-          </span>
-        </div>
-        <dl className="sidebar__glossary">
-          <dt>QoS</dt>
-          <dd>Quality of Service</dd>
-          <dt>RTT</dt>
-          <dd>Round-trip time</dd>
-          <dt>LightGBM</dt>
-          <dd>Light Gradient Boosting Machine</dd>
-        </dl>
-      </div>
-    </nav>
+    <button
+      type="button"
+      className="icon-button"
+      aria-label="Show the guide for this page"
+      title="Show the guide for this page"
+      onClick={() => start(page)}
+    >
+      <HelpCircle size={18} strokeWidth={1.75} aria-hidden="true" />
+    </button>
   );
 }
 
-const QUALITY_NOTE: Record<string, string> = {
-  GOOD: 'Estimate is reliable',
-  LOW_CONFIDENCE: 'Still learning the link',
-  STALE: 'Estimate is out of date',
-  NO_DATA: 'Not measured yet',
-};
+/** Follow an in-app link without a page load; let modified clicks open a tab. */
+export function useNavigate() {
+  const setPage = useQoSenseStore((s) => s.setPage);
+  return (event: MouseEvent<HTMLAnchorElement>, page: PageId) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    setPage(page);
+  };
+}
 
-const CONGESTION_LABEL: Record<string, string> = {
-  CLEAR: 'Clear',
-  BUILDING: 'Building up',
-  CONGESTED: 'Congested',
-  BUFFERBLOAT: 'Bufferbloat',
-  UNKNOWN: 'Not measured',
-};
-
-const RISK_LABEL: Record<string, string> = {
-  LOW: 'Low risk',
-  ELEVATED: 'Elevated risk',
-  HIGH: 'Alarm',
-};
-
-function TopMetricStrip() {
-  const snapshot = useQoSenseStore((s) => s.snapshot);
-  const system = useQoSenseStore((s) => s.system);
+function ConnectionStatus() {
+  const bootstrapError = useQoSenseStore((s) => s.bootstrapError);
+  const connection = useQoSenseStore((s) => s.connection);
   const experiment = useQoSenseStore((s) => s.experiment);
-  const capacityQuality = snapshot?.capacity_quality ?? 'NO_DATA';
 
-  const congestion = snapshot?.congestion_state ?? 'UNKNOWN';
-  const risk = snapshot?.congestion_prediction ?? 'UNAVAILABLE';
-  const mode = experiment?.config.mode;
-  const modeAvailability = experiment?.mode_availability;
-  const delay = snapshot?.added_delay_ms;
+  let state: 'ok' | 'warn' | 'down' = 'ok';
+  let text = 'Server connected';
+  if (bootstrapError) {
+    state = 'down';
+    text = 'Server unreachable';
+  } else if (experiment && connection === 'connecting') {
+    state = 'warn';
+    text = 'Connecting to run';
+  } else if (experiment && (connection === 'closed' || connection === 'error')) {
+    state = 'down';
+    text = 'Reconnecting to run';
+  } else if (experiment && connection === 'open') {
+    text = 'Receiving run updates';
+  }
 
   return (
-    <div className="metric-strip">
-      <StatTile
-        label="Download"
-        value={num(snapshot?.download_mbps, 1)}
-        unit="Mbps"
-        accent={CLASS_COLOR.INTERACTIVE}
-        note="Measured now"
-        hint="Data actually delivered to the home in the last interval, all devices together."
-      />
-      <StatTile
-        label="Upload"
-        value={num(snapshot?.upload_mbps, 1)}
-        unit="Mbps"
-        accent={CLASS_COLOR.GAMING_LIKE}
-        note="Measured now"
-        hint="Data actually sent from the home in the last interval, all devices together."
-      />
-      <StatTile
-        label="Link capacity"
-        value={num(snapshot?.usable_capacity_mbps, 1)}
-        unit="Mbps"
-        accent="var(--bronze)"
-        hint="QoSense's own estimate of how fast the broadband link really is, worked out from measured delivery and delay. It is never told the true speed."
-        note={
-          <span
-            style={{
-              color:
-                capacityQuality === 'GOOD'
-                  ? 'var(--success)'
-                  : capacityQuality === 'NO_DATA'
-                    ? 'var(--text-faint)'
-                    : 'var(--warning)',
-            }}
+    <span className={`connection connection--${state}`} role="status">
+      <span className="connection__dot" aria-hidden="true" />
+      <span className="connection__text">{text}</span>
+    </span>
+  );
+}
+
+function TopBar() {
+  const page = useQoSenseStore((s) => s.page);
+  const setSettingsOpen = useQoSenseStore((s) => s.setSettingsOpen);
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // A chosen page closes the small-screen menu.
+  useEffect(() => setMenuOpen(false), [page]);
+
+  return (
+    <header className="topbar">
+      <div className="topbar__inner">
+        <a
+          href="/"
+          className="wordmark"
+          aria-label="QoSense home"
+          onClick={(event) => navigate(event, 'start')}
+        >
+          QoSense
+        </a>
+        <nav
+          id="main-nav"
+          className={`nav${menuOpen ? ' nav--open' : ''}`}
+          aria-label="Main"
+        >
+          {NAV.map((item) => (
+            <a
+              key={item.id}
+              href={hrefFor(item.id)}
+              className="nav__link"
+              aria-current={page === item.id ? 'page' : undefined}
+              onClick={(event) => navigate(event, item.id)}
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        <div className="topbar__actions">
+          <ConnectionStatus />
+          <GuideButton />
+          <ThemeToggle />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(true)}
           >
-            {QUALITY_NOTE[capacityQuality] ?? humanise(capacityQuality)}
+            <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-button menu-toggle"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="main-nav"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? (
+              <X size={18} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Menu size={18} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/**
+ * The one place a run is controlled from, visible on every page while a run
+ * exists: what is running, where its data comes from, how far along it is.
+ */
+export function RunBar() {
+  const experiment = useQoSenseStore((s) => s.experiment);
+  const page = useQoSenseStore((s) => s.page);
+  const pending = useQoSenseStore((s) => s.pendingAction);
+  const busy = useQoSenseStore((s) => s.busy);
+  const dropped = useQoSenseStore((s) => s.droppedEvents);
+  const pause = useQoSenseStore((s) => s.pauseExperiment);
+  const resume = useQoSenseStore((s) => s.resumeExperiment);
+  const stop = useQoSenseStore((s) => s.stopExperiment);
+  const navigate = useNavigate();
+
+  if (!experiment) return null;
+
+  const { config, status } = experiment;
+  const running = status === 'RUNNING';
+  const paused = status === 'PAUSED';
+  const finished = status === 'COMPLETED' || status === 'STOPPED' || status === 'FAILED';
+  const total = config.duration_seconds;
+  const elapsed = Math.min(experiment.elapsed_seconds, total);
+  const pct = total > 0 ? (elapsed / total) * 100 : 0;
+  const mode = modeInfo(config.mode);
+
+  return (
+    <div className="runbar" role="region" aria-label="Current run" data-tour="runbar">
+      <div className="runbar__inner">
+        <div className="runbar__what">
+          <DataModeBadge mode={config.data_mode} />
+          <span className="runbar__title" title={config.scenario_name ?? config.scenario_id}>
+            {config.scenario_name ?? config.scenario_id}
           </span>
-        }
-      />
-      <StatTile
-        label="Congestion now"
-        value={CONGESTION_LABEL[congestion] ?? humanise(congestion)}
-        accent={congestionColor(congestion)}
-        text
-        hint="Measured, not predicted: how much longer packets wait than on an idle link."
-        note={
-          delay !== undefined && delay !== null
-            ? `Calls wait +${num(delay, 1)} ms extra`
-            : 'No delay measurement yet'
-        }
-      />
-      <StatTile
-        label="Congestion forecast"
-        value={risk === 'UNAVAILABLE' ? 'Off' : (RISK_LABEL[risk] ?? humanise(risk))}
-        accent={risk === 'HIGH' ? 'var(--critical)' : risk === 'ELEVATED' ? 'var(--warning)' : risk === 'LOW' ? 'var(--success)' : 'var(--text-faint)'}
-        text
-        hint="Model 2 predicts congestion a few seconds ahead. It runs only in Mode 4 on live laboratory data, and only once it has passed its tests."
-        note={risk === 'UNAVAILABLE' ? 'Model 2 not active in this run' : 'Model 2, next few seconds'}
-      />
-      <StatTile
-        label="Data"
-        value={snapshot?.data_mode ?? experiment?.config.data_mode ?? system?.data_mode ?? '—'}
-        accent="var(--bronze)"
-        text
-        hint="SIMULATION: computed by the simulator. REPLAY: a recorded laboratory run played back. LIVE: measured now on the Linux laboratory."
-        note={
-          experiment
-            ? `${elapsedLabel(experiment.elapsed_seconds)} of ${elapsedLabel(
-                experiment.config.duration_seconds,
-              )}`
-            : 'No run yet'
-        }
-      />
-      <StatTile
-        label={modeInfo(mode)?.number ?? 'Mode'}
-        value={modeInfo(mode)?.short ?? (mode ? humanise(mode) : NOT_MEASURED)}
-        accent={modeAvailability?.degraded ? 'var(--warning)' : 'var(--champagne)'}
-        text
-        hint={modeInfo(mode)?.blurb}
-        note={
-          modeAvailability?.degraded ? (
-            <span style={{ color: 'var(--warning)' }}>Degraded: models unavailable</span>
+          <span className="runbar__mode">{mode?.short ?? humanise(config.mode)}</span>
+        </div>
+
+        <div className="runbar__progress">
+          {finished ? (
+            <StatusText tone={status === 'FAILED' ? 'critical' : 'success'}>
+              {status === 'COMPLETED' ? 'Finished' : humanise(status)}
+            </StatusText>
           ) : (
-            experiment?.config.scenario_name ?? 'No scenario selected'
-          )
-        }
-      />
+            <>
+              <span>{paused ? 'Paused' : running ? 'Running' : humanise(status)}</span>
+              <span
+                className="progress"
+                role="progressbar"
+                aria-label="Run progress"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(total)}
+                aria-valuenow={Math.round(elapsed)}
+              >
+                <span className="progress__fill" style={{ width: `${pct}%` }} />
+              </span>
+              <span>
+                {elapsedLabel(elapsed)} / {elapsedLabel(total)}
+              </span>
+            </>
+          )}
+          {dropped > 0 && <StatusText tone="warning">{dropped} updates missed</StatusText>}
+        </div>
+
+        <div className="toolbar">
+          {running && (
+            <Button
+              size="sm"
+              icon={<Pause size={14} strokeWidth={2} aria-hidden="true" />}
+              pending={pending === 'pause'}
+              disabled={busy}
+              onClick={() => void pause()}
+            >
+              Pause
+            </Button>
+          )}
+          {paused && (
+            <Button
+              size="sm"
+              icon={<Play size={14} strokeWidth={2} aria-hidden="true" />}
+              pending={pending === 'resume'}
+              disabled={busy}
+              onClick={() => void resume()}
+            >
+              Resume
+            </Button>
+          )}
+          {(running || paused) && (
+            <ConfirmButton
+              size="sm"
+              icon={<Square size={12} strokeWidth={2} aria-hidden="true" />}
+              pending={pending === 'stop'}
+              disabled={busy}
+              confirmLabel="Confirm stop"
+              onConfirm={() => void stop()}
+            >
+              Stop run
+            </ConfirmButton>
+          )}
+          {page !== 'run' && (
+            <a
+              href={hrefFor('run')}
+              className="btn btn--sm btn--primary"
+              onClick={(event) => navigate(event, 'run')}
+            >
+              Open run
+            </a>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-/** Pages about the project rather than a run: no live metric strip there. */
-const STATIC_PAGES: PageId[] = ['start', 'results'];
+/** Errors from any action, shown wherever the person is. */
+export function Toasts() {
+  const actionError = useQoSenseStore((s) => s.actionError);
+  const clear = useQoSenseStore((s) => s.clearActionError);
+  return (
+    <div className="toast-region" aria-live="assertive">
+      {actionError && (
+        <div className="toast" role="alert">
+          <span className="toast__text">{actionError}</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Dismiss"
+            onClick={clear}
+          >
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const experiment = useQoSenseStore((s) => s.experiment);
   const page = useQoSenseStore((s) => s.page);
-  const content = useRef<HTMLElement>(null);
+  const section = useQoSenseStore((s) => s.detailsSection);
 
   // Each page opens at its top, not at the previous page's scroll position.
   useEffect(() => {
-    if (content.current) content.current.scrollTop = 0;
-  }, [page]);
-
-  const connection = useQoSenseStore((s) => s.connection);
-  const dropped = useQoSenseStore((s) => s.droppedEvents);
-  const dataMode = experiment?.config.data_mode ?? 'SIMULATION';
+    window.scrollTo?.(0, 0);
+  }, [page, section]);
 
   return (
-    <div className="app-shell">
-      <Sidebar />
-      <div className="app-main">
-        <header
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 'var(--gap)',
-            padding: '8px var(--gap-md)',
-            borderBottom: '1px solid var(--border)',
-            background: 'var(--surface)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-sm)' }}>
-            {experiment ? (
-              <DataModeBadge mode={dataMode} />
-            ) : (
-              <span className="small faint">No run active</span>
-            )}
-            {experiment && (
-              <span className="small faint mono">
-                {experiment.config.experiment_id} · seed {experiment.config.seed}
-              </span>
-            )}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap-sm)' }}>
-            {dropped > 0 && (
-              <Badge tone="warning" title="Events were dropped for this client.">
-                {dropped} events dropped
-              </Badge>
-            )}
-            {experiment && connection !== 'open' && (
-              <Badge tone={connection === 'connecting' ? 'warning' : 'critical'} dot>
-                Stream {connection}
-              </Badge>
-            )}
-            {experiment && (
-              <Badge
-                tone={
-                  experiment.status === 'RUNNING'
-                    ? 'success'
-                    : experiment.status === 'FAILED'
-                      ? 'critical'
-                      : 'muted'
-                }
-                dot
-              >
-                {humanise(experiment.status)}
-              </Badge>
-            )}
-          </div>
-        </header>
-        {!STATIC_PAGES.includes(page) && <TopMetricStrip />}
-        <main className="app-content" ref={content}>
-          {children}
-        </main>
-      </div>
+    <div className="app">
+      <TopBar />
+      <RunBar />
+      <main className="page" id="main">
+        {children}
+      </main>
+      <Toasts />
+      <SettingsDrawer />
+      <GuidedTour />
     </div>
   );
 }

@@ -12,6 +12,8 @@ import { useMemo } from 'react';
 import type { FlowState, MetricsSnapshot, Topology, TrafficClass } from '@/api/types';
 import { CLASS_COLOR, CLASS_LABEL, THEME } from '@/lib/colors';
 import { bytesPerSecondToMbps, num } from '@/lib/format';
+import { SCENE } from '@/theme/palette';
+import { useTheme } from '@/theme/useTheme';
 
 const WIDTH = 900;
 const HEIGHT = 520;
@@ -42,6 +44,10 @@ export function Topology2D({
   selectedDeviceId: string | null;
   onSelectDevice: (deviceId: string | null) => void;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const devices = topology?.devices ?? [];
   const [gatewayX, gatewayY] = project(0, 0);
   const [internetX, internetY] = project(0, -5.4);
@@ -140,7 +146,7 @@ export function Topology2D({
           cx={internetX}
           cy={internetY}
           r={26}
-          fill="#13403f"
+          fill={SCENE.node2dAlt}
           stroke={THEME.info}
           strokeWidth={1.5}
         />
@@ -148,7 +154,7 @@ export function Topology2D({
           x={internetX}
           y={internetY - 36}
           textAnchor="middle"
-          fill={THEME.champagne}
+          fill={THEME.ink}
           fontSize={13}
         >
           Internet
@@ -161,15 +167,15 @@ export function Topology2D({
           cx={gatewayX}
           cy={gatewayY}
           r={34}
-          fill="#1c3331"
-          stroke={THEME.bronze}
+          fill={SCENE.node2d}
+          stroke={THEME.ink}
           strokeWidth={2}
         />
         <text
           x={gatewayX}
           y={gatewayY + 56}
           textAnchor="middle"
-          fill={THEME.bronze}
+          fill={THEME.ink}
           fontSize={13}
         >
           QoSense Gateway
@@ -191,7 +197,7 @@ export function Topology2D({
               width={34}
               height={10}
               rx={2}
-              fill={filled ? queueColor : '#15302e'}
+              fill={filled ? queueColor : SCENE.queueEmpty}
               fillOpacity={filled ? 0.95 : 0.4}
             />
           );
@@ -236,11 +242,11 @@ export function Topology2D({
                 width={52}
                 height={36}
                 rx={5}
-                fill="#1b3330"
-                stroke={selected ? THEME.bronze : color}
+                fill={SCENE.node2d}
+                stroke={selected ? THEME.ink : color}
                 strokeWidth={selected ? 2 : 1.2}
               />
-              <text x={x} y={y + 34} textAnchor="middle" fill={THEME.champagne} fontSize={12}>
+              <text x={x} y={y + 34} textAnchor="middle" fill={THEME.ink} fontSize={12}>
                 {device.label}
               </text>
               {entry && (

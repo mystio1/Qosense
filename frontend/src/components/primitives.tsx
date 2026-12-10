@@ -1,12 +1,32 @@
 /** Small presentational building blocks shared by every page. */
 
-import type { ReactNode } from 'react';
+import {
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Info,
+  X,
+} from 'lucide-react';
 
 import type { DataMode, SafetyCheck } from '@/api/types';
 import { NOT_MEASURED } from '@/lib/format';
 import { modeBadgeClass } from '@/lib/colors';
 
 export type Tone = 'muted' | 'success' | 'warning' | 'critical';
+
+const ICON = { size: 16, strokeWidth: 1.75 } as const;
 
 export function Badge({
   children,
@@ -27,19 +47,19 @@ export function Badge({
   );
 }
 
+export const DATA_MODE_EXPLAINED: Record<DataMode, string> = {
+  SIMULATION: 'Computed by the built-in simulator. No real network is involved.',
+  REPLAY: 'A recorded laboratory run, played back exactly as it happened.',
+  LIVE: 'Measured now on the connected Ubuntu Linux laboratory.',
+};
+
 /**
- * The data-mode badge. It appears on every page because the interface must
- * never let simulated values be mistaken for measurements from a real link.
+ * The data-mode chip. Wherever run data is shown, it says where it came from,
+ * so simulated values are never mistaken for measurements from a real link.
  */
 export function DataModeBadge({ mode, title }: { mode: DataMode; title?: string }) {
-  const explain =
-    mode === 'SIMULATION'
-      ? 'Values come from the deterministic laboratory simulator, not from a real network.'
-      : mode === 'REPLAY'
-        ? 'Values are replayed from a recorded experiment.'
-        : 'Values are measured by the connected Ubuntu laboratory agent.';
   return (
-    <span className={modeBadgeClass(mode)} title={title ?? explain}>
+    <span className={modeBadgeClass(mode)} title={title ?? DATA_MODE_EXPLAINED[mode]}>
       <span className="badge__dot" aria-hidden="true" />
       {mode}
     </span>
@@ -55,6 +75,7 @@ export function Panel({
   flush = false,
   style,
   className,
+  tour,
 }: {
   title: string;
   step?: number;
@@ -62,24 +83,28 @@ export function Panel({
   actions?: ReactNode;
   children: ReactNode;
   flush?: boolean;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
   className?: string;
+  /** Names this panel as a stop on the page's guided tour. */
+  tour?: string;
 }) {
   return (
     <section
       className={`panel${flush ? ' panel--flush' : ''}${className ? ` ${className}` : ''}`}
       style={style}
+      data-tour={tour}
     >
       <header className="panel__head">
         <h2 className="panel__title">
-          {step !== undefined && (
-            <span className="panel__step" aria-hidden="true">
-              {step}
-            </span>
-          )}
+          {step !== undefined && <span className="panel__step">{step}.</span>}
           {title}
         </h2>
-        {actions ?? (hint ? <span className="panel__hint">{hint}</span> : null)}
+        {(hint || actions) && (
+          <div className="panel__aside">
+            {hint && <span className="panel__hint">{hint}</span>}
+            {actions}
+          </div>
+        )}
       </header>
       <div className="panel__body">{children}</div>
     </section>
@@ -100,14 +125,18 @@ export function StatTile({
   value: string;
   unit?: string;
   note?: ReactNode;
+  /** A status colour for the value; omit for plain ink. */
   accent?: string;
   icon?: ReactNode;
-  /** A word rather than a number: set in the body face and allowed to wrap. */
+  /** A word rather than a number: set smaller and allowed to wrap. */
   text?: boolean;
   /** A one-sentence explanation shown on hover. */
   hint?: string;
 }) {
   const unavailable = value === NOT_MEASURED;
+  const classes = ['stat-tile__value'];
+  if (text) classes.push('stat-tile__value--text');
+  if (unavailable) classes.push('stat-tile__value--empty');
   return (
     <div className="stat-tile" title={hint}>
       <span className="stat-tile__label">
@@ -115,9 +144,9 @@ export function StatTile({
         {label}
       </span>
       <span
-        className={text ? 'stat-tile__value stat-tile__value--text' : 'stat-tile__value'}
+        className={classes.join(' ')}
         title={text ? value : undefined}
-        style={{ color: unavailable ? 'var(--text-faint)' : (accent ?? 'var(--champagne)') }}
+        style={!unavailable && accent ? { color: accent } : undefined}
       >
         {value}
         {unit && !unavailable && <span className="stat-tile__unit">{unit}</span>}
@@ -149,14 +178,30 @@ export function Bar({ value, max, color }: { value: number; max: number; color: 
   );
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: ReactNode }) {
+export function EmptyState({
+  title,
+  hint,
+  action,
+}: {
+  title: string;
+  hint?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="empty-state">
-      <span>{title}</span>
-      {hint && <span className="small">{hint}</span>}
+      <span className="empty-state__title">{title}</span>
+      {hint && <span>{hint}</span>}
+      {action}
     </div>
   );
 }
+
+const NOTICE_ICON = {
+  info: Info,
+  warning: AlertTriangle,
+  critical: CircleAlert,
+  success: CircleCheck,
+};
 
 export function Notice({
   children,
@@ -165,8 +210,26 @@ export function Notice({
   children: ReactNode;
   tone?: 'info' | 'warning' | 'critical' | 'success';
 }) {
+  const Icon = NOTICE_ICON[tone];
   const className = tone === 'info' ? 'notice' : `notice notice--${tone}`;
-  return <div className={className}>{children}</div>;
+  return (
+    <div className={className} role={tone === 'critical' ? 'alert' : undefined}>
+      <Icon className="notice__icon" {...ICON} aria-hidden="true" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** Status in words, with an icon, so it never depends on colour alone. */
+export function StatusText({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const Icon =
+    tone === 'success' ? CircleCheck : tone === 'critical' ? CircleAlert : tone === 'warning' ? AlertTriangle : Info;
+  return (
+    <span className={`status-text status-text--${tone}`}>
+      <Icon size={14} strokeWidth={2} aria-hidden="true" />
+      {children}
+    </span>
+  );
 }
 
 export function CheckList({ checks }: { checks: SafetyCheck[] }) {
@@ -178,11 +241,10 @@ export function CheckList({ checks }: { checks: SafetyCheck[] }) {
       {checks.map((check) => (
         <li className="check" key={check.name}>
           <span
-            className="check__mark"
-            style={{ color: check.passed ? 'var(--success)' : 'var(--critical)' }}
+            className={`check__mark ${check.passed ? 'check__mark--passed' : 'check__mark--failed'}`}
             aria-hidden="true"
           >
-            {check.passed ? '✓' : '✕'}
+            {check.passed ? <Check size={16} strokeWidth={2} /> : <X size={16} strokeWidth={2} />}
           </span>
           <span>
             <span className="check__name">{check.name.replace(/_/g, ' ')}</span>
@@ -205,7 +267,7 @@ export function PathChain({ steps }: { steps: string[] }) {
         <span key={`${index}-${step}`} style={{ display: 'contents' }}>
           {index > 0 && (
             <span className="path-chain__arrow" aria-hidden="true">
-              →
+              <ChevronRight size={12} strokeWidth={2} />
             </span>
           )}
           <span className="path-chain__step">{step}</span>
@@ -221,16 +283,245 @@ export function PageHeader({
   actions,
 }: {
   title: string;
-  description: string;
+  description?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="page-head">
       <div>
         <h1>{title}</h1>
-        <p>{description}</p>
+        {description && <p>{description}</p>}
       </div>
       {actions}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ buttons
+
+type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: 'md' | 'sm';
+  /** Shows a spinner and `pendingLabel` while the action is in flight. */
+  pending?: boolean;
+  pendingLabel?: string;
+  /** Why the button cannot be used, shown under it rather than hidden in a tooltip. */
+  disabledReason?: string | null;
+  icon?: ReactNode;
+}
+
+export function Button({
+  variant = 'secondary',
+  size = 'md',
+  pending = false,
+  pendingLabel,
+  disabledReason,
+  icon,
+  children,
+  disabled,
+  className,
+  type = 'button',
+  ...rest
+}: ButtonProps) {
+  const helpId = useId();
+  const classes = ['btn'];
+  if (variant !== 'secondary') classes.push(`btn--${variant}`);
+  if (size === 'sm') classes.push('btn--sm');
+  if (className) classes.push(className);
+  const blocked = Boolean(disabledReason);
+
+  const button = (
+    <button
+      type={type}
+      className={classes.join(' ')}
+      disabled={disabled || pending || blocked}
+      aria-busy={pending || undefined}
+      aria-describedby={blocked ? helpId : undefined}
+      {...rest}
+    >
+      {pending ? <span className="btn__spinner" aria-hidden="true" /> : icon}
+      {pending && pendingLabel ? pendingLabel : children}
+    </button>
+  );
+
+  if (!blocked) return button;
+  return (
+    <span className="button-with-help">
+      {button}
+      <span className="button-help" id={helpId}>
+        {disabledReason}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A button that asks once more before an action that cannot be undone. The
+ * first press changes its label; a second press within a few seconds confirms.
+ */
+export function ConfirmButton({
+  onConfirm,
+  confirmLabel,
+  children,
+  ...rest
+}: Omit<ButtonProps, 'onClick'> & { onConfirm: () => void; confirmLabel: string }) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  return (
+    <Button
+      {...rest}
+      variant={armed ? 'danger' : rest.variant}
+      onClick={() => {
+        if (armed) {
+          window.clearTimeout(timer.current);
+          setArmed(false);
+          onConfirm();
+          return;
+        }
+        setArmed(true);
+        timer.current = window.setTimeout(() => setArmed(false), 4000);
+      }}
+      onBlur={() => setArmed(false)}
+    >
+      {armed ? confirmLabel : children}
+    </Button>
+  );
+}
+
+// --------------------------------------------------------------------- tabs
+
+export interface TabItem {
+  id: string;
+  label: string;
+}
+
+/**
+ * Accessible tabs: arrow keys move between tabs, Home and End jump to the
+ * ends, and only the selected tab is in the tab order.
+ */
+export function Tabs({
+  items,
+  selected,
+  onSelect,
+  label,
+  children,
+}: {
+  items: TabItem[];
+  selected: string;
+  onSelect: (id: string) => void;
+  label: string;
+  children: ReactNode;
+}) {
+  const baseId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const focusTab = (index: number) => {
+    const next = items[(index + items.length) % items.length];
+    onSelect(next.id);
+    const button = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-tab-id="${CSS.escape(next.id)}"]`,
+    );
+    button?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key === 'ArrowRight') focusTab(index + 1);
+    else if (event.key === 'ArrowLeft') focusTab(index - 1);
+    else if (event.key === 'Home') focusTab(0);
+    else if (event.key === 'End') focusTab(items.length - 1);
+    else return;
+    event.preventDefault();
+  };
+
+  return (
+    <div className="tabs">
+      <div className="tabs__list" role="tablist" aria-label={label} ref={listRef}>
+        {items.map((item, index) => {
+          const active = item.id === selected;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${item.id}`}
+              data-tab-id={item.id}
+              aria-selected={active}
+              aria-controls={`${baseId}-panel`}
+              tabIndex={active ? 0 : -1}
+              className="tabs__tab"
+              onClick={() => onSelect(item.id)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        className="tabs__panel"
+        role="tabpanel"
+        id={`${baseId}-panel`}
+        aria-labelledby={`${baseId}-tab-${selected}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------- data table
+
+export interface Column<Row> {
+  key: string;
+  header: ReactNode;
+  cell: (row: Row) => ReactNode;
+  numeric?: boolean;
+}
+
+export function DataTable<Row>({
+  columns,
+  rows,
+  rowKey,
+  empty,
+  caption,
+}: {
+  columns: Column<Row>[];
+  rows: Row[];
+  rowKey: (row: Row) => string;
+  empty?: ReactNode;
+  caption?: string;
+}) {
+  if (rows.length === 0 && empty) return <>{empty}</>;
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column.key} scope="col" className={column.numeric ? 'num' : undefined}>
+                {column.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((column) => (
+                <td key={column.key} className={column.numeric ? 'num' : undefined}>
+                  {column.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

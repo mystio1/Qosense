@@ -17,7 +17,9 @@ The full QoS (Quality of Service) control loop works end to end, both in simulat
 ## 2. What is done
 
 ### 2.1 Dashboard (frontend)
-- React + TypeScript + Vite dashboard in the Deep Teal & Bronze design.
+- React + TypeScript + Vite dashboard, in the visual direction recorded in
+  `docs/design/DESIGN_REFERENCE.md` and specified in `docs/UI_SPEC.md`. Four
+  routed pages with working back-button, reload and shareable links.
 - 3D network topology (React Three Fiber) that animates real system events.
 - Start, stop and reset controls connected to the backend.
 - Every screen shows its data mode clearly: `SIMULATION`, `LIVE` or `REPLAY`.

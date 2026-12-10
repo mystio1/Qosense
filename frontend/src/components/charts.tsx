@@ -27,19 +27,21 @@ import {
 import type { MetricsSnapshot } from '@/api/types';
 import { THEME } from '@/lib/colors';
 import { EmptyState } from './primitives';
+import { useTheme } from '@/theme/useTheme';
 
 const AXIS = {
-  stroke: THEME.faint,
-  fontSize: 10,
+  stroke: THEME.muted,
+  fontSize: 12,
   tickLine: false,
   axisLine: { stroke: THEME.grid },
 } as const;
 
 const TOOLTIP_STYLE = {
-  background: '#0b2323',
-  border: `1px solid ${THEME.grid}`,
-  borderRadius: 6,
+  background: THEME.surface,
+  border: `1px solid ${THEME.hairline}`,
+  borderRadius: 8,
   fontSize: 12,
+  color: THEME.ink,
 } as const;
 
 export interface SeriesPoint {
@@ -92,6 +94,10 @@ export function ThroughputChart({
   series: MetricsSnapshot[];
   height?: number;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const data = useMemo(
     () =>
       toPoints(series, (s) => ({
@@ -105,16 +111,6 @@ export function ThroughputChart({
   return (
     <ChartFrame data={data} height={height}>
       <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
-        <defs>
-          <linearGradient id="grad-download" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={THEME.info} stopOpacity={0.45} />
-            <stop offset="100%" stopColor={THEME.info} stopOpacity={0.02} />
-          </linearGradient>
-          <linearGradient id="grad-upload" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#a78bda" stopOpacity={0.4} />
-            <stop offset="100%" stopColor="#a78bda" stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
         <CartesianGrid stroke={THEME.grid} strokeDasharray="2 4" vertical={false} />
         <XAxis dataKey="t" {...AXIS} unit="s" minTickGap={28} />
         <YAxis {...AXIS} width={52} unit="M" />
@@ -123,14 +119,15 @@ export function ThroughputChart({
           labelFormatter={(value) => `t = ${value} s`}
           formatter={(value: number, name: string) => [`${value?.toFixed(2)} Mbps`, name]}
         />
-        <Legend wrapperStyle={{ fontSize: 10, color: THEME.muted }} iconSize={8} />
+        <Legend wrapperStyle={{ fontSize: 12, color: THEME.muted }} iconSize={10} />
         <Area
           type="monotone"
           dataKey="download"
           name="Download"
           stroke={THEME.info}
-          fill="url(#grad-download)"
-          strokeWidth={1.6}
+          fill={THEME.info}
+          fillOpacity={0.12}
+          strokeWidth={1.75}
           dot={false}
           isAnimationActive={false}
           connectNulls={false}
@@ -139,9 +136,9 @@ export function ThroughputChart({
           type="monotone"
           dataKey="upload"
           name="Upload"
-          stroke="#a78bda"
-          fill="url(#grad-upload)"
-          strokeWidth={1.6}
+          stroke={THEME.muted}
+          fill="none"
+          strokeWidth={1.5}
           dot={false}
           isAnimationActive={false}
           connectNulls={false}
@@ -150,7 +147,7 @@ export function ThroughputChart({
           type="monotone"
           dataKey="capacity"
           name="Usable capacity estimate"
-          stroke={THEME.bronze}
+          stroke={THEME.ink}
           strokeWidth={1.3}
           strokeDasharray="4 3"
           dot={false}
@@ -171,6 +168,10 @@ export function DelayJitterChart({
   targetMs?: number;
   height?: number;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const data = useMemo(
     () =>
       toPoints(series, (s) => ({
@@ -192,7 +193,7 @@ export function DelayJitterChart({
           labelFormatter={(value) => `t = ${value} s`}
           formatter={(value: number, name: string) => [`${value?.toFixed(2)} ms`, name]}
         />
-        <Legend wrapperStyle={{ fontSize: 10, color: THEME.muted }} iconSize={8} />
+        <Legend wrapperStyle={{ fontSize: 12, color: THEME.muted }} iconSize={10} />
         {targetMs !== undefined && (
           <ReferenceLine
             y={targetMs}
@@ -249,6 +250,10 @@ export function QueueLossChart({
   series: MetricsSnapshot[];
   height?: number;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const data = useMemo(
     () =>
       toPoints(series, (s) => ({
@@ -270,13 +275,13 @@ export function QueueLossChart({
           labelFormatter={(value) => `t = ${value} s`}
           formatter={(value: number, name: string) => [`${value?.toFixed(2)} %`, name]}
         />
-        <Legend wrapperStyle={{ fontSize: 10, color: THEME.muted }} iconSize={8} />
+        <Legend wrapperStyle={{ fontSize: 12, color: THEME.muted }} iconSize={10} />
         <Line
           yAxisId="left"
           type="monotone"
           dataKey="occupancy"
           name="Queue occupancy"
-          stroke={THEME.bronze}
+          stroke={THEME.ink}
           strokeWidth={1.6}
           dot={false}
           isAnimationActive={false}
@@ -315,6 +320,10 @@ export function JitterArrivalTimeline({
   rttMs: number | null;
   height?: number;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const ticks = useMemo(() => {
     const count = 26;
     if (jitterMs === null) return [];
@@ -394,6 +403,10 @@ export function Gauge({
   color: string;
   size?: number;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const radius = size / 2 - 6;
   const circumference = 2 * Math.PI * radius;
   const ratio = value === null ? 0 : Math.min(1, Math.max(0, value / max));
@@ -427,7 +440,7 @@ export function Gauge({
           x="50%"
           y="48%"
           textAnchor="middle"
-          fill={measured ? THEME.champagne : THEME.faint}
+          fill={measured ? THEME.ink : THEME.faint}
           fontSize={size / 4.4}
           fontFamily="monospace"
         >

@@ -1,122 +1,292 @@
-# QoSense UI and 3D Animation Specification
+# QoSense interface specification
 
 ## 1. Approved visual direction
 
-Use **Theme 05 — Deep Teal & Bronze** from the supplied reference image `references/QoSense_Deep_Teal_Bronze_UI_Reference.png`.
+The approved direction is the one recorded in
+[`docs/design/DESIGN_REFERENCE.md`](design/DESIGN_REFERENCE.md): a warm cream
+canvas, white surfaces separated by hairline borders, charcoal type, flat
+depth and a single orange accent used sparingly.
 
-The UI should look like a serious, premium industrial network operations centre. Avoid the generic blue-neon cyber dashboard look. Preserve the reference composition: left navigation, top metric strip, large central 3D network topology, right-side metrics/charts, and functional engineering panels below the 3D scene.
+**This replaces the earlier "Theme 05 — Deep Teal & Bronze" direction** taken
+from `references/QoSense_Deep_Teal_Bronze_UI_Reference.png`. The team changed
+it deliberately, for three reasons:
 
-### Core palette
+1. The dark operations-centre look reads as a generic artificial-intelligence
+   dashboard, which is exactly the impression the project wants to avoid.
+2. Light surfaces with hairline borders carry dense measured numbers and
+   tables more legibly, and this interface is mostly numbers and tables.
+3. Restricting the accent to one colour lets it mean one thing — QoSense's own
+   result, and the primary action — instead of decorating everything.
 
-| Role | Colour | Hex |
+The reference image remains in `references/` as project history. It is not the
+visual target and was never a source of valid telemetry values.
+
+### Two themes
+
+The interface ships a light theme and a dark one. Which one shows is decided
+in this order: a theme the reader chose on this browser, otherwise the
+operating system's own `prefers-color-scheme` setting. The choice is kept in
+`localStorage` under `qosense.theme`, and a small script in `index.html` sets
+`data-theme` on the document before the first paint, so the page never flashes
+the wrong theme while loading.
+
+The toggle is a single button in the top bar; the settings drawer offers the
+three-way choice (System, Light, Dark) and says plainly which one is in force
+and why. Both themes are held in `frontend/src/theme/palette.ts` and mirrored
+by a `[data-theme='dark']` block in `tokens.css`; only colour changes between
+them — spacing, type and shape are the same.
+
+The parts that paint with colour values rather than CSS custom properties (the
+charts, the three-dimensional scene) read `PALETTE`, `SCENE`, `THEME` and
+`CLASS_COLOR`, which are views onto whichever theme is showing rather than
+copies of one. Those components call `useTheme()` once so they repaint when
+the theme changes.
+
+### Colours
+
+Every colour lives in exactly one place: `frontend/src/theme/palette.ts`.
+`frontend/src/theme/tokens.css` declares the same values as custom properties
+for the stylesheet, because WebGL materials and SVG attributes cannot read
+`var(--…)`. The test `frontend/src/test/design.test.tsx` fails if the two
+disagree, if the stylesheet names a colour of its own, or if a component file
+contains a hexadecimal colour.
+
+| Role | Token | Hex |
 |---|---|---|
-| Main background | Deep teal-black | `#081C1D` |
-| Secondary surface | Dark teal | `#12302D` |
-| Raised surface | Graphite teal | `#1C3331` |
-| Primary accent | Bronze | `#C69A5B` |
-| Highlight | Champagne | `#E9E2D5` |
-| Success | Mint green | `#58B99D` |
-| Interactive traffic | Cyan | `#4FCBD0` |
-| Gaming traffic | Violet | `#A78BDA` |
-| Streaming traffic | Amber | `#E79A47` |
-| Bulk traffic | Muted blue | `#5796C8` |
-| Warning | Orange | `#E58A45` |
-| Critical | Red | `#D85B52` |
-| Muted text | Grey-green | `#AAB9B2` |
+| Canvas | `--canvas` | `#f5f1ec` |
+| Surface | `--surface` | `#ffffff` |
+| Raised surface | `--surface-2` | `#ebe7e1` |
+| Hairline border | `--hairline` | `#d3cec6` |
+| Ink | `--ink` | `#111111` |
+| Muted ink | `--ink-muted` | `#626260` |
+| Mark and border grey | `--ink-subtle` | `#7b7b78` |
+| Disabled ink | `--ink-tertiary` | `#9c9fa5` |
+| Accent | `--accent` | `#ff5600` |
+| Accent, carrying white text | `--accent-ink` | `#c23f00` |
+| Success | `--success` | `#0a7d33` |
+| Warning | `--warning` | `#a35200` |
+| Critical | `--critical` | `#c41c1c` |
+| Information | `--info` | `#1f5fbf` |
 
-Do not recolour semantic traffic classes just to match the theme. Keep the legend consistent across all pages. Bronze is the brand accent, not a replacement for class colours.
+Traffic classes keep their own colours across every page, chart and scene:
+interactive `#1f7fd1`, gaming `#d4145a`, streaming `#e04800`, bulk `#0007cb`,
+web and voice `#0b8a3e`, unknown `#7b7b78`. Do not recolour a class to suit a
+layout; the legend is the same everywhere.
 
-## 2. Main dashboard layout
+Two rules keep this honest:
 
-### Left sidebar
-- QoSense identity and subtitle.
-- Network Overview.
-- Live Traffic.
-- AI Intelligence.
-- QoS Controller.
-- Experiments.
-- Performance.
-- Safety & Logs.
-- Settings.
+- The accent appears only on the primary call to action and on QoSense's own
+  measured result. Every other solid button is charcoal.
+- Each colour used as text passes WCAG AA (at least 4.5:1) on both white and
+  the cream canvas. `--ink-subtle` and `--ink-tertiary` do not, so they are
+  used for borders, chart marks and disabled text only. `--accent` itself is
+  too light to carry white text, which is why `--accent-ink` exists. All of
+  this is asserted by test, not by convention.
 
-### Top metric strip
-- Download rate.
-- Upload rate.
-- Usable-capacity estimate.
-- Congestion risk.
-- Data mode badge (`SIMULATION`, `LIVE`, `REPLAY`).
-- Current experiment/mode.
+### Type
 
-### Central region
-A large isometric 3D home-network topology:
-- Central QoSense gateway/router.
-- Internet/WAN node.
-- Laptop (work/video call).
-- Gaming console.
-- Desktop (bulk download).
-- Smart TVs (streaming).
-- Smartphone (web/voice).
-- Separate links for upload/download direction where useful.
-- Queue visualization close to the gateway.
-- Device labels and per-flow telemetry.
+**Inter** only, self-hosted through `@fontsource-variable/inter`; no request
+goes to a third-party font service. Weight 400 for text and 500 for display
+type and buttons, with tabular figures on every number so columns line up.
 
-### Right region
-- Network health gauges.
-- Live throughput chart.
-- Latency and jitter chart.
-- Packet-loss and queue-occupancy indicators.
-- Recent alerts.
+| Token | Size | Use |
+|---|---|---|
+| `--text-hero` | 34–52px, fluid | the landing hero sentence, once on that page only |
+| `--text-display` | 40px | the largest heading on any other page |
+| `--text-headline` | 28px | page title |
+| `--text-card` | 22px | panel title |
+| `--text-subhead` | 20px | section title |
+| `--text-lead` | 18px | the one explanatory line under a hero |
+| `--text-body` | 16px | body text |
+| `--text-sm` | 14px | table cells, field hints |
+| `--text-caption` | 12px | chart ticks, the smallest text anywhere |
 
-### Lower engineering panels
-1. Traffic Flow Detected (M1).
-2. AI Traffic Classification (Model 1).
-3. Congestion Prediction (Model 2).
-4. Priority Decision Centre (M4).
-5. Policy Enforcement (M5).
-6. Verification / Final Decision (M6).
-7. Recent Events.
-8. Start Experiment controls.
+Nothing is set below 12px. There are no capitalised, letter-spaced labels: the
+style is sentence case throughout, and the stylesheet contains no
+`text-transform: uppercase` rule. The system monospace font is used only for
+literal code, such as the application programming interface address.
 
-The composition must remain readable. Allow responsive resizing and a simplified 2D view on smaller or lower-performance screens.
+### Depth, spacing and shape
 
-## 3. Pages
+Depth comes from a white surface on the cream canvas with a one-pixel hairline
+border. There are no drop shadows and no gradients — the only `box-shadow`
+rules in the stylesheet are `inset` hairline rings and the focus ring. Spacing
+is 4, 8, 12, 16, 24, 32, 48 and 96 pixels. Corner radii are 4, 6, 8, 12 and
+16; buttons use 8, panels 12 and the network map frame 16. Pill shapes appear
+only on segmented toggles.
 
-### Network Overview
-Show the 3D topology and summary status. Make the 3D scene useful and clickable: selecting a device/flow opens a detail panel with its current measured or simulated state.
+### Icons
 
-### Live Traffic
-Flow table with ID, device, direction, class, confidence, bytes/s, packets/s, RTT/flow delay where measurable, queue/class, source mode and last update. Filters by class, direction, device and confidence.
+Every icon comes from **lucide-react**, at 14–18px and stroke weight 1.75, and
+only where it carries meaning: navigation, buttons and status lines. No icon is
+decorative, and no icon is a text glyph — a test fails if a character such as
+★, ▶ or ✓ appears in a component file.
 
-### AI Intelligence
-Two distinct model cards:
-- Model 1: LightGBM traffic classifier (multiclass).
-- Model 2: LightGBM congestion-risk predictor (binary).
+### Motion
 
-Show model readiness, version, last inference, inputs summary, output, probability/calibration status and fallback state. Do not show a model as active if it is not trained/loaded. Explain predictions in plain language.
+Nothing animates on page load except the Home hero chart drawing its two
+measured lines once. Everything else moves only in answer to a person's action
+or a real backend event. `prefers-reduced-motion` stops the hero drawing, the
+scene camera and the packet animation.
 
-### QoS Controller
-Show capacity estimate and quality, congestion prediction separate from measured congestion, candidate policy, decision explanation, safety checks, applied policy, bandwidth classes, fairness floors and temporary priority lease.
+## 2. Shell
 
-### Experiments
-Scenario selector:
-- ISO download during work call.
-- Bandwidth drop (100 Mbps to 20 Mbps emulated).
-- Three TVs streaming + gaming.
-- Custom bounded scenario.
+A 56-pixel top bar on the canvas, not a sidebar:
 
-Mode selector:
-- No QoS.
-- Traditional adaptive QoS.
-- Classifier only.
-- Full QoSense.
+- Left: the "QoSense" wordmark, linking home.
+- Centre: Home, Run, Results, Under the hood — real links with
+  `aria-current="page"` on the open one. Below 768px these collapse behind a
+  menu button.
+- Right: the server connection state as a dot with text, then a settings gear
+  that opens the settings drawer.
 
-Controls: configure, start, pause if supported, stop safely, reset, repeat, seed and export report. Clearly identify laboratory emulation.
+**Run bar.** Present only while a run exists, directly below the top bar, and
+the single place a run is controlled from: the data-mode badge, the scenario
+name, the short mode name, an elapsed-of-total progress bar, Pause or Resume,
+Stop run (which asks for confirmation), a warning if updates were missed, and
+an "Open run" link when the reader is on another page. It replaces the former
+six-tile top metric strip, whose metrics now live on the Run page where the
+run is.
 
-### Performance
-Plots and tables for RTT, added delay, jitter, packet loss, throughput/goodput, queue depth, bulk progress, Jain fairness for comparable flows, adaptation time and CPU overhead.
+**Toasts.** One `role="alert"` region, driven by the store's `actionError`,
+with a Dismiss button. An error reaches the reader wherever they are, instead
+of appearing on three pages and nowhere else.
 
-### Safety & Logs
-Chronological event trace, safety rejections, policy transactions, read-back results, rollback, watchdog heartbeat, model failures and measurement errors.
+**Settings drawer.** A dialog that closes on Escape: the server address and
+health, where data comes from, the theme, the guides, the two-dimensional map
+preference, and the current run's settings for repeating it.
+
+**Guided tour.** Every page has its own short tour, defined in
+`frontend/src/lib/tours.ts` and drawn by `components/GuidedTour.tsx`. It opens
+by itself the first time a reader sees that page, and the question-mark button
+in the top bar replays the current page's tour at any time.
+
+- A step points at an element by its `data-tour` name. A step whose element is
+  not on the page is skipped, so a tour never points at nothing.
+- The first step of every tour is a plain centred card that says where the
+  reader is.
+- The page is dimmed by four blocks drawn around the lit element, so that
+  element stays lit and clickable and the stylesheet needs no drop shadow.
+  Clicking a dimmed block moves on, as does Next; Escape, Skip and the close
+  button leave.
+- Left and right arrow keys move between steps, and the card takes focus when
+  it opens.
+- Each tour is remembered per version in `localStorage`
+  (`qosense.tour.<page>.v<n>`). Raising a tour's `version` shows it again,
+  which is what to do when the page it describes has changed. "Show every
+  guide again" in the settings drawer forgets them all.
+
+## 3. Pages and routes
+
+Five routes, with real history-application navigation, so the browser's back
+button, a reload and a shared link all work. Query parameters hold the
+shareable state.
+
+| Path | Page | What it is for |
+|---|---|---|
+| `/` | Landing | The claim, the measured result, the limits, how it works |
+| `/run` | Run | Set up a run, then watch it |
+| `/real-data` | Real data | Runs whose link or traffic comes from a published dataset |
+| `/results?scenario=…` | Results | Every published laboratory number |
+| `/details?section=…` | Under the hood | The engineering detail, in five sections |
+
+Each panel appears on exactly one page. Where a panel used to appear on two or
+three pages, it now lives in the one place it belongs.
+
+### Landing
+
+A full-length page, in bands separated by a hairline rather than a grid of
+cards. It must stand on its own with nobody there to explain it, and it must
+not claim anything the laboratory has not measured: a section whose numbers
+are not published simply does not render, and there are no placeholder figures
+anywhere on it.
+
+1. **Hero.** One large sentence naming the problem, one explanatory paragraph,
+   the measured before-and-after in a single line of prose, and two buttons:
+   "Watch QoSense fix it" (accent) and "See the problem first". Beside them,
+   the memorable element of the whole interface: a chart of the extra delay a
+   video call suffered over a real 120-second laboratory run, without QoSense
+   against with QoSense, marked where the download starts. Its values come
+   from two curated recordings in `backend/replays/`, exported to
+   `frontend/src/data/hero_series.json` by
+   `backend/evaluation/export_hero_series.py`, and the figure names its source
+   recordings.
+2. **What happens in those two minutes.** Four moments of the recorded run,
+   with their times and their measured values read from the same recordings.
+   This is a real sequence, which is why it is the one numbered list on the
+   page.
+3. **Measured, not asserted.** Call delay, jitter and classification accuracy
+   as before-and-after pairs from `GET /api/v1/results/live`, the cost of the
+   trade in one line, a link to every value, and a "How this was measured"
+   disclosure holding the method and what the figures do not claim.
+4. **What happens on every decision.** The seven pipeline steps, defined once
+   in `frontend/src/lib/pipeline.ts` and shared with the live decision list.
+5. **What QoSense does not do.** Four plain blocks: it does not read traffic,
+   it does not measure any real provider, it does not let a browser touch the
+   network, and it does not keep a model that failed its own test. This
+   section is not optional and is not styled as a footnote.
+6. **Questions worth asking.** Four disclosures answering the questions a
+   sceptical reader actually has, including the CAKE comparison.
+7. **Check it yourself.** Links into Run, Results and Under the hood.
+
+### Run
+
+The page does not move when a run starts or ends; only its right column
+changes.
+
+- **Left:** the network map (three-dimensional, with a remembered flat
+  two-dimensional toggle), the selected device's flows, then the throughput
+  and latency charts.
+- **Right, before a run:** the "Set up a run" panel — data source as a
+  segmented control offering only the sources the server supports, the
+  scenario and its description, the mode and its one-line explanation, link
+  speed, delay, queue size and seed under a disclosure, and one Start button
+  that says why it is disabled when it is.
+- **Right, during a run:** what is happening now (the live captions and the
+  decision list), the key numbers, and recent events.
+- **Right, after a run:** the finish card offering the next step, the key
+  numbers as they ended, and the set-up panel again.
+
+### Real data
+
+The four public datasets, kept on their own page so it is obvious which runs
+use real-world data and which use the laboratory's own invented scenarios.
+Every dataset, source, licence and link value is read from
+`GET /api/v1/results/real-world`; beside each option are the figures already
+measured on that exact run, so a reader can compare without waiting. The Run
+page's "Network link" control offers the same published links as scenario
+parameters, which the server validates like any other parameter.
+
+### Results
+
+Scenario tabs synced to `?scenario=`, then: the headline extra-delay bar chart
+with a Replay button on every mode that has a recording; the full table of
+measured values; the CAKE baselines; the Model 2 verdict; the real-world runs;
+a "Method and caveats" disclosure holding the testbed-noise panel and the
+"Reading these results honestly" list; and this session's own runs with their
+downloadable report.
+
+A Replay button starts the replay and then opens the Run page, as an explicit
+action. No page ever navigates on its own.
+
+### Under the hood
+
+One page with a sub-navigation synced to `?section=`: **Traffic** (flow table
+and traffic classes), **Models** (the two model cards, the classifier and the
+predictor, the classification table), **Controller** (capacity, intents, the
+decision, enforcement, verification, policy history), **Safety and logs** (the
+safety guard, the watchdog, the laboratory agent, rejections, rollbacks, the
+full trace) and **Performance** (the four charts, the run summary table, and
+the metric definitions as a description list).
+
+### Data-mode honesty
+
+`SIMULATION`, `REPLAY` and `LIVE` are shown as an outlined badge wherever a
+value could be mistaken for another mode's, with a tooltip explaining the
+difference and a fuller explanation in the settings drawer. A value that has
+not been measured reads as an em dash or as "not measured yet" — never as a
+zero. A simulated or replayed policy change is never described as a change
+installed on Linux.
 
 ## 4. Event-driven 3D animation rules
 
@@ -202,12 +372,39 @@ Do not use fabricated live values. The supplied image contains example UI number
 
 ## 7. Component organization
 
-Prefer reusable components such as:
-- `AppShell`, `Sidebar`, `TopMetricStrip`.
-- `NetworkTopology3D`, `GatewayModel`, `DeviceNode`, `PacketStream`, `QueueStack`, `InternetNode`.
-- `NetworkHealthPanel`, `MetricChart`, `FlowTable`.
-- `TrafficClassifierPanel`, `CongestionPredictorPanel`.
-- `PriorityDecisionCentre`, `SafetyGuardPanel`, `EnforcementPanel`, `VerificationPanel`.
-- `ExperimentRunner`, `ModeSelector`, `ScenarioForm`, `EventTimeline`.
+Current structure, under `frontend/src`:
 
-Keep scene state and dashboard state driven by normalized event/metric stores. Do not build the entire application as one large component.
+- `theme/palette.ts`, `theme/tokens.css`, `theme/global.css` — the design
+  system: one colour table, the tokens that mirror it, and one stylesheet of
+  component rules written in terms of those tokens.
+- `components/primitives.tsx` — the shared controls: `Button` (with a pending
+  state and a visible reason when disabled), `ConfirmButton`, `Tabs` (with
+  arrow, Home and End keys), `DataTable`, `Panel`, `StatTile`, `KeyValue`,
+  `Badge`, `DataModeBadge`, `StatusText`, `Notice`, `CheckList`, `PathChain`,
+  `EmptyState`, `PageHeader`.
+- `components/AppShell.tsx` — the top bar, the run bar and the toast region.
+- `theme/useTheme.ts` — which theme is showing, how the reader chose it, and
+  the watcher that follows the operating system until they do.
+- `lib/tours.ts`, `components/GuidedTour.tsx` — the per-page guides and the
+  overlay that draws them.
+- `components/SettingsDrawer.tsx`, `components/SessionRuns.tsx`,
+  `components/DelayStoryChart.tsx`, `components/Captions.tsx`,
+  `components/DecisionStory.tsx`, `components/EventTimeline.tsx`,
+  `components/NextStep.tsx`, `components/FlowTable.tsx`,
+  `components/charts.tsx`.
+- `lib/router.ts` — the history-application router: route parsing, link
+  addresses and query-parameter state. No routing dependency is used.
+- `lib/palette`-adjacent helpers: `lib/colors.ts`, `lib/modes.ts`,
+  `lib/labels.ts`, `lib/results.ts`, `lib/pipeline.ts`.
+- `pages/Landing.tsx`, `pages/Run.tsx`, `pages/RealDataRun.tsx`,
+  `pages/Results.tsx`, `pages/Details.tsx`, `pages/RealWorld.tsx`.
+- `panels/` — the engineering panels used by Under the hood.
+- `scene/NetworkTopology3D.tsx`, `scene/nodes.tsx`, `scene/PacketStream.tsx`,
+  `scene/Topology2D.tsx` — the map, reading its colours from
+  `theme/palette.ts`, with the flat two-dimensional fallback used whenever
+  WebGL is unavailable or the three-dimensional view fails.
+- `store/useQoSenseStore.ts` — one normalized store for events, metrics and
+  page state. Scene state and dashboard state are both driven from it.
+
+Do not build the application as one large component, and do not reintroduce a
+second copy of any panel.

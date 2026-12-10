@@ -66,6 +66,18 @@ licences as above.
 | @react-three/drei | 9.114.3 | MIT |
 | recharts | 2.13.3 | MIT |
 | zustand | 5.0.1 | MIT |
+| lucide-react | 1.89.0 | ISC |
+| @fontsource-variable/inter | 5.3.1 | OFL-1.1 (the Inter typeface itself) |
+
+The interface draws every icon from **lucide-react**, the React build of the
+Lucide icon set, used unchanged under the ISC licence.
+
+The typeface is **Inter** by Rasmus Andersson, self-hosted through
+`@fontsource-variable/inter` so no request goes to a third-party font service.
+Inter is licensed under the
+[SIL Open Font License 1.1](https://openfontlicense.org/); the font files are
+redistributed unchanged, and the Open Font Licence's reserved-name condition is
+met because neither the files nor the family are renamed.
 
 ## Frontend: development and test tools
 
@@ -132,6 +144,20 @@ licences as above.
   from ports, multi-packet records split. See
   `lab/agent/packet_traces/README.md`. Replayed in the laboratory only; not
   used for training.
+
+## Development-time skills (`.claude/skills/`)
+
+Two skills from [anthropics/skills](https://github.com/anthropics/skills),
+copied in unchanged and used only while developing the interface; they are not
+part of the shipped application and nothing in `frontend/` or `backend/`
+imports them.
+
+| Skill | Licence |
+|---|---|
+| `frontend-design` | Apache-2.0 |
+| `webapp-testing` | Apache-2.0 |
+
+The full licence text is kept beside each one in its own `LICENSE.txt`.
 
 ## Regenerating this list
 

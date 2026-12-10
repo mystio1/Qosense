@@ -10,6 +10,14 @@
 import { create } from 'zustand';
 
 import { ApiError, api, experimentSocketUrl } from '@/api/client';
+import {
+  type DetailsSection,
+  type PageId,
+  type PageTarget,
+  parseLocation,
+  pushRoute,
+  resolveTarget,
+} from '@/lib/router';
 import type {
   ClassificationResult,
   CongestionPrediction,
@@ -40,18 +48,29 @@ const SERIES_LIMIT = 600;
 /** How many events the timeline keeps in memory. */
 const EVENT_LIMIT = 400;
 
-export type PageId =
+export type { PageId } from '@/lib/router';
+
+/** Which action is in flight, so only its own button shows progress. */
+export type PendingAction =
+  | 'create'
   | 'start'
-  | 'results'
-  | 'overview'
-  | 'traffic'
-  | 'intelligence'
-  | 'controller'
-  | 'experiments'
-  | 'realdata'
-  | 'performance'
-  | 'safety'
-  | 'settings';
+  | 'replay'
+  | 'pause'
+  | 'resume'
+  | 'stop'
+  | 'reset'
+  | 'intent'
+  | 'correct';
+
+const PREFER_2D_KEY = 'qosense.prefer2D';
+
+function storedPrefer2D(): boolean {
+  try {
+    return window.localStorage.getItem(PREFER_2D_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'closed' | 'error';
 
@@ -100,6 +119,9 @@ interface QoSenseState {
   experiments: ExperimentState[];
   report: ExperimentReport | null;
   busy: boolean;
+  pendingAction: PendingAction | null;
+  /** The recording a Watch button asked for, while it loads. */
+  pendingRecordingId: string | null;
   actionError: string | null;
 
   // Telemetry
@@ -124,6 +146,8 @@ interface QoSenseState {
 
   // Interface preferences
   page: PageId;
+  detailsSection: DetailsSection;
+  settingsOpen: boolean;
   selectedFlowId: string | null;
   selectedDeviceId: string | null;
   prefer2D: boolean;
@@ -132,14 +156,18 @@ interface QoSenseState {
   // Actions
   bootstrap: () => Promise<void>;
   loadRecordings: () => Promise<void>;
-  setPage: (page: PageId) => void;
+  /** Navigate. Pushes a browser history entry, so Back and Forward work. */
+  setPage: (page: PageTarget, section?: DetailsSection) => void;
+  /** Follow the address bar after Back or Forward. */
+  syncFromLocation: () => void;
+  setSettingsOpen: (open: boolean) => void;
   selectFlow: (flowId: string | null) => void;
   selectDevice: (deviceId: string | null) => void;
   setPrefer2D: (value: boolean) => void;
   reportWebglFailure: () => void;
 
   createExperiment: (request: ExperimentCreateRequest) => Promise<ExperimentState | null>;
-  /** Replay a recorded laboratory run and open the overview to watch it. */
+  /** Replay a recorded laboratory run and open the Run page to watch it. */
   playRecording: (input: {
     recordingId: string;
     scenarioId: string;
@@ -230,6 +258,8 @@ function pushCue(cues: SceneCue[], cue: Omit<SceneCue, 'id' | 'at'>): SceneCue[]
   return next.slice(-24);
 }
 
+const initialRoute = typeof window === 'undefined' ? { page: 'start' as const, section: 'traffic' as const } : parseLocation();
+
 export const useQoSenseStore = create<QoSenseState>((set, get) => ({
   connection: 'idle',
   connectionError: null,
@@ -246,6 +276,8 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
   experiments: [],
   report: null,
   busy: false,
+  pendingAction: null,
+  pendingRecordingId: null,
   actionError: null,
 
   snapshot: null,
@@ -265,10 +297,12 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
   events: [],
   cues: [],
 
-  page: 'start',
+  page: initialRoute.page,
+  detailsSection: initialRoute.section,
+  settingsOpen: false,
   selectedFlowId: null,
   selectedDeviceId: null,
-  prefer2D: false,
+  prefer2D: storedPrefer2D(),
   webglFailed: false,
 
   // ---------------------------------------------------------------- setup
@@ -309,10 +343,30 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     }
   },
 
-  setPage: (page) => set({ page }),
+  setPage: (target, section) => {
+    const route = resolveTarget(target, section ?? get().detailsSection);
+    if (route.openSettings) {
+      set({ settingsOpen: true });
+      return;
+    }
+    pushRoute(route.page, route.section);
+    set({ page: route.page, detailsSection: route.section });
+  },
+  syncFromLocation: () => {
+    const route = parseLocation();
+    set({ page: route.page, detailsSection: route.section });
+  },
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   selectFlow: (selectedFlowId) => set({ selectedFlowId }),
   selectDevice: (selectedDeviceId) => set({ selectedDeviceId }),
-  setPrefer2D: (prefer2D) => set({ prefer2D }),
+  setPrefer2D: (prefer2D) => {
+    try {
+      window.localStorage.setItem(PREFER_2D_KEY, String(prefer2D));
+    } catch {
+      // Private browsing can refuse storage; the choice then lasts for this visit.
+    }
+    set({ prefer2D });
+  },
   // Idempotent: repeated reports must not keep producing store updates.
   reportWebglFailure: () => {
     if (!get().webglFailed) set({ webglFailed: true });
@@ -322,7 +376,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
   // ----------------------------------------------------------- experiment
 
   createExperiment: async (request) => {
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'create', actionError: null });
     try {
       const experiment = await api.createExperiment(request);
       const id = experiment.config.experiment_id;
@@ -358,81 +412,86 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
       set({ actionError: errorMessage(error) });
       return null;
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   playRecording: async ({ recordingId, scenarioId, mode, speed = 2 }) => {
-    const created = await get().createExperiment({
-      scenario_id: scenarioId,
-      mode,
-      data_mode: 'REPLAY',
-      recording_id: recordingId,
-      replay_speed: speed,
-    });
-    if (!created) return;
-    await get().startExperiment();
-    set({ page: 'overview' });
+    // The person asked to watch, so going to the Run page is what they expect.
+    get().setPage('run');
+    set({ pendingRecordingId: recordingId });
+    try {
+      const created = await get().createExperiment({
+        scenario_id: scenarioId,
+        mode,
+        data_mode: 'REPLAY',
+        recording_id: recordingId,
+        replay_speed: speed,
+      });
+      if (created) await get().startExperiment();
+    } finally {
+      set({ pendingRecordingId: null });
+    }
   },
 
   startExperiment: async () => {
     const id = get().experiment?.config.experiment_id;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'start', actionError: null });
     try {
       set({ experiment: await api.startExperiment(id) });
       get().attachTo(id);
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   pauseExperiment: async () => {
     const id = get().experiment?.config.experiment_id;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'pause', actionError: null });
     try {
       set({ experiment: await api.pauseExperiment(id) });
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   resumeExperiment: async () => {
     const id = get().experiment?.config.experiment_id;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'resume', actionError: null });
     try {
       set({ experiment: await api.resumeExperiment(id) });
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   stopExperiment: async () => {
     const id = get().experiment?.config.experiment_id;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'stop', actionError: null });
     try {
       set({ experiment: await api.stopExperiment(id) });
       await get().refreshReport();
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   resetExperiment: async () => {
     const id = get().experiment?.config.experiment_id;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'reset', actionError: null });
     try {
       const experiment = await api.resetExperiment(id);
       const nextId = experiment.config.experiment_id;
@@ -460,7 +519,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
@@ -495,7 +554,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
 
   createIntent: async (input) => {
     const id = get().experiment?.config.experiment_id ?? null;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'intent', actionError: null });
     try {
       await api.createIntent({
         target_type: 'DEVICE',
@@ -509,27 +568,27 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   cancelIntent: async (intentId) => {
     const id = get().experiment?.config.experiment_id ?? null;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'intent', actionError: null });
     try {
       await api.cancelIntent(intentId, id);
       await get().refreshPolicy();
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 
   correctFlow: async (flowId, trafficClass) => {
     const id = get().experiment?.config.experiment_id ?? null;
     if (!id) return;
-    set({ busy: true, actionError: null });
+    set({ busy: true, pendingAction: 'correct', actionError: null });
     try {
       if (trafficClass === null) {
         await api.cancelCorrection(id, flowId);
@@ -541,7 +600,7 @@ export const useQoSenseStore = create<QoSenseState>((set, get) => ({
     } catch (error) {
       set({ actionError: errorMessage(error) });
     } finally {
-      set({ busy: false });
+      set({ busy: false, pendingAction: null });
     }
   },
 

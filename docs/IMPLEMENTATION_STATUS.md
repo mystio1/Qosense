@@ -74,11 +74,11 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 | FastAPI REST contract | TESTED | `tests/test_api.py` (30 tests) | — |
 | WebSocket event stream | TESTED | `TestWebSocket`, verified against a live server | Bounded queues, drop-oldest, sequence numbers |
 | Experiment lifecycle | TESTED | `tests/test_experiment_lifecycle.py` (32 tests) | — |
-| Deep Teal and Bronze dashboard | TESTED | `frontend/src/test/` (37 tests) | — |
+| Dashboard, in the approved visual direction | TESTED | `frontend/src/test/` (113 tests), including `design.test.tsx` | Direction changed on 10 December 2026; see the entry below |
 | Three-dimensional topology | IMPLEMENTED_SIMULATION | `frontend/src/scene/` | Event-driven; instanced particles; fixed camera with limited orbit |
 | Two-dimensional fallback | TESTED | `test/qosense.test.tsx` | Used when WebGL is unavailable or the renderer fails |
 | Reduced motion and hidden-tab pause | IMPLEMENTED_SIMULATION | `scene/useSceneMotion.ts` | Does not affect measurement |
-| Eight pages | TESTED | `test/app.test.tsx` walks all of them | — |
+| Five routed pages | TESTED | `test/app.test.tsx` walks all of them and the back button | Deep links and reload work; see the entry below |
 | Experiment report and export | IMPLEMENTED_SIMULATION | Experiments page | Medians and interquartile ranges from one run; repeated-run aggregation is Phase 6 |
 
 ### Data-mode honesty
@@ -567,6 +567,98 @@ Two candidate changes were measured LIVE on the full batch (240 main runs, 72 re
 - **Model 1 version 2.** Retrained on simulated households plus 13,324 windows of real recorded traffic (Encrypted VPN dataset; `backend/ml/real_dataset.py`, `python -m ml.train_model1 --real-dataset ...`). On held-out real recordings it raised accuracy from 29.9% to 43.2%, but it was less accurate than version 1 on the laboratory scenarios, so version 1 stays.
 - **Arrived-rate floor in the capacity estimator.** The download estimate was not allowed below the rate arriving across the link. It reduced the capacity error on the slow Indian link but did not fix that link, and it slowed recovery after the speed drop, so it was removed.
 - Kept for the record: artifacts, report, code and tests in `archive_v2_shelved/`; raw LIVE results in `backend/evaluation/results/archive_model1_v2_shelved/`. Packet-header round 2 (`header_second_opinion_v2.json`) used version 2 as its base.
+
+## Interface redesign and real routing, 10 December 2026 · TESTED
+
+The dashboard was rebuilt around a new approved visual direction and three
+workflow changes. No backend, machine-learning or laboratory code changed, and
+no measured value, label or honesty rule changed: every published number still
+comes from the same server responses as before.
+
+- **New visual direction**, recorded in `docs/design/DESIGN_REFERENCE.md` and
+  specified in `docs/UI_SPEC.md` section 1. It replaces Deep Teal & Bronze,
+  because the dark operations-centre look read as a generic
+  artificial-intelligence dashboard and carried dense tables less legibly.
+  `CLAUDE.md` and the original build-pack documents still name the old
+  direction; they record the brief as it was given.
+- **One colour table.** `frontend/src/theme/palette.ts` is the only place a
+  colour is defined; `theme/tokens.css` mirrors it for the stylesheet. No
+  component file and no stylesheet rule contains a hexadecimal colour, and a
+  test fails if one appears.
+- **Real routes.** `frontend/src/lib/router.ts` adds history-application
+  routing with no new dependency: `/`, `/run`, `/results?scenario=…` and
+  `/details?section=…`. The back button, a reload and a shared link all work.
+  Both hosting paths already rewrite unknown paths to `index.html`.
+- **Five pages instead of nine**, with every panel on exactly one page. The
+  sidebar became a top bar; the six-tile metric strip became a run bar that
+  appears only while a run exists; errors became one toast region; settings
+  became a drawer.
+- **Home hero chart.** `backend/evaluation/export_hero_series.py` exports 238
+  points from two curated recordings in `backend/replays/` to
+  `frontend/src/data/hero_series.json`. The figure names its source
+  recordings; nothing on it is invented.
+- **Accessibility.** Every colour used as text passes WCAG AA on both white
+  and the cream canvas, asserted by test; tabs answer the arrow, Home and End
+  keys; a disabled button states its reason in visible text linked by
+  `aria-describedby`; `prefers-reduced-motion` stops all non-essential motion.
+- **Dependencies added**, pinned: `lucide-react` 1.89.0 (ISC) for icons and
+  `@fontsource-variable/inter` 5.3.1 (OFL-1.1) for the self-hosted Inter
+  typeface. Both are listed in `THIRD_PARTY_NOTICES.md`. No font request goes
+  to a third-party service.
+- **Tests:** 113 frontend tests pass (was 81), including a new
+  `design.test.tsx` that checks palette-and-token parity, contrast, the two
+  keyboard-driven controls, and that the removed visual tells — glyph icons,
+  middle-dot meta strings, gradients, shadows, capitalised labels and inline
+  colours — stay removed. `tsc --noEmit`, `eslint --max-warnings 0` and
+  `vite build` are all clean. Backend tests were not re-run, because no
+  backend file changed.
+
+**Not done:** responsive layout was checked by hand rather than by an
+automated viewport test, and no screenshot test guards the layout.
+
+## Landing page, dark theme and guided tours, 10 December 2026 · TESTED
+
+Three additions to the interface, on top of the redesign above. Again no
+backend, machine-learning or laboratory code changed, and no measured value or
+honesty rule changed.
+
+- **Landing page** (`frontend/src/pages/Landing.tsx`, replacing `Welcome.tsx`).
+  A full-length page in seven bands: the hero and its recorded chart, the four
+  recorded moments of the two-minute run, the measured results, the seven
+  pipeline steps, **what QoSense does not do**, four real questions, and the
+  ways into the application. Every figure is read from
+  `GET /api/v1/results/live` or from the bundled recordings; a section whose
+  numbers are not published does not render, so no placeholder figure can
+  appear.
+- **Dark theme.** Both themes live in `frontend/src/theme/palette.ts` and are
+  mirrored by a `[data-theme='dark']` block in `tokens.css`. The theme starts
+  from the operating system's `prefers-color-scheme`, a toggle in the top bar
+  overrides it, and the settings drawer offers System, Light and Dark. A
+  script in `index.html` sets the theme before the first paint, so there is no
+  flash of the wrong theme. The charts and the three-dimensional scene read
+  live views of the palette rather than copies, so they repaint with the rest
+  of the page. Every colour in the dark theme meets the same contrast bars as
+  the light one, asserted by test.
+- **Guided tours** (`frontend/src/lib/tours.ts`,
+  `components/GuidedTour.tsx`). One short tour per page — landing 5 steps, Run
+  7, Real data 3, Results 6, Under the hood 3 — pointing at the real controls
+  through
+  `data-tour` anchors. Each opens once per reader, is remembered per version in
+  `localStorage`, and is replayed from the question mark in the top bar. A step
+  whose element is not on the page is skipped, so a tour never points at
+  nothing. Escape, Skip, the close button and the arrow keys all work.
+- **Tests:** 159 frontend tests pass (was 113), with new `theme.test.tsx` (8)
+  and `tour.test.tsx` (10), and `design.test.tsx` now checking parity and
+  contrast for **both** themes. `tsc --noEmit`, `eslint --max-warnings 0` and
+  `vite build` are clean, and the 544 backend tests still pass.
+- **Rebased onto the Real data run page** (commit `460bd04`). That page, the
+  Run page's "Network link" control and their tests were brought into the new
+  interface: the page gained a real address (`/real-data`), a place in the top
+  bar and its own guide, and its text glyph and middle-dot meta strings were
+  replaced, which is what the design guard is there to catch.
+
+**Not done:** the landing page and both themes were reviewed by eye, not by an
+automated visual or viewport test.
 
 ## Known limitations and risks
 

@@ -1,9 +1,8 @@
 /**
- * Semantic colours.
+ * Semantic colours, all taken from `theme/palette.ts`.
  *
- * Traffic class colours are fixed by `docs/UI_SPEC.md` and mean the same thing
- * on every page and in the three-dimensional scene. Bronze is the brand accent
- * and is never substituted for a class colour.
+ * Traffic class colours mean the same thing on every page and in the
+ * three-dimensional scene. The accent is never substituted for a class colour.
  */
 
 import type {
@@ -14,15 +13,16 @@ import type {
   ModelState,
   TrafficClass,
 } from '@/api/types';
+import { fromPalette } from '@/theme/palette';
 
-export const CLASS_COLOR: Record<TrafficClass, string> = {
-  INTERACTIVE: '#49c6d1',
-  GAMING_LIKE: '#a58acb',
-  STREAMING_LIKE: '#e59a4d',
-  BULK: '#669fc2',
-  WEB_VOICE: '#58b99d',
-  UNKNOWN: '#748682',
-};
+export const CLASS_COLOR: Record<TrafficClass, string> = fromPalette({
+  INTERACTIVE: 'classInteractive',
+  GAMING_LIKE: 'classGaming',
+  STREAMING_LIKE: 'classStreaming',
+  BULK: 'classBulk',
+  WEB_VOICE: 'classWebVoice',
+  UNKNOWN: 'classUnknown',
+});
 
 export const CLASS_LABEL: Record<TrafficClass, string> = {
   INTERACTIVE: 'Interactive',
@@ -42,18 +42,21 @@ export const CLASS_ORDER: TrafficClass[] = [
   'UNKNOWN',
 ];
 
-export const THEME = {
-  bronze: '#c69a5b',
-  champagne: '#e7ece7',
-  success: '#58b99d',
-  warning: '#e59a4d',
-  critical: '#d65c54',
-  info: '#49c6d1',
-  muted: '#9faeaa',
-  faint: '#748682',
-  grid: '#274340',
-  surface: '#102827',
-} as const;
+/** Named roles for charts and the scene, following whichever theme is showing. */
+export const THEME = fromPalette({
+  ink: 'ink',
+  accent: 'accent',
+  success: 'success',
+  warning: 'warning',
+  critical: 'critical',
+  info: 'info',
+  muted: 'inkMuted',
+  faint: 'inkTertiary',
+  grid: 'hairlineSoft',
+  hairline: 'hairline',
+  surface: 'surface',
+  canvas: 'canvas',
+});
 
 export function congestionColor(state: CongestionState): string {
   switch (state) {

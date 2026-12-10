@@ -1,27 +1,25 @@
-/** Root component: bootstraps state and renders the active page. */
+/** Root component: bootstraps state, follows the address bar and renders the page. */
 
 import { useEffect } from 'react';
 
 import { AppShell } from '@/components/AppShell';
-import { Notice } from '@/components/primitives';
-import { NetworkOverview } from '@/pages/NetworkOverview';
-import { RealDataRun } from '@/pages/RealDataRun';
+import { Button } from '@/components/primitives';
+import { Details } from '@/pages/Details';
 import { Results } from '@/pages/Results';
-import { Welcome } from '@/pages/Welcome';
-import {
-  AIIntelligence,
-  Experiments,
-  LiveTraffic,
-  Performance,
-  QoSController,
-  SafetyLogs,
-  SettingsPage,
-} from '@/pages/pages';
+import { Run } from '@/pages/Run';
+import { Landing } from '@/pages/Landing';
+import { RealDataRun } from '@/pages/RealDataRun';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
+import { useSystemThemeWatcher } from '@/theme/useTheme';
 
 export default function App() {
   const bootstrap = useQoSenseStore((s) => s.bootstrap);
   const disconnect = useQoSenseStore((s) => s.disconnect);
+  const syncFromLocation = useQoSenseStore((s) => s.syncFromLocation);
+
+  // Follow the operating system's light or dark setting, until the reader
+  // chooses one of their own.
+  useSystemThemeWatcher();
   const bootstrapped = useQoSenseStore((s) => s.bootstrapped);
   const bootstrapError = useQoSenseStore((s) => s.bootstrapError);
   const page = useQoSenseStore((s) => s.page);
@@ -31,37 +29,51 @@ export default function App() {
     return () => disconnect();
   }, [bootstrap, disconnect]);
 
+  // Back and Forward change the address bar; the page follows it.
+  useEffect(() => {
+    syncFromLocation();
+    window.addEventListener('popstate', syncFromLocation);
+    return () => window.removeEventListener('popstate', syncFromLocation);
+  }, [syncFromLocation]);
+
   if (!bootstrapped) {
     return (
       <div className="splash" role="status">
-        <span className="sidebar__mark splash__mark" aria-hidden="true">
-          Qo
-        </span>
         <span className="splash__title">QoSense</span>
-        <span className="splash__note">Connecting to the QoSense API…</span>
+        <span className="splash__note">Connecting to the QoSense server…</span>
+      </div>
+    );
+  }
+
+  if (bootstrapError) {
+    return (
+      <div className="splash" role="alert">
+        <span className="splash__title">The QoSense server is not answering</span>
+        <p className="splash__note">
+          The dashboard shows no values rather than placeholder ones. Start the server with{' '}
+          <code>npm run dev</code> from the project folder, then try again.
+        </p>
+        <p className="splash__note small">{bootstrapError}</p>
+        <Button
+          variant="primary"
+          onClick={() => {
+            useQoSenseStore.setState({ bootstrapped: false, bootstrapError: null });
+            void bootstrap();
+          }}
+        >
+          Try again
+        </Button>
       </div>
     );
   }
 
   return (
     <AppShell>
-      {bootstrapError && (
-        <Notice tone="critical">
-          {bootstrapError} The dashboard shows no values rather than placeholder ones. Start the
-          backend with <code>uvicorn app.main:app --reload</code> and reload this page.
-        </Notice>
-      )}
-      {page === 'start' && <Welcome />}
-      {page === 'overview' && <NetworkOverview />}
-      {page === 'results' && <Results />}
-      {page === 'traffic' && <LiveTraffic />}
-      {page === 'intelligence' && <AIIntelligence />}
-      {page === 'controller' && <QoSController />}
-      {page === 'experiments' && <Experiments />}
+      {page === 'start' && <Landing />}
+      {page === 'run' && <Run />}
       {page === 'realdata' && <RealDataRun />}
-      {page === 'performance' && <Performance />}
-      {page === 'safety' && <SafetyLogs />}
-      {page === 'settings' && <SettingsPage />}
+      {page === 'results' && <Results />}
+      {page === 'details' && <Details />}
     </AppShell>
   );
 }

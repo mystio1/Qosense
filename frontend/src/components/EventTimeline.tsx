@@ -6,6 +6,7 @@ import type { EventEnvelope, EventType } from '@/api/types';
 import { severityColor } from '@/lib/colors';
 import { clockTime } from '@/lib/format';
 import { EmptyState } from './primitives';
+import { useTheme } from '@/theme/useTheme';
 
 export function EventTimeline({
   events,
@@ -20,6 +21,10 @@ export function EventTimeline({
   autoScroll?: boolean;
   emptyHint?: string;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const filtered = (types ? events.filter((e) => types.includes(e.type)) : events)
     .slice(-limit)
@@ -50,7 +55,7 @@ export function EventTimeline({
           />
           <span className="timeline__text">
             {event.summary || event.type}
-            <span className="faint small"> · {event.type}</span>
+            <span className="timeline__type">{event.type}</span>
           </span>
         </div>
       ))}

@@ -617,8 +617,8 @@ describe('the experiment runner offers only data sources the backend supports', 
   }
 
   function sourceOptions(): string[] {
-    const select = screen.getByLabelText(/Data source/i) as HTMLSelectElement;
-    return Array.from(select.options).map((o) => o.text);
+    const group = screen.getByRole('radiogroup', { name: /Data source/i });
+    return Array.from(group.querySelectorAll('[role="radio"]')).map((o) => o.textContent ?? '');
   }
 
   it('offers neither live nor replay when only simulation is supported', () => {
@@ -631,8 +631,9 @@ describe('the experiment runner offers only data sources the backend supports', 
     withModes(['SIMULATION', 'REPLAY']);
     const user = userEvent.setup();
     render(<ExperimentRunner />);
-    expect(sourceOptions()).toEqual(['Simulation', 'Replay a recorded run']);
-    await user.selectOptions(screen.getByLabelText(/Data source/i), 'REPLAY');
+    expect(sourceOptions()).toEqual(['Simulation', 'Replay']);
+    await user.click(screen.getByRole('radio', { name: 'Replay' }));
+    expect(screen.getByRole('radio', { name: 'Replay' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText(/Disc image during a call/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Start replay/ })).toBeEnabled();
     // The scenario and mode come from the recording, not from these controls.

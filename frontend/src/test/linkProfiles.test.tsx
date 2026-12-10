@@ -81,6 +81,9 @@ function setUp(createExperiment: (r: ExperimentCreateRequest) => Promise<null>) 
     experiment: null,
     busy: false,
     createExperiment: createExperiment as never,
+    // The panel starts the run it just created; the run itself is not under
+    // test here, only the parameters the chosen link produces.
+    startExperiment: (async () => {}) as never,
   });
 }
 
@@ -114,7 +117,7 @@ describe('Network link on the Run page', () => {
     expect(value(/^Download/)).toBe('30.2');
     expect(value(/^Queue/)).toBe('1000');
 
-    await user.click(screen.getByRole('button', { name: /Set up only/ }));
+    await user.click(screen.getByRole('button', { name: 'Start run' }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         scenario_id: 'iso_during_call',

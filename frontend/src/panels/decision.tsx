@@ -32,6 +32,7 @@ import {
 import { CLASS_COLOR, CLASS_LABEL } from '@/lib/colors';
 import { humanise, num } from '@/lib/format';
 import { PROFILE_BLURB, PROFILE_LABEL, profileLabel, readable } from '@/lib/labels';
+import { useTheme } from '@/theme/useTheme';
 
 /** Replace profile codes inside backend prose with their plain names. */
 function withProfileLabels(text: string): string {
@@ -88,7 +89,7 @@ function CandidateRow({
       </span>
       {rejected && (
         <span className="candidate__breakdown" style={{ color: 'var(--critical)' }}>
-          {candidate.hard_constraint_violations.map((v) => readable(v)).join(' · ')}
+          {candidate.hard_constraint_violations.map((v) => readable(v)).join(', ')}
         </span>
       )}
     </div>
@@ -102,6 +103,10 @@ export function PriorityDecisionCentre({
   inputs: PolicyEvaluationInputs | null;
   proposal: PolicyProposal | null;
 }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   return (
     <Panel
       title="Priority decision centre"
@@ -140,7 +145,7 @@ export function PriorityDecisionCentre({
                     <span className="small">
                       {Object.entries(inputs.class_demand_mbps)
                         .map(([cls, mbps]) => `${CLASS_LABEL[cls as TrafficClass] ?? cls} ${mbps.toFixed(1)}`)
-                        .join(' · ') || '—'}
+                        .join(', ') || '—'}
                     </span>,
                   ],
                   [
@@ -180,7 +185,7 @@ export function PriorityDecisionCentre({
           {proposal && (
             <>
               <div className="small faint" style={{ marginTop: 4 }}>
-                Candidates evaluated · weights {proposal.weights_version}
+                Candidates evaluated, with weights {proposal.weights_version}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {proposal.candidates.map((candidate) => (
@@ -199,7 +204,7 @@ export function PriorityDecisionCentre({
                   <span className="legend__item" key={code} title={code}>
                     <span
                       className="legend__swatch"
-                      style={{ background: 'var(--bronze)' }}
+                      style={{ background: 'var(--ink)' }}
                       aria-hidden="true"
                     />
                     {readable(code)}
@@ -314,13 +319,13 @@ export function EnforcementPanel({
             .sort((a, b) => b[1] - a[1])
             .map(([cls, value]) => (
               <div className="rate-row" key={cls}>
-                <span style={{ color: CLASS_COLOR[cls as TrafficClass] ?? 'var(--text)' }}>
+                <span style={{ color: CLASS_COLOR[cls as TrafficClass] ?? 'var(--ink)' }}>
                   {CLASS_LABEL[cls as TrafficClass] ?? cls}
                 </span>
                 <Bar
                   value={value}
                   max={maxRate}
-                  color={CLASS_COLOR[cls as TrafficClass] ?? 'var(--bronze)'}
+                  color={CLASS_COLOR[cls as TrafficClass] ?? 'var(--ink)'}
                 />
                 <span className="mono num">{value.toFixed(1)} Mbps</span>
               </div>
@@ -486,7 +491,7 @@ function BeforeAfterRow({
         style={{
           color:
             improved === null
-              ? 'var(--text-faint)'
+              ? 'var(--ink-muted)'
               : improved
                 ? 'var(--success)'
                 : 'var(--critical)',
@@ -516,14 +521,14 @@ export function IntentPanel({
       {intents.length === 0 ? (
         <div className="faint small">No lease is active.</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap-sm)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
           {intents.map((lease) => (
             <div
               key={lease.intent_id}
               style={{
-                border: '1px solid var(--bronze-dim)',
+                border: '1px solid var(--hairline)',
                 borderRadius: 'var(--radius-sm)',
-                padding: 'var(--gap-sm)',
+                padding: 'var(--space-2)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -531,7 +536,7 @@ export function IntentPanel({
                 <span className="mono">{Math.max(0, Math.round(lease.remaining_seconds))} s left</span>
               </div>
               <div className="small faint">
-                {humanise(lease.intent_type)} · {lease.reason || 'no reason given'}
+                {humanise(lease.intent_type)}: {lease.reason || 'no reason given'}
               </div>
               <button
                 type="button"

@@ -25,8 +25,13 @@ import {
 import { CLASS_COLOR, CLASS_LABEL, THEME, congestionColor, modelStateTone } from '@/lib/colors';
 import { humanise, num } from '@/lib/format';
 import { modelStateLabel, readable } from '@/lib/labels';
+import { useTheme } from '@/theme/useTheme';
 
 export function NetworkHealthPanel({ snapshot }: { snapshot: MetricsSnapshot | null }) {
+  // Charts and the scene paint with colour values rather than CSS custom
+  // properties, so they repaint when the theme changes.
+  useTheme();
+
   const congestion = snapshot?.congestion_state ?? 'UNKNOWN';
   return (
     <Panel
@@ -42,7 +47,7 @@ export function NetworkHealthPanel({ snapshot }: { snapshot: MetricsSnapshot | n
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))',
-          gap: 'var(--gap-sm)',
+          gap: 'var(--space-2)',
         }}
       >
         <Gauge
@@ -198,7 +203,7 @@ export function TrafficClassifierPanel({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 'var(--gap-sm)',
+              gap: 'var(--space-2)',
             }}
           >
             <span className="small faint">Current label for {flow.flow_id}</span>
@@ -246,10 +251,10 @@ export function TrafficClassifierPanel({
                 .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
                 .map(([cls, p]) => (
                   <div className="rate-row" key={cls}>
-                    <span style={{ color: CLASS_COLOR[cls as TrafficClass] ?? 'var(--text)' }}>
+                    <span style={{ color: CLASS_COLOR[cls as TrafficClass] ?? 'var(--ink)' }}>
                       {CLASS_LABEL[cls as TrafficClass] ?? cls}
                     </span>
-                    <Bar value={p ?? 0} max={1} color={CLASS_COLOR[cls as TrafficClass] ?? 'var(--bronze)'} />
+                    <Bar value={p ?? 0} max={1} color={CLASS_COLOR[cls as TrafficClass] ?? 'var(--ink)'} />
                     <span className="mono num">{Math.round((p ?? 0) * 100)}%</span>
                   </div>
                 ))}
@@ -295,14 +300,14 @@ export function CongestionPredictorPanel({
         style={{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
-          gap: 'var(--gap-sm)',
+          gap: 'var(--space-2)',
         }}
       >
         <div
           style={{
-            border: '1px solid var(--border)',
+            border: '1px solid var(--hairline)',
             borderRadius: 'var(--radius-sm)',
-            padding: 'var(--gap-sm)',
+            padding: 'var(--space-2)',
           }}
         >
           <div className="small faint">Measured now</div>
@@ -310,19 +315,19 @@ export function CongestionPredictorPanel({
             {humanise(measuredState)}
           </div>
           <div className="small faint mono">
-            +{num(measured?.added_delay_ms, 1)} ms · {num(measured?.queue_occupancy_percent, 0)}%
-            queue
+            +{num(measured?.added_delay_ms, 1)} ms extra delay, queue{' '}
+            {num(measured?.queue_occupancy_percent, 0)}% full
           </div>
         </div>
         <div
           style={{
-            border: '1px dashed var(--border-strong)',
+            border: '1px dashed var(--ink-subtle)',
             borderRadius: 'var(--radius-sm)',
-            padding: 'var(--gap-sm)',
+            padding: 'var(--space-2)',
           }}
         >
           <div className="small faint">Predicted ahead</div>
-          <div style={{ color: unavailable ? 'var(--text-faint)' : 'var(--warning)', fontWeight: 600 }}>
+          <div style={{ color: unavailable ? 'var(--ink-muted)' : 'var(--warning)', fontWeight: 600 }}>
             {unavailable ? 'Unavailable' : humanise(prediction.risk_band)}
           </div>
           <div className="small faint mono">
