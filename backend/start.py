@@ -1,4 +1,5 @@
 
+import base64
 import logging
 import os
 import time
@@ -38,6 +39,51 @@ def required_env(name: str) -> str:
     return value
 
 
+def load_azure_host_key() -> paramiko.Ed25519Key:
+    """
+    Convert the Azure SSH public host-key line into
+    a Paramiko Ed25519Key object.
+    """
+
+    host_key_line = required_env(
+        "RENDER_SSH_KNOWN_HOSTS"
+    ).strip()
+
+    parts = host_key_line.split()
+
+    if len(parts) < 2:
+        raise RuntimeError(
+            "Invalid RENDER_SSH_KNOWN_HOSTS format."
+        )
+
+    if parts[0] != "ssh-ed25519":
+        raise RuntimeError(
+            "Expected an ssh-ed25519 Azure host key."
+        )
+
+    try:
+        key_data = base64.b64decode(
+            parts[1],
+            validate=True,
+        )
+
+        host_key = paramiko.Ed25519Key(
+            data=key_data
+        )
+
+        logger.info(
+            "Azure SSH host key loaded successfully."
+        )
+
+        return host_key
+
+    except Exception as exc:
+        raise RuntimeError(
+            "Could not parse Azure SSH host key. "
+            "Check RENDER_SSH_KNOWN_HOSTS."
+        ) from exc
+
+
 def wait_for_agent() -> None:
     health_url = (
         f"http://{LOCAL_AGENT_HOST}:{LOCAL_AGENT_PORT}/health"
@@ -61,7 +107,8 @@ def wait_for_agent() -> None:
         time.sleep(1)
 
     raise RuntimeError(
-        "Azure QoSense agent health check failed."
+        "Azure QoSense agent health check failed. "
+        "Check whether the agent is running on Azure."
     )
 
 
@@ -80,11 +127,10 @@ def main() -> None:
             "http://127.0.0.1:8100"
         )
 
-    host_key = required_env(
-        "RENDER_SSH_KNOWN_HOSTS"
-    ).strip()
-
     port = int(required_env("PORT"))
+
+    # Validate and load Azure SSH host key.
+    host_key = load_azure_host_key()
 
     # Read the private key from Render Secret Files.
     if not SECRET_KEY_PATH.is_file():
@@ -132,6 +178,7 @@ def main() -> None:
             "SSH tunnel established successfully."
         )
 
+        # Check whether the Azure agent is reachable.
         wait_for_agent()
 
         logger.info(
