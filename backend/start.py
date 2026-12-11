@@ -41,8 +41,11 @@ def required_env(name: str) -> str:
 
 def load_azure_host_key() -> paramiko.Ed25519Key:
     """
-    Convert the Azure SSH public host-key line into
-    a Paramiko Ed25519Key object.
+    Load the Azure SSH public host key.
+
+    Supports both formats:
+    ssh-ed25519 AAAA... root@qosense
+    [172.128.33.179]:22 ssh-ed25519 AAAA...
     """
 
     host_key_line = required_env(
@@ -51,19 +54,23 @@ def load_azure_host_key() -> paramiko.Ed25519Key:
 
     parts = host_key_line.split()
 
-    if len(parts) < 2:
+    try:
+        key_index = parts.index("ssh-ed25519")
+    except ValueError as exc:
         raise RuntimeError(
-            "Invalid RENDER_SSH_KNOWN_HOSTS format."
-        )
+            "RENDER_SSH_KNOWN_HOSTS does not contain "
+            "an ssh-ed25519 host key. Check the Azure "
+            "/etc/ssh/ssh_host_ed25519_key.pub output."
+        ) from exc
 
-    if parts[0] != "ssh-ed25519":
+    if key_index + 1 >= len(parts):
         raise RuntimeError(
-            "Expected an ssh-ed25519 Azure host key."
+            "Azure SSH host key is incomplete."
         )
 
     try:
         key_data = base64.b64decode(
-            parts[1],
+            parts[key_index + 1],
             validate=True,
         )
 
@@ -129,10 +136,10 @@ def main() -> None:
 
     port = int(required_env("PORT"))
 
-    # Validate and load Azure SSH host key.
+    # Load and validate Azure SSH host key.
     host_key = load_azure_host_key()
 
-    # Read the private key from Render Secret Files.
+    # Check Render Secret File.
     if not SECRET_KEY_PATH.is_file():
         raise RuntimeError(
             "Azure SSH private key not found at "
@@ -178,7 +185,7 @@ def main() -> None:
             "SSH tunnel established successfully."
         )
 
-        # Check whether the Azure agent is reachable.
+        # Verify Azure lab agent connectivity.
         wait_for_agent()
 
         logger.info(
