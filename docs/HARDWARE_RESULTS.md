@@ -55,7 +55,7 @@ Medians over 8 runs:
 |---|---|---|---|
 | Idle | 69.3 ms | — | — |
 | Upload, no shaping | **125.5 ms** | **+56.2 ms** | 14.3 Mbps |
-| Upload, shaped | **68.9 ms** | **−0.4 ms** | 10.7 Mbps |
+| Upload, shaped | **68.9 ms** | **-0.4 ms** | 10.7 Mbps |
 
 Shaping returned the 95th percentile to its idle value while the upload
 continued at about three quarters of its unshaped rate.
@@ -111,7 +111,7 @@ not claim it.
 ## A video call was not disrupted
 
 A second device on a video call, sharing the same connection, was unaffected
-throughout � including the upload runs that added 56 ms to the 95th
+throughout — including the upload runs that added 56 ms to the 95th
 percentile. The call was watched in every phase and never degraded.
 
 That is consistent with the numbers. A loaded 95th percentile of 125 ms is
