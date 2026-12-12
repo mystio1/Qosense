@@ -1,8 +1,36 @@
 # QoSense
 
 An adaptive, intent-aware home Quality of Service (QoS) engine.
-
 **Problem statement:** Case Study 3.
+
+## ▶ Try it now — https://tata-s4.onrender.com
+
+**No installation. Opens on a phone or a laptop.** The dashboard is live; press
+**▶ Start** on *Run a scenario* and watch the controller work. The first load may
+take up to a minute, because the host sleeps when idle.
+
+Prefer to read first? `docs/JUDGES.md` is a five-minute guide.
+
+---
+
+### The problem, measured
+
+A greedy download against an emulated 100 Mbps link with an 18 ms base
+round-trip time. Measured by `ping` and the Linux kernel's own queue counters,
+not estimated:
+
+| | round-trip time | added delay | jitter | queue |
+|---|---|---|---|---|
+| Idle | 18.34 ms | — | — | 0 packets |
+| Download, no QoS | **311.09 ms** | +292.75 ms | 51.95 ms | 302 packets |
+| Download, QoSense | **18.41 ms** | +0.07 ms | 0.25 ms | 10 packets |
+
+That is a call or a game going from unusable to unaffected while a large
+download runs. The queue did not vanish — it moved from the provider's buffer,
+which the gateway cannot touch, into the gateway's own, where it can be kept
+short. Reproduce it with `lab/scripts/demo_before_after.py`.
+
+---
 
 QoSense observes network flow behaviour without reading application content,
 estimates how much of the link is usable, selects a bounded and fair policy,
@@ -13,7 +41,9 @@ If it did not, it puts the previous configuration back.
 two data modes. `SIMULATION` runs a deterministic simulator entirely in
 process. `LIVE` runs the same controller against an isolated Linux testbed of
 network namespaces, applying **real traffic control** and confirming every
-change by reading the kernel's own state back.
+change by reading the kernel's own state back. The live dashboard above is
+backed by that same laboratory, running on an Ubuntu host that builds its
+testbed and starts its agent automatically at boot.
 
 **Model 1 status.** A LightGBM classifier trained on QoSense's own window
 features (simulated households only) runs in Modes 3 and 4, in SIMULATION and
@@ -30,6 +60,22 @@ laboratory comparison, Mode 4 (Models 1 + 2) did not beat Mode 3 on the
 worst-moment delay of calls and games, so by the rule agreed beforehand
 QoSense ships Mode 3. Mode 4 stays selectable and replayable, labelled with
 that verdict.
+
+### Where the evidence is
+
+Every number above is generated from the repository, not typed into it.
+
+| | |
+|---|---|
+| Measured results, all modes | `docs/RESULTS.md` |
+| What each claim does **not** cover | [Honest status](#honest-status) |
+| Model 1 and Model 2 reports | `docs/MODEL_1_REPORT.md`, `docs/MODEL_2_REPORT.md` |
+| Reproduce the headline result | `lab/scripts/demo_before_after.py` |
+| Real public datasets replayed | **Real data** page in the dashboard |
+
+Two of the four laboratory tests replay published datasets rather than invented
+traffic: a 4G LTE trace and an encrypted application-traffic capture, both
+CC BY 4.0 and cited on that page.
 
 ---
 
