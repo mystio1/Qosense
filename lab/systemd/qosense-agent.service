@@ -1,0 +1,26 @@
+[Unit]
+Description=QoSense laboratory agent (privileged, loopback only)
+Documentation=https://github.com/mystio1/wifi-wala
+# The agent drives namespaces the reset script creates, so it must not start
+# until the testbed has been built successfully.
+Requires=qosense-lab.service
+After=qosense-lab.service
+
+[Service]
+Type=exec
+User=root
+WorkingDirectory=/home/azureuser/qosense-lab
+# The token lives in a root-owned file with restricted permissions, never in
+# the repository and never on a command line where "ps" would show it.
+EnvironmentFile=/etc/qosense/agent.env
+# Stated explicitly rather than left to the script's default: the agent must
+# never be reachable from outside this host.
+Environment=QOSENSE_LAB_AGENT_HOST=127.0.0.1
+Environment=QOSENSE_LAB_AGENT_PORT=8100
+# run-agent.sh uses the virtual environment, which has uvicorn and FastAPI.
+ExecStart=/usr/bin/env bash scripts/run-agent.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

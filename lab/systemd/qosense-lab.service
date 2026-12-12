@@ -1,0 +1,22 @@
+[Unit]
+Description=QoSense laboratory testbed (network namespaces and emulated link)
+Documentation=https://github.com/mystio1/wifi-wala
+# The reset script creates veth pairs and routes, so the host's own networking
+# must be configured before it runs.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Hold the unit "active" after the script exits, so the agent unit can depend
+# on it and so "systemctl status" reflects whether the testbed was built.
+RemainAfterExit=yes
+User=root
+WorkingDirectory=/home/azureuser/qosense-lab
+# lab-reset.sh deliberately uses the system interpreter: the modules it imports
+# are standard library only, and the virtual environment is not needed here.
+ExecStart=/usr/bin/env bash scripts/lab-reset.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
