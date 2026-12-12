@@ -639,6 +639,12 @@ export interface LiveResults {
     repeats_per_cell: number | null;
     scenarios: LiveResults['scenarios'];
   } | null;
+  /**
+   * True when these numbers came from the copy bundled with the site rather
+   * than from a running server. The published values are identical; only the
+   * replay recordings are missing, because a replay needs the server.
+   */
+  offline_snapshot?: boolean;
 }
 
 /** The same mode and seed measured twice: the testbed's own noise. */

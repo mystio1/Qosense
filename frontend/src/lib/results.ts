@@ -10,19 +10,38 @@ import { useEffect, useState } from 'react';
 
 import { api } from '@/api/client';
 import type { ExperimentMode, LiveResultCell, LiveResults, RepeatedStat } from '@/api/types';
+import snapshot from '@/data/results_snapshot.json';
+
+/**
+ * The published comparison, bundled with the site.
+ *
+ * `backend/evaluation/export_results_snapshot.py` captures the same endpoint's
+ * own response, so these are the published medians themselves rather than a
+ * second copy maintained by hand. It is used only when the server cannot be
+ * reached at all; a server that answers is always believed over this file.
+ */
+export const OFFLINE_SNAPSHOT = snapshot as unknown as LiveResults;
 
 let cached: Promise<LiveResults> | null = null;
 
 function load(): Promise<LiveResults> {
-  cached ??= api.liveResults().catch((error: unknown) => {
+  cached ??= api.liveResults().catch(() => {
+    // The server is not there. Fall back to the published copy that shipped
+    // with this page, and say so wherever its numbers are shown.
     cached = null;
-    return {
-      available: false,
-      reason: error instanceof Error ? error.message : 'The results could not be loaded.',
-    };
+    return OFFLINE_SNAPSHOT;
   });
   return cached;
 }
+
+/** True when the numbers on screen came from the bundled copy, not a server. */
+export function isOfflineSnapshot(results: LiveResults | null): boolean {
+  return results?.offline_snapshot === true;
+}
+
+/** The one sentence that must appear wherever bundled numbers are shown. */
+export const OFFLINE_SNAPSHOT_NOTE =
+  'Offline snapshot: these are the published laboratory medians bundled with this site.';
 
 /** Forget the fetched results (tests, or after new results are published). */
 export function resetLiveResults(): void {

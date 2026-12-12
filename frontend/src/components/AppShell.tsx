@@ -76,34 +76,6 @@ export function useNavigate() {
   };
 }
 
-function ConnectionStatus() {
-  const bootstrapError = useQoSenseStore((s) => s.bootstrapError);
-  const connection = useQoSenseStore((s) => s.connection);
-  const experiment = useQoSenseStore((s) => s.experiment);
-
-  let state: 'ok' | 'warn' | 'down' = 'ok';
-  let text = 'Server connected';
-  if (bootstrapError) {
-    state = 'down';
-    text = 'Server unreachable';
-  } else if (experiment && connection === 'connecting') {
-    state = 'warn';
-    text = 'Connecting to run';
-  } else if (experiment && (connection === 'closed' || connection === 'error')) {
-    state = 'down';
-    text = 'Reconnecting to run';
-  } else if (experiment && connection === 'open') {
-    text = 'Receiving run updates';
-  }
-
-  return (
-    <span className={`connection connection--${state}`} role="status">
-      <span className="connection__dot" aria-hidden="true" />
-      <span className="connection__text">{text}</span>
-    </span>
-  );
-}
-
 function TopBar() {
   const page = useQoSenseStore((s) => s.page);
   const setSettingsOpen = useQoSenseStore((s) => s.setSettingsOpen);
@@ -122,6 +94,11 @@ function TopBar() {
           aria-label="QoSense home"
           onClick={(event) => navigate(event, 'start')}
         >
+          <span className="wordmark__mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
           QoSense
         </a>
         <nav
@@ -142,7 +119,6 @@ function TopBar() {
           ))}
         </nav>
         <div className="topbar__actions">
-          <ConnectionStatus />
           <GuideButton />
           <ThemeToggle />
           <button
@@ -309,7 +285,7 @@ export function Toasts() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, offline = false }: { children: ReactNode; offline?: boolean }) {
   const page = useQoSenseStore((s) => s.page);
   const section = useQoSenseStore((s) => s.detailsSection);
 
@@ -321,7 +297,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <TopBar />
-      <RunBar />
+      {offline ? (
+        <p className="offline-bar" role="status">
+          The QoSense server is not answering. You are reading the published results bundled with
+          this site; a run needs the server.
+        </p>
+      ) : (
+        <RunBar />
+      )}
       <main className="page" id="main">
         {children}
       </main>

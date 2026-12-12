@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '@/App';
+import { resetLiveResults } from '@/lib/results';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
 import * as fx from './fixtures';
 
@@ -160,6 +161,7 @@ describe('application shell', () => {
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => stubFetch(String(input))));
     vi.stubGlobal('WebSocket', StubSocket as unknown as typeof WebSocket);
     StubSocket.instances = [];
+    resetLiveResults();
     window.history.replaceState(null, '', '/run');
     useQoSenseStore.setState({
       bootstrapped: false,
@@ -290,14 +292,46 @@ describe('application shell', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('reports a backend it cannot reach instead of showing placeholder data', async () => {
+  it('offers a preview of the pages that need a server, not a dead end', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.reject(new Error('connection refused'))),
     );
+    // The test's beforeEach opens /run, which cannot work without a server.
     render(<App />);
-    await waitFor(() =>
-      expect(screen.getByText(/Cannot reach the QoSense API/)).toBeInTheDocument(),
+    expect(await screen.findByText(/The QoSense server is not answering/)).toBeInTheDocument();
+    expect(screen.getByText('Offline preview')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Run', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What you would do here' })).toBeInTheDocument();
+    for (const name of ['See the published results', 'Back to Home', 'Try the server again']) {
+      expect(screen.getByRole(name === 'Try the server again' ? 'button' : 'link', { name })).toBeInTheDocument();
+    }
+    // Nothing on the page may read as a live measurement.
+    expect(screen.queryByRole('region', { name: 'Current run' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start run' })).not.toBeInTheDocument();
+  });
+
+  it('still shows the published medians on Home, named as the bundled copy', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new Error('connection refused'))),
     );
+    window.history.replaceState(null, '', '/');
+    render(<App />);
+    // 282.2 ms is the published median in src/data/results_snapshot.json. It
+    // appears twice on purpose: in the opening claim and in the results row.
+    expect(await screen.findAllByText(/282.2 ms/)).toHaveLength(2);
+    expect(
+      screen.getAllByText(/Offline snapshot: these are the published laboratory medians/).length,
+    ).toBeGreaterThan(0);
+    // A step-by-step replay needs the server. Rather than offering a button
+    // that cannot work, the same button redraws the recorded run on this page.
+    const user = userEvent.setup();
+    const watch = screen.getByRole('button', { name: /Watch QoSense fix it/ });
+    expect(watch).toBeEnabled();
+    await user.click(watch);
+    expect(
+      screen.getByRole('img', { name: /extra delay is a median of/ }),
+    ).toBeInTheDocument();
   });
 });

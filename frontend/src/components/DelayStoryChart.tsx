@@ -6,6 +6,9 @@
  * Every point is a recorded measurement from `src/data/hero_series.json`,
  * exported from the curated recordings by
  * `backend/evaluation/export_hero_series.py`. Nothing is smoothed or invented.
+ *
+ * The drawing replays when the component is remounted with a new key, which
+ * is what the "Replay the drawing" control on the Home page does.
  */
 
 import { useMemo } from 'react';
@@ -92,16 +95,16 @@ export function DelayStoryChart() {
       : 'Extra delay on the video call, without and with QoSense.';
 
   return (
-    <figure className={`hero-chart${animate ? ' hero-chart--animate' : ''}`} style={{ margin: 0 }}>
+    <figure className={`hero-chart${animate ? ' hero-chart--animate' : ''}`}>
       <div className="hero-chart__head">
         <span className="hero-chart__title">Extra delay on the video call</span>
         <span className="hero-chart__key" aria-hidden="true">
           <span>
-            <span className="hero-chart__swatch" style={{ background: 'var(--ink)' }} />
+            <span className="hero-chart__swatch hero-chart__swatch--without" />
             Without QoSense
           </span>
           <span>
-            <span className="hero-chart__swatch" style={{ background: 'var(--accent)' }} />
+            <span className="hero-chart__swatch hero-chart__swatch--with" />
             With QoSense
           </span>
         </span>

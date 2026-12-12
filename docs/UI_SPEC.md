@@ -124,10 +124,18 @@ decorative, and no icon is a text glyph — a test fails if a character such as
 
 ### Motion
 
-Nothing animates on page load except the Home hero chart drawing its two
-measured lines once. Everything else moves only in answer to a person's action
-or a real backend event. `prefers-reduced-motion` stops the hero drawing, the
-scene camera and the packet animation.
+Inside the application, nothing animates on page load except the Home hero
+chart drawing its two measured lines once; everything else moves only in
+answer to a person's action or a real backend event.
+
+The landing page is the one place that also moves on its own: the hero's
+opening sequence (the headline lines rising once, the measuring grid drifting,
+the floating cards settling), the band fade-up described under "Landing", the
+evidence marquee, the queue illustration and the seven-step pipeline light.
+All of them stop under `prefers-reduced-motion`, which also stops the hero
+drawing, the scene camera and the packet animation, and each one has a final
+resting state rather than a blank space; the reduced-motion rule zeroes
+animation delays as well as durations, so nothing waits to appear.
 
 ## 2. Shell
 
@@ -195,39 +203,78 @@ three pages, it now lives in the one place it belongs.
 
 ### Landing
 
-A full-length page, in bands separated by a hairline rather than a grid of
-cards. It must stand on its own with nobody there to explain it, and it must
-not claim anything the laboratory has not measured: a section whose numbers
-are not published simply does not render, and there are no placeholder figures
-anywhere on it.
+A full-length page, in bands with generous space between them rather than a
+grid of cards. It must stand on its own with nobody there to explain it, and
+it must not claim anything the laboratory has not measured: a section whose
+numbers are not published simply does not render, and there are no placeholder
+figures anywhere on it. The one drawing that is not measured — the queue
+illustration — says so in a line beneath itself.
 
-1. **Hero.** One large sentence naming the problem, one explanatory paragraph,
-   the measured before-and-after in a single line of prose, and two buttons:
-   "Watch QoSense fix it" (accent) and "See the problem first". Beside them,
-   the memorable element of the whole interface: a chart of the extra delay a
+1. **Hero**, full-bleed on the reader's own canvas, over a faint measuring
+   grid drawn with hairlines. It carries a capitalised masthead line, split by
+   a hairline, that names the project and the number of published runs; the
+   headline in three lines that rise into place, two of them muted and the
+   middle one in full ink; a serif sentence explaining the product in plain
+   words; the measured before-and-after in one line of prose; and two buttons,
+   "Watch QoSense fix it" and "See the problem first". On a wide screen, four
+   cards float at the edges and follow the pointer: two carry a recorded
+   figure and a sparkline of the run it came from, the other two name the
+   traffic classes and the checks every change passes. The capitalised
+   masthead is the only capitalised label on the site, by the client's
+   request; `design.test.tsx` allows that one selector and no other.
+2. **Two recordings of the same test.** The memorable element of the whole
+   interface, framed as a small window: an SVG chart of the extra delay a
    video call suffered over a real 120-second laboratory run, without QoSense
-   against with QoSense, marked where the download starts. Its values come
-   from two curated recordings in `backend/replays/`, exported to
+   against with QoSense, marked where the download starts, with a "Replay the
+   drawing" control in the frame's own bar that re-animates both lines. Its
+   values come from two curated recordings in `backend/replays/`, exported to
    `frontend/src/data/hero_series.json` by
    `backend/evaluation/export_hero_series.py`, and the figure names its source
-   recordings.
-2. **What happens in those two minutes.** Four moments of the recorded run,
-   with their times and their measured values read from the same recordings.
-   This is a real sequence, which is why it is the one numbered list on the
-   page.
+   recordings. With no server, the two hero buttons replay this chart instead
+   of a step-by-step run, which is the one thing a replay needs the server for.
 3. **Measured, not asserted.** Call delay, jitter and classification accuracy
-   as before-and-after pairs from `GET /api/v1/results/live`, the cost of the
-   trade in one line, a link to every value, and a "How this was measured"
-   disclosure holding the method and what the figures do not claim.
-4. **What happens on every decision.** The seven pipeline steps, defined once
-   in `frontend/src/lib/pipeline.ts` and shared with the live decision list.
-5. **What QoSense does not do.** Four plain blocks: it does not read traffic,
+   as before-and-after pairs from `GET /api/v1/results/live`, each counting up
+   once as it is reached, the cost of the trade stated plainly in one
+   paragraph, a link to every value, and a "How this was measured" disclosure
+   holding the method and what the figures do not claim.
+4. **The evidence line.** A slow full-width marquee of what the claim rests
+   on: the Linux tools, the models, the CAKE and FQ-CoDel baselines, the two
+   standards, the public datasets, the safety guard and the read-back. It
+   pauses on hover, stops under reduced motion, and is repeated as a plain
+   list for screen readers.
+5. **What happens in those two minutes.** Two animated lanes showing the
+   call's packet stuck behind a download in one queue and served immediately
+   in its own — labelled on the page as an illustration, not measured data —
+   followed by four moments on a timeline, each with the figure read from the
+   recordings themselves.
+6. **What happens on every decision.** The seven pipeline steps from
+   `lib/pipeline.ts` as one numbered row, lit in turn. This is a real
+   sequence, which is why it is numbered.
+7. **Check it yourself in five minutes.** Four cards, one per minute of the
+   five, into Home, Run, Results and Under the hood, with what each one shows.
+8. **What QoSense does not do.** Four plain blocks: it does not read traffic,
    it does not measure any real provider, it does not let a browser touch the
    network, and it does not keep a model that failed its own test. This
    section is not optional and is not styled as a footnote.
-6. **Questions worth asking.** Four disclosures answering the questions a
+9. **Questions worth asking.** Four disclosures answering the questions a
    sceptical reader actually has, including the CAKE comparison.
-7. **Check it yourself.** Links into Run, Results and Under the hood.
+10. **Your turn.** One inverted band — the only one on the site — with the
+    three routes a reader can take next.
+
+Bands two and after arrive as the reader reaches them: a 700 ms fade-up, with
+a short stagger where a band is a list. The rule that governs it is in
+`frontend/src/lib/motion.ts`: a section is shown as soon as it is seen, and
+**it is never left waiting on an observer that does not work**. With no
+`IntersectionObserver` every band starts in its finished state; if an observer
+is created but has said nothing within 2.5 seconds, the page gives up and
+shows every band at once, including the ones that mount later. A page with
+scripting disabled, or captured whole in a screenshot, therefore shows all of
+its content.
+
+The home page's own stylesheet is `frontend/src/theme/landing.css`, loaded
+after `global.css`. It is held to the same guards as the rest: tokens only, no
+hex, no shadow and no colour wash — a gradient is allowed there only to draw
+the hairline grid or to fade the edge of the marquee as a mask.
 
 ### Run
 
@@ -287,6 +334,24 @@ difference and a fuller explanation in the settings drawer. A value that has
 not been measured reads as an em dash or as "not measured yet" — never as a
 zero. A simulated or replayed policy change is never described as a change
 installed on Linux.
+
+### When there is no server
+
+The dashboard is honest about a missing backend rather than empty. Home and
+Results keep working from `frontend/src/data/results_snapshot.json`, which
+`backend/evaluation/export_results_snapshot.py` captures verbatim from
+`GET /api/v1/results/live`; it is used only when the server cannot be reached
+at all, and a server that answers is always believed over it. Wherever those
+numbers appear, so does one sentence: "Offline snapshot: these are the
+published laboratory medians bundled with this site." The snapshot carries no
+replay recording ids, because a replay needs the server, so the replay buttons
+disable themselves and say why.
+
+Run, Real data and Under the hood cannot show anything honest without a
+controller, so each shows an offline preview instead of an error: what the
+page does when it is connected, three things the reader would do on it, the
+recorded delay chart, and buttons for "See the published results", "Back to
+Home" and "Try the server again", with a line on how to start the server.
 
 ## 4. Event-driven 3D animation rules
 
@@ -396,6 +461,10 @@ Current structure, under `frontend/src`:
   addresses and query-parameter state. No routing dependency is used.
 - `lib/palette`-adjacent helpers: `lib/colors.ts`, `lib/modes.ts`,
   `lib/labels.ts`, `lib/results.ts`, `lib/pipeline.ts`.
+- `lib/motion.ts` with `components/Motion.tsx` — reveal-on-scroll, the
+  count-up and the pointer parallax, each with the fallback that keeps content
+  visible. `pages/home/` holds the two illustrations the landing hero and its
+  story band are built from.
 - `pages/Landing.tsx`, `pages/Run.tsx`, `pages/RealDataRun.tsx`,
   `pages/Results.tsx`, `pages/Details.tsx`, `pages/RealWorld.tsx`.
 - `panels/` — the engineering panels used by Under the hood.

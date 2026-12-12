@@ -8,47 +8,61 @@
  * rendered at all — there are no placeholder figures anywhere on this page.
  */
 
-import { Play } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { ArrowRight, Check, ChartColumn, FlaskConical, Microscope, Play, RotateCcw } from 'lucide-react';
+import { type CSSProperties, type MouseEvent, type ReactNode, useCallback, useRef, useState } from 'react';
 
 import type { ExperimentMode } from '@/api/types';
 import { DelayStoryChart } from '@/components/DelayStoryChart';
+import { CountText, Reveal } from '@/components/Motion';
+import { SnapshotNote } from '@/components/Offline';
 import { Button } from '@/components/primitives';
 import hero from '@/data/hero_series.json';
 import { modeInfo } from '@/lib/modes';
+import { useInView, usePointerParallax } from '@/lib/motion';
 import { PIPELINE } from '@/lib/pipeline';
 import { hrefFor, type PageId } from '@/lib/router';
 import {
   DEMO_SCENARIO,
   cell,
   formatStat,
+  isOfflineSnapshot,
   metricInfo,
   stat,
   useLiveResults,
 } from '@/lib/results';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
+import { HeroArt } from './home/HeroArt';
+import { PacketLanes } from './home/PacketLanes';
 
-/** Replays one of the two recorded runs, and says why it cannot when it cannot. */
+/**
+ * Replays one of the two recorded runs, and says why it cannot when it cannot.
+ * With no server, the same button plays the recorded chart on this page.
+ */
 function WatchButton({
   mode,
   children,
   variant,
+  onOffline,
 }: {
   mode: ExperimentMode;
   children: string;
-  variant: 'accent' | 'secondary';
+  variant: 'accent' | 'secondary' | 'primary';
+  onOffline: () => void;
 }) {
   const results = useLiveResults();
   const busy = useQoSenseStore((s) => s.busy);
   const pendingRecording = useQoSenseStore((s) => s.pendingRecordingId);
   const playRecording = useQoSenseStore((s) => s.playRecording);
   const recordingId = cell(results, DEMO_SCENARIO, mode)?.recording_id ?? null;
+  const offline = isOfflineSnapshot(results);
 
   const reason = !results
     ? 'Loading the recorded runs…'
-    : !recordingId
-      ? 'This server has no recording of this run.'
-      : null;
+    : offline
+      ? null
+      : !recordingId
+        ? 'This server has no recording of this run.'
+        : null;
 
   return (
     <Button
@@ -59,10 +73,11 @@ function WatchButton({
       pending={recordingId !== null && pendingRecording === recordingId}
       pendingLabel="Loading the replay…"
       aria-label={`${children} (${modeInfo(mode)?.label ?? mode})`}
-      onClick={() =>
-        recordingId &&
-        void playRecording({ recordingId, scenarioId: DEMO_SCENARIO, mode, speed: 2 })
-      }
+      onClick={() => {
+        if (offline) onOffline();
+        else if (recordingId)
+          void playRecording({ recordingId, scenarioId: DEMO_SCENARIO, mode, speed: 2 });
+      }}
     >
       {children}
     </Button>
@@ -90,7 +105,7 @@ function Result({
         </span>
         <span className="result__after">
           <span className="sr-only">After: </span>
-          {after}
+          <CountText text={after} />
         </span>
       </span>
       <span className="result__caption">{caption}</span>
@@ -124,15 +139,108 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** One chapter of the page: a numbered eyebrow, a headline and its lead. */
+function Chapter({
+  id,
+  eyebrow,
+  title,
+  lead,
+  children,
+  tour,
+}: {
+  id: string;
+  eyebrow: string;
+  title: string;
+  lead?: ReactNode;
+  children: ReactNode;
+  tour?: string;
+}) {
+  return (
+    <section className="landing-section" aria-labelledby={id} data-tour={tour}>
+      <Reveal className="landing-section__head">
+        <div>
+          <span className="eyebrow">{eyebrow}</span>
+          <h2 className="section-title" id={id}>
+            {title}
+          </h2>
+        </div>
+        {lead && <p className="landing-section__lead">{lead}</p>}
+      </Reveal>
+      {children}
+    </section>
+  );
+}
+
+const JUDGE_PATH: {
+  page: PageId;
+  minutes: string;
+  title: string;
+  text: string;
+  icon: ReactNode;
+}[] = [
+  {
+    page: 'start',
+    minutes: 'Minute 1',
+    title: 'See the problem and the result',
+    text: 'The recorded chart above and the measured numbers below are the whole claim, up front.',
+    icon: <ChartColumn size={20} strokeWidth={1.75} aria-hidden="true" />,
+  },
+  {
+    page: 'run',
+    minutes: 'Minutes 2 and 3',
+    title: 'Watch each decision happen',
+    text: 'Replay a recorded laboratory run and follow detect, classify, decide, check, apply and verify.',
+    icon: <Play size={20} strokeWidth={1.75} aria-hidden="true" />,
+  },
+  {
+    page: 'results',
+    minutes: 'Minute 4',
+    title: 'Check every number',
+    text: 'All modes side by side for three scenarios, with the CAKE baselines and the testbed noise.',
+    icon: <FlaskConical size={20} strokeWidth={1.75} aria-hidden="true" />,
+  },
+  {
+    page: 'details',
+    minutes: 'Minute 5',
+    title: 'Look under the hood',
+    text: 'The models, the controller, the safety guard and the logs, for anyone who wants the detail.',
+    icon: <Microscope size={20} strokeWidth={1.75} aria-hidden="true" />,
+  },
+];
+
+const EVIDENCE = [
+  'Linux tc and netem',
+  'LightGBM classifier',
+  'CAKE baseline',
+  'FQ-CoDel baseline',
+  'RFC 10084 Quality of Outcome',
+  'ITU-T G.107 call quality',
+  'Real 4G traces',
+  'FCC and M-Lab data',
+  'Safety guard with rollback',
+  'Read-back from the kernel',
+];
+
 export function Landing() {
   const results = useLiveResults();
   const setPage = useQoSenseStore((s) => s.setPage);
+  const heroRef = useRef<HTMLElement>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const chartSeen = useInView(chartRef, { margin: '0px 0px -20% 0px' });
+  const [replayKey, setReplayKey] = useState(0);
+  usePointerParallax(heroRef);
 
   const go = (event: MouseEvent<HTMLAnchorElement>, page: PageId) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     setPage(page);
   };
+
+  // With no server, the demo buttons play the recorded chart on this page.
+  const showRecordedChart = useCallback(() => {
+    setReplayKey((k) => k + 1);
+    chartRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, []);
 
   const delayInfo = metricInfo('added_delay_median_ms');
   const jitterInfo = metricInfo('jitter_median_ms');
@@ -155,131 +263,154 @@ export function Landing() {
 
   return (
     <div className="landing">
-      <section className="hero" aria-labelledby="hero-title" data-tour="hero">
-        <div className="hero__copy">
-          <h1 className="hero__title" id="hero-title">
-            Someone starts a download. Your call falls apart.
+      <section className="home-hero" aria-labelledby="hero-title" data-tour="hero" ref={heroRef}>
+        <span className="home-hero__corner home-hero__corner--tl" aria-hidden="true" />
+        <span className="home-hero__corner home-hero__corner--tr" aria-hidden="true" />
+        <HeroArt
+          without={without.points}
+          withQoSense={withQoSense.points}
+          peak={peakWithout}
+          settled={settledWith}
+        />
+
+        <div className="home-hero__copy">
+          <p className="home-hero__eyebrow">
+            <span>Intent-aware quality of service</span>
+            <span className="home-hero__eyebrow-sep" aria-hidden="true" />
+            <span>
+              {results?.available && results.total_runs
+                ? `${results.total_runs} laboratory runs, published in full`
+                : 'For the home network'}
+            </span>
+          </p>
+
+          <h1 className="home-hero__title" id="hero-title">
+            <span className="hero-line hero-line--muted" style={{ '--line': 0 } as CSSProperties}>
+              <span>Someone starts a download.</span>
+            </span>
+            <span className="hero-line" style={{ '--line': 1 } as CSSProperties}>
+              <span>Your call keeps</span>
+            </span>
+            <span className="hero-line hero-line--muted" style={{ '--line': 2 } as CSSProperties}>
+              <span>its place in the line.</span>
+            </span>
           </h1>
-          <p className="hero__lead">
+
+          <p className="home-hero__lead">
             QoSense is a traffic controller for a home router. It works out which traffic is a
             call, a game, a video or a download from the shape of the traffic alone, then reshapes
-            the router&apos;s queues so the call keeps its place in the line.
+            the router&apos;s queues so the call is never stuck behind the download.
           </p>
+
           {delayBefore && delayAfter && (
-            <p className="hero__claim">
+            <p className="home-hero__claim">
               On our Linux testbed that is{' '}
               <strong className="num">{formatStat(delayBefore.median, delayInfo)}</strong> of extra
               delay on the call, down to{' '}
-              <strong className="num hero__claim-after">
+              <strong className="num home-hero__claim-after">
                 {formatStat(delayAfter.median, delayInfo)}
               </strong>
               .
             </p>
           )}
-          <div className="hero__actions" data-tour="hero-actions">
-            <WatchButton mode="CLASSIFIER_ONLY" variant="accent">
+
+          <div className="home-hero__actions" data-tour="hero-actions">
+            <WatchButton mode="CLASSIFIER_ONLY" variant="primary" onOffline={showRecordedChart}>
               Watch QoSense fix it
             </WatchButton>
-            <WatchButton mode="NO_QOS" variant="secondary">
+            <WatchButton mode="NO_QOS" variant="secondary" onOffline={showRecordedChart}>
               See the problem first
             </WatchButton>
           </div>
-          <p className="hero__note">
-            Both buttons replay a run that was really recorded in the laboratory, step by step.
-            Nothing on this page is staged.
+
+          <p className="home-hero__note">
+            <Check size={16} strokeWidth={2.5} aria-hidden="true" />
+            Both replay a run that was really recorded in the laboratory. Nothing on this page is
+            staged.
           </p>
+          {isOfflineSnapshot(results) && <SnapshotNote generated={results?.generated_at} />}
         </div>
-        <div className="hero__figure" data-tour="hero-chart">
-          <DelayStoryChart />
-        </div>
+
+        <a className="scroll-cue" href="#recorded-run" aria-label="Scroll to the recorded run">
+          <span className="scroll-cue__line" aria-hidden="true" />
+        </a>
       </section>
 
-      {peakWithout !== null && settledWith !== null && (
-        <section className="landing-section" aria-labelledby="story-title" data-tour="story">
-          <div className="landing-section__head">
-            <h2 className="section-title" id="story-title">
-              What happens in those two minutes
-            </h2>
-            <p className="landing-section__lead">
-              Read from the two recordings above, which are the same test run twice: once with
-              QoSense switched off and once with it on.
-            </p>
+      <section
+        className="landing-section landing-section--chart"
+        id="recorded-run"
+        aria-label="The recorded run"
+        data-tour="hero-chart"
+      >
+        <Reveal>
+          <div className="stage" ref={chartRef}>
+            <div className="stage__bar">
+              <span className="stage__dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span className="stage__title">Recorded in the laboratory, 120 seconds</span>
+              <button
+                type="button"
+                className="stage__replay"
+                onClick={() => setReplayKey((k) => k + 1)}
+              >
+                <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+                Replay the drawing
+              </button>
+            </div>
+            <div className="stage__body">
+              {chartSeen ? (
+                <DelayStoryChart key={replayKey} />
+              ) : (
+                <div className="stage__placeholder" aria-hidden="true" />
+              )}
+            </div>
           </div>
-          <ol className="moments">
-            <li className="moment">
-              <span className="moment__time num">{clock(0)}</span>
-              <h3 className="moment__title">The call is on its own</h3>
-              <p className="moment__text">
-                One video call across an otherwise quiet 100 Mbps link. The queue in the router is
-                empty, so nothing waits.
-              </p>
-            </li>
-            <li className="moment">
-              <span className="moment__time num">{clock(start)}</span>
-              <h3 className="moment__title">A large download starts</h3>
-              <p className="moment__text">
-                It takes everything the link will give it. The router&apos;s queue fills, and every
-                packet behind it — including the call — waits its turn.
-              </p>
-            </li>
-            <li className="moment moment--bad">
-              <span className="moment__time num">{clock(start + 2)}</span>
-              <h3 className="moment__title">Without QoSense, the call is stuck behind it</h3>
-              <p className="moment__text">
-                Extra delay reaches{' '}
-                <strong className="num">{peakWithout.toFixed(0)} ms</strong> in this recording.
-                Speech arrives late and in clumps, which is what a caller hears as breaking up.
-              </p>
-            </li>
-            <li className="moment moment--good">
-              <span className="moment__time num">{clock(start + 3)}</span>
-              <h3 className="moment__title">With QoSense, the call keeps its place</h3>
-              <p className="moment__text">
-                The classifier recognises a call and a bulk download, the controller picks a queue
-                policy, a safety check approves it and Linux applies it. Extra delay settles at{' '}
-                <strong className="num">{settledWith.toFixed(1)} ms</strong> for the rest of the
-                run.
-              </p>
-            </li>
-          </ol>
-        </section>
-      )}
+        </Reveal>
+      </section>
 
       {results?.available && delayBefore && delayAfter && (
         <section className="landing-section" aria-labelledby="results-title" data-tour="numbers">
-          <div className="landing-section__head">
-            <h2 className="section-title" id="results-title">
-              Measured, not asserted
-            </h2>
+          <Reveal className="landing-section__head">
+            <div>
+              <span className="eyebrow">Measured, not asserted</span>
+              <h2 className="section-title" id="results-title">
+                The same test, with and without QoSense
+              </h2>
+            </div>
             <p className="landing-section__lead">
               Every figure below is the median of {results.total_runs} runs on the Ubuntu Linux
               laboratory, with real traffic and real Linux traffic control.
             </p>
-          </div>
-          <div className="results-row">
-            <Result
-              label="Extra delay on the call"
-              before={formatStat(delayBefore.median, delayInfo)}
-              after={formatStat(delayAfter.median, delayInfo)}
-              caption="Median, without QoSense and with it."
-            />
-            {jitterBefore && jitterAfter && (
+          </Reveal>
+          <Reveal>
+            <div className="results-row">
               <Result
-                label="Jitter, the stutter in a call"
-                before={formatStat(jitterBefore.median, jitterInfo)}
-                after={formatStat(jitterAfter.median, jitterInfo)}
+                label="Extra delay on the call"
+                before={formatStat(delayBefore.median, delayInfo)}
+                after={formatStat(delayAfter.median, delayInfo)}
                 caption="Median, without QoSense and with it."
               />
-            )}
-            {rules && model && (
-              <Result
-                label="Traffic sorted correctly"
-                before={`${(rules.median * 100).toFixed(0)}%`}
-                after={`${(model.median * 100).toFixed(0)}%`}
-                caption="Fixed rules, then the Model 1 classifier."
-              />
-            )}
-          </div>
+              {jitterBefore && jitterAfter && (
+                <Result
+                  label="Jitter, the stutter in a call"
+                  before={formatStat(jitterBefore.median, jitterInfo)}
+                  after={formatStat(jitterAfter.median, jitterInfo)}
+                  caption="Median, without QoSense and with it."
+                />
+              )}
+              {rules && model && (
+                <Result
+                  label="Traffic sorted correctly"
+                  before={`${(rules.median * 100).toFixed(0)}%`}
+                  after={`${(model.median * 100).toFixed(0)}%`}
+                  caption="Fixed rules, then the Model 1 classifier."
+                />
+              )}
+            </div>
+          </Reveal>
           {bulkBefore && bulkAfter && (
             <p className="landing-prose muted">
               The cost: while the call is protected, the download moves less data in two minutes (
@@ -288,12 +419,9 @@ export function Landing() {
             </p>
           )}
           <div className="toolbar">
-            <a
-              href={hrefFor('results')}
-              className="btn"
-              onClick={(e) => go(e, 'results')}
-            >
+            <a href={hrefFor('results')} className="btn" onClick={(e) => go(e, 'results')}>
               See every measured value
+              <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
             </a>
             <details className="disclosure">
               <summary>How this was measured</summary>
@@ -309,28 +437,150 @@ export function Landing() {
         </section>
       )}
 
-      <section className="landing-section" aria-labelledby="how-title" data-tour="pipeline">
-        <div className="landing-section__head">
-          <h2 className="section-title" id="how-title">
-            What happens on every decision
-          </h2>
-          <p className="landing-section__lead">
-            The same seven steps run a few times a second, and each one is visible while a run is
-            going.
-          </p>
+      <div className="marquee" aria-label="What the evidence is built from">
+        <div className="marquee__track" aria-hidden="true">
+          {[...EVIDENCE, ...EVIDENCE].map((item, index) => (
+            <span key={`${item}-${index}`} className="marquee__item">
+              {item}
+            </span>
+          ))}
         </div>
+        <ul className="sr-only">
+          {EVIDENCE.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+
+      {peakWithout !== null && settledWith !== null && (
+        <Chapter
+          id="story-title"
+          eyebrow="The story"
+          title="What happens in those two minutes"
+          lead="Read from the two recordings above, which are the same test run twice: once with QoSense switched off and once with it on."
+          tour="story"
+        >
+          <PacketLanes />
+          <ol className="moments">
+            {[
+              {
+                tone: '',
+                time: clock(0),
+                title: 'The call is on its own',
+                text: (
+                  <>
+                    One video call across an otherwise quiet 100 Mbps link. The queue in the router
+                    is empty, so nothing waits.
+                  </>
+                ),
+              },
+              {
+                tone: '',
+                time: clock(start),
+                title: 'A large download starts',
+                text: (
+                  <>
+                    It takes everything the link will give it. The router&apos;s queue fills, and
+                    every packet behind it, including the call, waits its turn.
+                  </>
+                ),
+              },
+              {
+                tone: ' moment--bad',
+                time: clock(start + 2),
+                title: 'Without QoSense, the call is stuck behind it',
+                text: (
+                  <>
+                    Extra delay reaches <strong className="num">{peakWithout.toFixed(0)} ms</strong>{' '}
+                    in this recording. Speech arrives late and in clumps, which is what a caller
+                    hears as breaking up.
+                  </>
+                ),
+              },
+              {
+                tone: ' moment--good',
+                time: clock(start + 3),
+                title: 'With QoSense, the call keeps its place',
+                text: (
+                  <>
+                    The classifier recognises a call and a bulk download, the controller picks a
+                    queue policy, a safety check approves it and Linux applies it. Extra delay
+                    settles at <strong className="num">{settledWith.toFixed(1)} ms</strong> for the
+                    rest of the run.
+                  </>
+                ),
+              },
+            ].map((m, index) => (
+              <li key={m.title} className={`moment${m.tone}`} style={{ '--i': index } as CSSProperties}>
+                <Reveal delay={index * 110}>
+                  <span className="moment__time num">{m.time}</span>
+                  <h3 className="moment__title">{m.title}</h3>
+                  <p className="moment__text">{m.text}</p>
+                </Reveal>
+              </li>
+            ))}
+          </ol>
+        </Chapter>
+      )}
+
+      <Chapter
+        id="how-title"
+        eyebrow="The method"
+        title="What happens on every decision"
+        lead="The same seven steps run a few times a second, and each one is visible while a run is going."
+        tour="pipeline"
+      >
         <ol className="pipeline">
           {PIPELINE.map((step, index) => (
-            <li key={step.title} className="pipeline__step">
-              <span className="pipeline__num" aria-hidden="true">
-                {index + 1}
-              </span>
-              <span className="pipeline__title">{step.title}</span>
-              <span className="pipeline__text">{step.text}</span>
+            <li key={step.title} className="pipeline__step" style={{ '--i': index } as CSSProperties}>
+              <Reveal delay={index * 70}>
+                <span className="pipeline__num" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span className="pipeline__title">{step.title}</span>
+                <span className="pipeline__text">{step.text}</span>
+              </Reveal>
             </li>
           ))}
         </ol>
-      </section>
+      </Chapter>
+
+      <Chapter
+        id="path-title"
+        eyebrow="For judges"
+        title="Check it yourself in five minutes"
+        lead="No install and no account. Follow the four steps in order, or jump to whichever page you care about."
+        tour="judge-path"
+      >
+        <ol className="path">
+          {JUDGE_PATH.map((step, index) => (
+            <li key={step.title}>
+              <Reveal delay={index * 90} className="path__reveal">
+                <a
+                  href={hrefFor(step.page)}
+                  className="path__card"
+                  onClick={(e) => {
+                    if (step.page === 'start') {
+                      e.preventDefault();
+                      document.getElementById('recorded-run')?.scrollIntoView?.({ behavior: 'smooth' });
+                    } else go(e, step.page);
+                  }}
+                >
+                  <span className="path__top">
+                    <span className="path__icon">{step.icon}</span>
+                    <span className="path__minutes">{step.minutes}</span>
+                  </span>
+                  <span className="path__title">{step.title}</span>
+                  <span className="path__text">{step.text}</span>
+                  <span className="path__go" aria-hidden="true">
+                    <ArrowRight size={18} strokeWidth={2} />
+                  </span>
+                </a>
+              </Reveal>
+            </li>
+          ))}
+        </ol>
+      </Chapter>
 
       <section className="landing-section" aria-labelledby="limits-title" data-tour="limits">
         <div className="landing-section__head">
@@ -429,24 +679,28 @@ export function Landing() {
       </section>
 
       <section className="landing-cta" aria-labelledby="cta-title">
-        <h2 className="section-title" id="cta-title">
-          Check it yourself
-        </h2>
-        <p className="landing-prose">
-          Run a scenario and watch each decision as it is made, read every published number, or
-          open the engineering detail behind it.
-        </p>
-        <div className="toolbar">
-          <a href={hrefFor('run')} className="btn btn--primary" onClick={(e) => go(e, 'run')}>
-            Run a scenario
-          </a>
-          <a href={hrefFor('results')} className="btn" onClick={(e) => go(e, 'results')}>
-            See every result
-          </a>
-          <a href={hrefFor('details')} className="btn btn--ghost" onClick={(e) => go(e, 'details')}>
-            Under the hood
-          </a>
-        </div>
+        <Reveal className="landing-cta__inner">
+          <span className="eyebrow eyebrow--inverse">Your turn</span>
+          <h2 className="landing-cta__title" id="cta-title">
+            Check it yourself
+          </h2>
+          <p className="landing-cta__text">
+            Run a scenario and watch each decision as it is made, read every published number, or
+            open the engineering detail behind it.
+          </p>
+          <div className="toolbar">
+            <a href={hrefFor('run')} className="btn btn--invert" onClick={(e) => go(e, 'run')}>
+              Run a scenario
+              <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+            </a>
+            <a href={hrefFor('results')} className="btn btn--outline-invert" onClick={(e) => go(e, 'results')}>
+              See every result
+            </a>
+            <a href={hrefFor('details')} className="btn btn--outline-invert" onClick={(e) => go(e, 'details')}>
+              Under the hood
+            </a>
+          </div>
+        </Reveal>
       </section>
     </div>
   );

@@ -140,9 +140,11 @@ describe('every colour used as text passes WCAG AA', () => {
     // ink-subtle and ink-tertiary are borders, marks and disabled text only.
     const asText = tokens.match(/color:\s*var\(--ink-subtle\)/g) ?? [];
     expect(asText).toEqual([]);
-    const globals = readFileSync(resolve(src, 'theme/global.css'), 'utf8');
-    const strayed = globals.match(/(?<!-)color:\s*var\(--ink-subtle\)/g) ?? [];
-    expect(strayed).toEqual([]);
+    for (const sheet of ['theme/global.css', 'theme/landing.css']) {
+      const text = readFileSync(resolve(src, sheet), 'utf8');
+      const strayed = text.match(/(?<!-)color:\s*var\(--ink-subtle\)/g) ?? [];
+      expect(strayed, sheet).toEqual([]);
+    }
   });
 });
 
@@ -238,7 +240,7 @@ describe('the visual tells this redesign removed stay removed', () => {
     file,
     text: readFileSync(resolve(src, file), 'utf8'),
   }));
-  const stylesheets = ['theme/global.css', 'theme/tokens.css'].map((file) => ({
+  const stylesheets = ['theme/global.css', 'theme/landing.css', 'theme/tokens.css'].map((file) => ({
     file,
     text: readFileSync(resolve(src, file), 'utf8'),
   }));
@@ -267,7 +269,16 @@ describe('the visual tells this redesign removed stay removed', () => {
 
   it('uses no gradient, glow or drop shadow for depth', () => {
     for (const { file, text } of stylesheets) {
-      expect(text, file).not.toMatch(/gradient\(/);
+      // A gradient used as a mask fades an edge; it paints nothing, so it is
+      // read past. What this guard is for is the colour wash, so a gradient
+      // that only steps between a hairline token and transparent — the way a
+      // ruled grid is drawn — is allowed, and anything with a colour in it is
+      // not.
+      const painted = text.replace(/(?:-webkit-)?mask-image:[^;]+;/g, '');
+      const washes = (painted.match(/[a-z-]*gradient\([^;]+\)/g) ?? []).filter(
+        (rule) => /var\(--(?!hairline)/.test(rule) || /#|rgb|hsl|\b(?:black|white)\b/.test(rule),
+      );
+      expect(washes, file).toEqual([]);
       // Hairline rings drawn with `inset` are borders, not shadows.
       const shadows = (text.match(/box-shadow:[^;]+;/g) ?? []).filter(
         (rule) => !rule.includes('inset') && !rule.includes('--focus-ring'),
@@ -281,9 +292,16 @@ describe('the visual tells this redesign removed stay removed', () => {
     expect(globals.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
 
-  it('writes no label in tracked capitals', () => {
+  it('writes no label in tracked capitals, bar the one the client asked for', () => {
+    // The landing hero's masthead line is capitalised on purpose and by
+    // request. It is the only one: a capitalised label above every heading is
+    // the tell this guard exists to catch.
     for (const { file, text } of stylesheets) {
-      expect(text, file).not.toMatch(/text-transform:\s*uppercase/);
+      const rules = text.match(/[^{}]+\{[^}]*text-transform:\s*uppercase[^}]*\}/g) ?? [];
+      const selectors = rules.map((rule) => rule.slice(0, rule.indexOf('{')).trim());
+      expect(selectors, file).toEqual(
+        file === 'theme/landing.css' ? ['.home-hero__eyebrow'] : [],
+      );
     }
   });
 

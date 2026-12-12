@@ -71,6 +71,10 @@
 
   /* Type */
   --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* One serif voice, for the sentence under the landing headline only. It is
+     a system stack: no extra font is downloaded for it. */
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman",
+    serif;
   --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, monospace;
 
   --text-caption: 12px;

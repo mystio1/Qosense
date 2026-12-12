@@ -3,8 +3,8 @@
 import { useEffect } from 'react';
 
 import { AppShell } from '@/components/AppShell';
-import { Button } from '@/components/primitives';
 import { Details } from '@/pages/Details';
+import { OfflinePreview } from '@/pages/OfflinePreview';
 import { Results } from '@/pages/Results';
 import { Run } from '@/pages/Run';
 import { Landing } from '@/pages/Landing';
@@ -45,25 +45,18 @@ export default function App() {
     );
   }
 
+  // No server: Home and Results still read the published medians bundled with
+  // the site, and the three pages that need a live controller say what they
+  // do and how to get one, rather than showing an error and nothing else.
   if (bootstrapError) {
     return (
-      <div className="splash" role="alert">
-        <span className="splash__title">The QoSense server is not answering</span>
-        <p className="splash__note">
-          The dashboard shows no values rather than placeholder ones. Start the server with{' '}
-          <code>npm run dev</code> from the project folder, then try again.
-        </p>
-        <p className="splash__note small">{bootstrapError}</p>
-        <Button
-          variant="primary"
-          onClick={() => {
-            useQoSenseStore.setState({ bootstrapped: false, bootstrapError: null });
-            void bootstrap();
-          }}
-        >
-          Try again
-        </Button>
-      </div>
+      <AppShell offline>
+        {page === 'start' && <Landing />}
+        {page === 'results' && <Results />}
+        {(page === 'run' || page === 'realdata' || page === 'details') && (
+          <OfflinePreview page={page} />
+        )}
+      </AppShell>
     );
   }
 

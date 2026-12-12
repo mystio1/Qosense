@@ -27,6 +27,8 @@ import {
   cell,
   formatStat,
   metricInfo,
+  OFFLINE_SNAPSHOT_NOTE,
+  isOfflineSnapshot,
   useLiveResults,
 } from '@/lib/results';
 import { useQoSenseStore } from '@/store/useQoSenseStore';
@@ -298,6 +300,11 @@ export function Results() {
 
   return (
     <>
+      {isOfflineSnapshot(results) && (
+        <p className="offline-note" role="status">
+          {OFFLINE_SNAPSHOT_NOTE}
+        </p>
+      )}
       <PageHeader
         title="Results from the Linux laboratory"
         description={`Every case was run ${results.repeats_per_cell ?? '—'} times in each mode on real Linux networking, ${results.total_runs ?? '—'} runs in all. Values are medians; the small range under a value is the lowest and highest run.`}

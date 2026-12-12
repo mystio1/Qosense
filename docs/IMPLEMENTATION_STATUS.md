@@ -616,6 +616,62 @@ comes from the same server responses as before.
 **Not done:** responsive layout was checked by hand rather than by an
 automated viewport test, and no screenshot test guards the layout.
 
+## Landing rebuild and an offline dashboard, 12 December 2026 · TESTED
+
+Frontend only. No backend, machine-learning or laboratory code changed, and
+no measured value or honesty rule changed. One backend script was added, and
+it only reads what is already published.
+
+- **Home rebuilt** (`frontend/src/pages/Landing.tsx`, with
+  `frontend/src/pages/home/HeroArt.tsx` and
+  `frontend/src/pages/home/PacketLanes.tsx`). Ten bands, after a pass against
+  the design laid out in Figma: a full-bleed hero over a hairline measuring
+  grid, with a capitalised masthead, a headline whose three lines rise into
+  place, a serif explanation, the measured claim and four cards that float at
+  the edges of a wide screen, two of them carrying a recorded figure and a
+  sparkline of the run it came from; the recorded delay chart framed as a
+  window with a "Replay the drawing" control; the measured results, counting
+  up once, with the cost of the trade; a marquee of what the claim rests on;
+  the two-lane queue illustration, labelled as an illustration, and four
+  moments read from the recordings; the seven pipeline steps lit in turn; four
+  cards for the five-minute judge path; the limits; the questions; and one
+  inverted closing band. `docs/UI_SPEC.md` section 3 describes each band.
+- **Its own stylesheet.** `frontend/src/theme/landing.css`, loaded after
+  `global.css`, which lost the blocks it replaces. The always-dark `.on-dark`
+  band is gone with the hero it was built for: the rebuilt hero sits on the
+  reader's canvas in both themes, and the one inverted band uses `--ink` and
+  `--on-ink`.
+- **Scroll reveal that cannot hide anything** (`frontend/src/lib/motion.ts`,
+  `frontend/src/components/Motion.tsx`). With no `IntersectionObserver` every
+  band starts in its finished state; an observer that has said nothing within
+  2.5 seconds is given up on, and every band still waiting is shown at once,
+  including those that mount later with the results. The reduced-motion rule
+  now zeroes animation delays as well as durations, so nothing waits to
+  appear. Covered by `frontend/src/test/landing.test.tsx`.
+- **The dashboard works with no server.**
+  `backend/evaluation/export_results_snapshot.py` captures
+  `GET /api/v1/results/live` verbatim into
+  `frontend/src/data/results_snapshot.json` (181 runs, 3 scenarios), with the
+  replay recording ids removed because a replay needs the server. When the
+  server cannot be reached, Home and Results read that copy and say so in one
+  sentence wherever its numbers appear (`frontend/src/components/Offline.tsx`);
+  the two hero buttons then redraw the recorded chart on the page instead of
+  offering a step-by-step replay they cannot run; and Run, Real data and Under
+  the hood show an offline preview — what the page does, what you would do on
+  it, the recorded chart, and a way back or a retry — instead of a dead end.
+  The snapshot is used only on a failed request: a server that answers
+  `available: false` is still believed.
+- **Guards kept, with two recorded exceptions.** `design.test.tsx` still fails
+  on a hexadecimal colour in a component, a shadow, a glyph icon or a middle
+  dot, and it now holds `landing.css` to the same rules. The gradient guard is
+  stated as what it always meant — no colour wash — so a gradient may draw the
+  hero's hairline grid or fade the marquee's edge as a mask, and nothing else.
+  Exactly one capitalised selector is allowed, `.home-hero__eyebrow`, which
+  the client asked for by name.
+- **Checks.** `tsc --noEmit`, `eslint --max-warnings 0`, 163 frontend tests in
+  10 files, and `vite build` all pass. The backend was not touched; its 544
+  tests were last run against this code on 12 December 2026.
+
 ## Landing page, dark theme and guided tours, 10 December 2026 · TESTED
 
 Three additions to the interface, on top of the redesign above. Again no

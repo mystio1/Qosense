@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import '@fontsource-variable/inter';
 import './theme/global.css';
+import './theme/landing.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element is missing from index.html');
