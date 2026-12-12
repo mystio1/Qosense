@@ -156,7 +156,7 @@ apply_ingress_shaping() {
   # buffer where nothing can reach it.
   tc qdisc add dev "${IFB}" root handle 1: htb default 10
   tc class add dev "${IFB}" parent 1: classid 1:10 htb \
-      rate "${mbit}mbit" ceil "${mbit}mbit"
+      rate "${mbit}mbit" ceil "${mbit}mbit" quantum 1514
   tc qdisc add dev "${IFB}" parent 1:10 handle 10: fq_codel
 }
 
