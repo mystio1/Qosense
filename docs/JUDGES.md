@@ -69,8 +69,28 @@ To run one of those yourself, open **Real data run** in the sidebar. It keeps th
 | Topic | File |
 |---|---|
 | All measured numbers, generated from the raw result files | `docs/RESULTS.md` |
-| What is done and what is not | `PROJECT_STATUS.md` |
+| What is done and what is not | `docs/IMPLEMENTATION_STATUS.md` |
 | Model 1 (traffic classifier) evaluation | `docs/MODEL_1_REPORT.md` |
 | Model 2 (congestion predictor) evaluation | `docs/MODEL_2_REPORT.md` |
 | Safety and security boundary | `docs/SAFETY_SECURITY.md` |
 | Running the laboratory yourself | `lab/README.md` |
+
+## From prototype to production
+
+This is an engineering prototype on an emulated broadband link. A production deployment would need these changes:
+
+**Hardware.** The controller runs on a home router or gateway appliance with enough memory for LightGBM inference (roughly 50 MB resident). ARM builds of LightGBM exist. The current prototype runs on an x86 Ubuntu VM; porting to OpenWrt or a router SDK is the main integration step.
+
+**Traffic observation.** The prototype uses `iperf3` and scripted generators in network namespaces. A production system would tap real packets with eBPF or `nflog` on the gateway's WAN interface, extract the same flow-window features, and feed them to the classifier. No payload is read — only sizes, timing and direction — so the method transfers directly.
+
+**Link-speed discovery.** The capacity estimator uses delivery-rate and delay trends. On a real connection it would also read the modem's sync rate (DSL) or the DOCSIS channel capacity (cable) where the router exposes it, giving a hard ceiling the estimator cannot exceed.
+
+**IPv6.** The prototype shapes IPv4 only. Production would duplicate the HTB/FQ-CoDel tree on the IPv6 path and mark flows with `ip6tables` or `nft` rules. The classifier and policy engine are IP-version-agnostic; only the enforcer needs the second rule set.
+
+**Security.** The lab agent accepts a bearer token over HTTPS. A production system would run the controller and enforcer in the same process on the router, eliminating the network boundary. Configuration changes would be signed and audited. The web dashboard would authenticate users and never expose `tc` arguments.
+
+**Scale.** One controller per household. The state is small (active flows, recent windows, one policy) and fits in memory. For a fleet, a cloud service would collect anonymised per-household summaries for model retraining, but each router would make its own decisions locally.
+
+**Model retraining.** Model 1 is trained on simulated traffic. A production pipeline would retrain periodically on labelled real-world flows, with the same train/test split discipline and the same offline evaluation before any model is promoted to production.
+
+**Persistence.** Experiment state is currently in memory. A production system would write decision traces and measurement history to flash or a small database for post-incident review.

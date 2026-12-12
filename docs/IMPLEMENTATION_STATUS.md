@@ -129,8 +129,8 @@ end through the public API. `lab/scripts/demo_before_after.py` reproduced
 | **Model 1 integration** | IMPLEMENTED_LIVE | Done 27 November 2026; laboratory generators made realistic 3 December 2026. See `docs/MODEL_1_REPORT.md`. |
 | **Mode 2 against Mode 3 comparison** | IN_PROGRESS | SIMULATION done: `evaluation/compare_modes.py`, 135 paired runs. Both QoS modes cut delay-sensitive p95 added delay from 71 to 2.1 ms on fresh households and from 174 to 6 ms on the named scenarios (**provisional: see limitation 12**). **Mode 3 classifies far better (99.5% against 78.0% on fresh households) but shows no measurable QoS gain over Mode 2**, and in some runs gives streaming up to 50% less of its demand. Cause is in the policy engine, not the model: see limitation 8. LIVE comparison not run yet. |
 | **Repeated runs with reports** | IMPLEMENTED_LIVE | 27 real runs (3 scenarios × 3 modes × 3 repeats), `evaluation/compare_live.py`; report generated into `docs/RESULTS.md` |
-| **Public dashboard URL** | NOT_STARTED | Deployment not configured |
-| **Public repository** | NOT_STARTED | Local git only; no remote |
+| **Public dashboard URL** | IMPLEMENTED | Deployed on Render |
+| **Public repository** | IMPLEMENTED | `https://github.com/mystio1/wifi-wala` |
 | **Watchdog fault injection** | TESTED | Done 3 December 2026. See "Gateway-only measurement, watchdog and fault injection" below and `docs/RESULTS.md` |
 | **CPU overhead** | TESTED | `evaluation/cpu_overhead.py`: 0.27% of one core (rules), 0.52% (Model 1) on the development laptop |
 | **Licences** | IMPLEMENTED | QoSense is MIT (`LICENSE`); third-party licences in `THIRD_PARTY_NOTICES.md`, read from installed metadata |
