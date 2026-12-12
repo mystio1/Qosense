@@ -71,6 +71,7 @@ Every number above is generated from the repository, not typed into it.
 | What each claim does **not** cover | [Honest status](#honest-status) |
 | Model 1 and Model 2 reports | `docs/MODEL_1_REPORT.md`, `docs/MODEL_2_REPORT.md` |
 | Reproduce the headline result | `lab/scripts/demo_before_after.py` |
+| Measured on a **real** link, not the simulator | `docs/HARDWARE_RESULTS.md` |
 | Real public datasets replayed | **Real data** page in the dashboard |
 
 Two of the four laboratory tests replay published datasets rather than invented

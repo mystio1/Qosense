@@ -24,11 +24,21 @@ PING_TARGET="${PING_TARGET:-1.1.1.1}"
 PROBE_SECONDS="${PROBE_SECONDS:-10}"
 IFB="ifb-qos"
 
-# One chunk of the download. The endpoint refuses very large byte counts, so
-# load is sustained by fetching this repeatedly rather than by asking for one
-# enormous file.
+# Load is sustained by fetching these repeatedly. Several sources, because a
+# single one rate-limits after a few runs: Cloudflare starts answering 429,
+# and a silent 429 loop looks exactly like an idle link, which would quietly
+# turn a failed run into a believable but meaningless result.
 CHUNK_BYTES="${CHUNK_BYTES:-50000000}"
-DOWNLOAD_URL="${DOWNLOAD_URL:-https://speed.cloudflare.com/__down?bytes=${CHUNK_BYTES}}"
+DOWNLOAD_URLS=(
+  "https://speed.cloudflare.com/__down?bytes=${CHUNK_BYTES}"
+  "https://ash-speed.hetzner.com/100MB.bin"
+  "https://fsn1-speed.hetzner.com/100MB.bin"
+  "https://proof.ovh.net/files/100Mb.dat"
+)
+# Parallel streams, so one slow or throttled source cannot leave the link idle.
+STREAMS="${STREAMS:-4}"
+# Below this, treat the link as not loaded and refuse to report a result.
+MIN_LOADED_MBIT="${MIN_LOADED_MBIT:-1.0}"
 RUNFLAG=""
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -53,10 +63,12 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 cleanup() {
   [[ -n "${RUNFLAG:-}" ]] && rm -f "${RUNFLAG}" 2>/dev/null || true
-  if [[ -n "${DL_PID:-}" ]]; then
-    pkill -P "${DL_PID}" 2>/dev/null || true
-    kill "${DL_PID}" 2>/dev/null || true
-  fi
+  local p
+  for p in "${DL_PIDS[@]:-}"; do
+    [[ -z "${p}" ]] && continue
+    pkill -P "${p}" 2>/dev/null || true
+    kill "${p}" 2>/dev/null || true
+  done
   tc qdisc del dev "${IFACE}" ingress 2>/dev/null || true
   tc qdisc del dev "${IFB}" root 2>/dev/null || true
   ip link del "${IFB}" 2>/dev/null || true
@@ -93,22 +105,33 @@ ping_stats() {
 
 start_download() {
   RUNFLAG="$(mktemp)"
-  (
-    while [[ -f "${RUNFLAG}" ]]; do
-      curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URL}" || true
-    done
-  ) &
-  DL_PID=$!
+  DL_PIDS=()
+  local i
+  for (( i = 0; i < STREAMS; i++ )); do
+    (
+      # Each stream starts on a different source and rotates, so throttling
+      # one of them costs a fraction of the load rather than all of it.
+      local n=$(( i % ${#DOWNLOAD_URLS[@]} ))
+      while [[ -f "${RUNFLAG}" ]]; do
+        curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URLS[$n]}" || true
+        n=$(( (n + 1) % ${#DOWNLOAD_URLS[@]} ))
+      done
+    ) &
+    DL_PIDS+=($!)
+  done
+  DL_PID="${DL_PIDS[0]}"
 }
 
 stop_download() {
   [[ -n "${RUNFLAG}" ]] && rm -f "${RUNFLAG}"
-  if [[ -n "${DL_PID:-}" ]]; then
-    # Kill the loop and whichever curl it currently holds.
-    pkill -P "${DL_PID}" 2>/dev/null || true
-    kill "${DL_PID}" 2>/dev/null || true
-    wait "${DL_PID}" 2>/dev/null || true
-  fi
+  local p
+  for p in "${DL_PIDS[@]:-}"; do
+    [[ -z "${p}" ]] && continue
+    pkill -P "${p}" 2>/dev/null || true   # the curl the loop currently holds
+    kill "${p}" 2>/dev/null || true
+    wait "${p}" 2>/dev/null || true
+  done
+  DL_PIDS=()
   DL_PID=""
   RUNFLAG=""
 }
@@ -156,6 +179,26 @@ AFTER="$(rx_bytes)"
 MEASURED_MBIT="$(awk -v a="${BEFORE}" -v b="${AFTER}" -v s="${PROBE_SECONDS}" \
                   'BEGIN { printf "%.1f", ((b - a) * 8) / (s * 1000000) }')"
 echo "      measured ${MEASURED_MBIT} Mbps"
+
+# A throttled source answers instantly with an error, which looks identical to
+# an idle link. Refuse to go on rather than publish a number from a run where
+# nothing was ever downloaded.
+if awk -v r="${MEASURED_MBIT}" -v m="${MIN_LOADED_MBIT}" 'BEGIN { exit !(r < m) }'; then
+  cat >&2 <<EOF
+
+The link carried only ${MEASURED_MBIT} Mbps during the probe, which means the
+download never started. Usually the sources are rate-limiting this address
+after repeated runs; Cloudflare answers 429 for a while.
+
+Check with:
+    curl -s -o /dev/null -w '%{http_code}\\n' "${DOWNLOAD_URLS[0]}"
+
+A 200 is fine, 429 means wait. Either leave it ten minutes, or set your own
+source:
+    DOWNLOAD_URLS=... STREAMS=8 sudo ./hw/real_link_test.sh
+EOF
+  exit 1
+fi
 
 SHAPED_MBIT="${RATE_MBIT:-$(awk -v r="${MEASURED_MBIT}" -v p="${SHAPED_PERCENT}" \
                  'BEGIN { v = r * p / 100; if (v < 1) v = 1; printf "%.1f", v }')}"
