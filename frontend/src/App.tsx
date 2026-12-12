@@ -1,8 +1,9 @@
 /** Root component: bootstraps state, follows the address bar and renders the page. */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { AppShell } from '@/components/AppShell';
+import { IntroSplash, shouldShowIntro } from '@/components/IntroSplash';
 import { Details } from '@/pages/Details';
 import { OfflinePreview } from '@/pages/OfflinePreview';
 import { Results } from '@/pages/Results';
@@ -13,6 +14,7 @@ import { useQoSenseStore } from '@/store/useQoSenseStore';
 import { useSystemThemeWatcher } from '@/theme/useTheme';
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState(shouldShowIntro);
   const bootstrap = useQoSenseStore((s) => s.bootstrap);
   const disconnect = useQoSenseStore((s) => s.disconnect);
   const syncFromLocation = useQoSenseStore((s) => s.syncFromLocation);
@@ -35,6 +37,10 @@ export default function App() {
     window.addEventListener('popstate', syncFromLocation);
     return () => window.removeEventListener('popstate', syncFromLocation);
   }, [syncFromLocation]);
+
+  if (showIntro) {
+    return <IntroSplash onDone={() => setShowIntro(false)} />;
+  }
 
   if (!bootstrapped) {
     return (

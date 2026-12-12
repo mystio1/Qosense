@@ -158,6 +158,7 @@ function stubFetch(url: string) {
 
 describe('application shell', () => {
   beforeEach(() => {
+    sessionStorage.setItem('qosense-intro-seen', '1');
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => stubFetch(String(input))));
     vi.stubGlobal('WebSocket', StubSocket as unknown as typeof WebSocket);
     StubSocket.instances = [];
