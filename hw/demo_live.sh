@@ -14,6 +14,12 @@
 set -euo pipefail
 
 PING_TARGET="${PING_TARGET:-1.1.1.1}"
+# Upload by default: on an asymmetric link that is the direction that actually
+# breaks a call. See docs/HARDWARE_RESULTS.md.
+DIRECTION="${DIRECTION:-upload}"
+UPLOAD_URL="${UPLOAD_URL:-https://speed.cloudflare.com/__up}"
+UPLOAD_CHUNK_MB="${UPLOAD_CHUNK_MB:-25}"
+UPLOAD_FILE=""
 SHAPED_PERCENT="${SHAPED_PERCENT:-85}"
 STREAMS="${STREAMS:-4}"
 IFB="ifb-qos"
@@ -50,12 +56,20 @@ cleanup() {
   [[ -n "${PING_PID}" ]] && kill "${PING_PID}" 2>/dev/null || true
   PING_PID=""
   tc qdisc del dev "${IFACE}" ingress 2>/dev/null || true
+  tc qdisc del dev "${IFACE}" root 2>/dev/null || true
   tc qdisc del dev "${IFB}" root 2>/dev/null || true
   ip link del "${IFB}" 2>/dev/null || true
+  [[ -n "${UPLOAD_FILE:-}" ]] && rm -f "${UPLOAD_FILE}" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 cleanup
 trap cleanup EXIT INT TERM
+
+# Built after the opening cleanup, which removes it.
+if [[ "${DIRECTION}" == "upload" ]]; then
+  UPLOAD_FILE="$(mktemp)"
+  dd if=/dev/zero of="${UPLOAD_FILE}" bs=1M count="${UPLOAD_CHUNK_MB}" status=none
+fi
 
 start_download() {
   RUNFLAG="$(mktemp)"
@@ -63,11 +77,18 @@ start_download() {
   local i
   for (( i = 0; i < STREAMS; i++ )); do
     (
-      local n=$(( i % ${#DOWNLOAD_URLS[@]} ))
-      while [[ -f "${RUNFLAG}" ]]; do
-        curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URLS[$n]}" || true
-        n=$(( (n + 1) % ${#DOWNLOAD_URLS[@]} ))
-      done
+      if [[ "${DIRECTION}" == "upload" ]]; then
+        while [[ -f "${RUNFLAG}" ]]; do
+          curl -s -o /dev/null --max-time 120 \
+               -X POST --data-binary "@${UPLOAD_FILE}" "${UPLOAD_URL}" || true
+        done
+      else
+        local n=$(( i % ${#DOWNLOAD_URLS[@]} ))
+        while [[ -f "${RUNFLAG}" ]]; do
+          curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URLS[$n]}" || true
+          n=$(( (n + 1) % ${#DOWNLOAD_URLS[@]} ))
+        done
+      fi
     ) &
     DL_PIDS+=($!)
   done
@@ -86,7 +107,13 @@ stop_download() {
   RUNFLAG=""
 }
 
-rx_bytes() { cat "/sys/class/net/${IFACE}/statistics/rx_bytes"; }
+rx_bytes() {
+  if [[ "${DIRECTION}" == "upload" ]]; then
+    cat "/sys/class/net/${IFACE}/statistics/tx_bytes"
+  else
+    cat "/sys/class/net/${IFACE}/statistics/rx_bytes"
+  fi
+}
 
 measure_rate() {
   local a b
@@ -96,6 +123,13 @@ measure_rate() {
 
 apply_shaping() {
   local mbit="$1"
+  if [[ "${DIRECTION}" == "upload" ]]; then
+    tc qdisc add dev "${IFACE}" root handle 1: htb default 10
+    tc class add dev "${IFACE}" parent 1: classid 1:10 htb \
+        rate "${mbit}mbit" ceil "${mbit}mbit" quantum 1514
+    tc qdisc add dev "${IFACE}" parent 1:10 handle 10: fq_codel
+    return
+  fi
   modprobe ifb numifbs=0 2>/dev/null || true
   ip link add "${IFB}" type ifb 2>/dev/null || true
   ip link set "${IFB}" up
@@ -109,6 +143,7 @@ apply_shaping() {
 
 remove_shaping() {
   tc qdisc del dev "${IFACE}" ingress 2>/dev/null || true
+  tc qdisc del dev "${IFACE}" root 2>/dev/null || true
   tc qdisc del dev "${IFB}" root 2>/dev/null || true
   ip link del "${IFB}" 2>/dev/null || true
 }
@@ -141,7 +176,7 @@ ping -n -i 0.3 "${PING_TARGET}" | awk -F'time=' '/time=/ {split($2,t," "); print
 PING_PID=$!
 sleep 8
 
-pause_for "Phase 2 of 3: start the download, UNSHAPED. Watch the call break up."
+pause_for "Phase 2 of 3: saturate the ${DIRECTION}, UNSHAPED. Watch the call break up."
 
 start_download
 sleep 6
@@ -150,7 +185,7 @@ echo
 echo "  ...link carrying ${RATE} Mbps, no shaping. Latency should be climbing."
 echo
 
-pause_for "Phase 3 of 3: turn shaping ON. The download keeps running."
+pause_for "Phase 3 of 3: turn shaping ON. The transfer keeps running."
 
 SHAPED="$(awk -v r="${RATE}" -v p="${SHAPED_PERCENT}" \
           'BEGIN { v = r * p / 100; if (v < 1) v = 1; printf "%.1f", v }')"

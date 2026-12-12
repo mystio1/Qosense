@@ -24,6 +24,15 @@ PING_TARGET="${PING_TARGET:-1.1.1.1}"
 PROBE_SECONDS="${PROBE_SECONDS:-10}"
 IFB="ifb-qos"
 
+# Which way to load the link. On an asymmetric connection the slower, more
+# crudely buffered direction is usually the upload, and that is where a call
+# is actually lost: measured here, saturating the upload added roughly six
+# times the delay that saturating the download did.
+DIRECTION="${DIRECTION:-upload}"
+UPLOAD_URL="${UPLOAD_URL:-https://speed.cloudflare.com/__up}"
+UPLOAD_CHUNK_MB="${UPLOAD_CHUNK_MB:-25}"
+UPLOAD_FILE=""
+
 # Load is sustained by fetching these repeatedly. Several sources, because a
 # single one rate-limits after a few runs: Cloudflare starts answering 429,
 # and a silent 429 loop looks exactly like an idle link, which would quietly
@@ -70,14 +79,22 @@ cleanup() {
     kill "${p}" 2>/dev/null || true
   done
   tc qdisc del dev "${IFACE}" ingress 2>/dev/null || true
+  tc qdisc del dev "${IFACE}" root 2>/dev/null || true
   tc qdisc del dev "${IFB}" root 2>/dev/null || true
   ip link del "${IFB}" 2>/dev/null || true
+  [[ -n "${UPLOAD_FILE:-}" ]] && rm -f "${UPLOAD_FILE}" 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
-# Start clean, in case an earlier run was interrupted.
+# Start clean, in case an earlier run was interrupted. The payload is built
+# after this, because cleanup removes it.
 cleanup
 trap cleanup EXIT INT TERM
+
+if [[ "${DIRECTION}" == "upload" ]]; then
+  UPLOAD_FILE="$(mktemp)"
+  dd if=/dev/zero of="${UPLOAD_FILE}" bs=1M count="${UPLOAD_CHUNK_MB}" status=none
+fi
 
 # --- measurement helpers ----------------------------------------------------
 
@@ -109,13 +126,20 @@ start_download() {
   local i
   for (( i = 0; i < STREAMS; i++ )); do
     (
-      # Each stream starts on a different source and rotates, so throttling
-      # one of them costs a fraction of the load rather than all of it.
-      local n=$(( i % ${#DOWNLOAD_URLS[@]} ))
-      while [[ -f "${RUNFLAG}" ]]; do
-        curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URLS[$n]}" || true
-        n=$(( (n + 1) % ${#DOWNLOAD_URLS[@]} ))
-      done
+      if [[ "${DIRECTION}" == "upload" ]]; then
+        while [[ -f "${RUNFLAG}" ]]; do
+          curl -s -o /dev/null --max-time 120 \
+               -X POST --data-binary "@${UPLOAD_FILE}" "${UPLOAD_URL}" || true
+        done
+      else
+        # Each stream starts on a different source and rotates, so throttling
+        # one of them costs a fraction of the load rather than all of it.
+        local n=$(( i % ${#DOWNLOAD_URLS[@]} ))
+        while [[ -f "${RUNFLAG}" ]]; do
+          curl -s -o /dev/null --max-time 120 "${DOWNLOAD_URLS[$n]}" || true
+          n=$(( (n + 1) % ${#DOWNLOAD_URLS[@]} ))
+        done
+      fi
     ) &
     DL_PIDS+=($!)
   done
@@ -136,24 +160,39 @@ stop_download() {
   RUNFLAG=""
 }
 
-# Bytes received on the interface, for working out throughput.
-rx_bytes() { cat "/sys/class/net/${IFACE}/statistics/rx_bytes"; }
+# Bytes carried in whichever direction is under test.
+rx_bytes() {
+  if [[ "${DIRECTION}" == "upload" ]]; then
+    cat "/sys/class/net/${IFACE}/statistics/tx_bytes"
+  else
+    cat "/sys/class/net/${IFACE}/statistics/rx_bytes"
+  fi
+}
 
-apply_ingress_shaping() {
+# Hold the rate below what the link carries, so the queue forms here, where
+# FQ-CoDel keeps it short, instead of in the operator's buffer where nothing
+# can reach it.
+apply_shaping() {
   local mbit="$1"
+
+  if [[ "${DIRECTION}" == "upload" ]]; then
+    # Outbound traffic can be shaped on the interface directly.
+    tc qdisc add dev "${IFACE}" root handle 1: htb default 10
+    tc class add dev "${IFACE}" parent 1: classid 1:10 htb \
+        rate "${mbit}mbit" ceil "${mbit}mbit" quantum 1514
+    tc qdisc add dev "${IFACE}" parent 1:10 handle 10: fq_codel
+    return
+  fi
+
+  # Inbound traffic has already arrived by the time it is seen, so it has to
+  # be redirected to an intermediate device and shaped there.
   modprobe ifb numifbs=0 2>/dev/null || true
   ip link add "${IFB}" type ifb 2>/dev/null || true
   ip link set "${IFB}" up
-
-  # Redirect everything arriving on the real interface into the shaper.
   tc qdisc add dev "${IFACE}" handle ffff: ingress
   tc filter add dev "${IFACE}" parent ffff: protocol all prio 1 u32 \
       match u32 0 0 flowid 1:1 \
       action mirred egress redirect dev "${IFB}"
-
-  # Hold the arrival rate below what the link can deliver, so the queue forms
-  # here, where FQ-CoDel can keep it short, instead of in the operator's
-  # buffer where nothing can reach it.
   tc qdisc add dev "${IFB}" root handle 1: htb default 10
   tc class add dev "${IFB}" parent 1: classid 1:10 htb \
       rate "${mbit}mbit" ceil "${mbit}mbit" quantum 1514
@@ -163,7 +202,7 @@ apply_ingress_shaping() {
 # --- the three phases -------------------------------------------------------
 
 echo "QoSense real-link test"
-echo "interface ${IFACE}, pinging ${PING_TARGET}, ${DURATION}s per loaded phase"
+echo "interface ${IFACE}, ${DIRECTION} load, pinging ${PING_TARGET}, ${DURATION}s per loaded phase"
 echo
 
 echo "[1/4] Idle round-trip time..."
@@ -203,7 +242,7 @@ fi
 SHAPED_MBIT="${RATE_MBIT:-$(awk -v r="${MEASURED_MBIT}" -v p="${SHAPED_PERCENT}" \
                  'BEGIN { v = r * p / 100; if (v < 1) v = 1; printf "%.1f", v }')}"
 
-echo "[3/4] Download running, no shaping (${DURATION}s)..."
+echo "[3/4] ${DIRECTION^} running, no shaping (${DURATION}s)..."
 BEFORE="$(rx_bytes)"
 start_download
 sleep 2
@@ -215,7 +254,7 @@ UN_MBIT="$(awk -v a="${BEFORE}" -v b="${AFTER}" -v s="${DURATION}" \
 echo "      avg ${UN_AVG} ms, p95 ${UN_P95} ms, throughput ${UN_MBIT} Mbps"
 
 echo "[4/4] Same download, shaped to ${SHAPED_MBIT} Mbps (${DURATION}s)..."
-apply_ingress_shaping "${SHAPED_MBIT}"
+apply_shaping "${SHAPED_MBIT}"
 BEFORE="$(rx_bytes)"
 start_download
 sleep 2
@@ -230,8 +269,10 @@ echo "      avg ${SH_AVG} ms, p95 ${SH_P95} ms, throughput ${SH_MBIT} Mbps"
 
 # --- report -----------------------------------------------------------------
 
-ADDED_UN="$(awk -v a="${UN_P95}" -v b="${IDLE_P95}" 'BEGIN { printf "%.2f", a - b }')"
-ADDED_SH="$(awk -v a="${SH_P95}" -v b="${IDLE_P95}" 'BEGIN { printf "%.2f", a - b }')"
+# Signed, because shaping can land below the idle figure on a link whose
+# baseline drifts between phases, and "+-10.30" would be nonsense.
+ADDED_UN="$(awk -v a="${UN_P95}" -v b="${IDLE_P95}" 'BEGIN { printf "%+.2f", a - b }')"
+ADDED_SH="$(awk -v a="${SH_P95}" -v b="${IDLE_P95}" 'BEGIN { printf "%+.2f", a - b }')"
 
 REPORT="${OUTDIR}/real_link_${STAMP}.md"
 {
@@ -244,8 +285,8 @@ REPORT="${OUTDIR}/real_link_${STAMP}.md"
   echo "| | avg RTT | p95 RTT | added delay (p95) | throughput |"
   echo "|---|---|---|---|---|"
   echo "| Idle | ${IDLE_AVG} ms | ${IDLE_P95} ms | — | — |"
-  echo "| Download, no shaping | ${UN_AVG} ms | ${UN_P95} ms | +${ADDED_UN} ms | ${UN_MBIT} Mbps |"
-  echo "| Download, shaped | ${SH_AVG} ms | ${SH_P95} ms | +${ADDED_SH} ms | ${SH_MBIT} Mbps |"
+  echo "| ${DIRECTION^}, no shaping | ${UN_AVG} ms | ${UN_P95} ms | ${ADDED_UN} ms | ${UN_MBIT} Mbps |"
+  echo "| ${DIRECTION^}, shaped | ${SH_AVG} ms | ${SH_P95} ms | ${ADDED_SH} ms | ${SH_MBIT} Mbps |"
   echo
   echo "Round-trip time is measured by \`ping\` to ${PING_TARGET}; throughput is read"
   echo "from the kernel's own interface counters, not from the downloader."
