@@ -8,61 +8,98 @@ public internet, with `hw/real_link_test.sh`.
 It answers one question: **does the standing queue this project targets form
 outside the simulator, and does the same remedy remove it?**
 
+It also answers a second question we did not set out to ask, and the answer
+was no. That is recorded too.
+
 ---
 
 ## Setup
 
-An iPhone on a mobile network, tethered to the test machine over USB. The
-machine saturates the link in one direction while `ping` measures round-trip
-time to `1.1.1.1`. Throughput is read from the kernel's own interface
-counters, not from the transfer tool.
+An iPhone on a mobile network, tethered to the test machine over USB, with its
+hotspot shared to two more phones. The machine saturates the link while `ping`
+measures round-trip time to `1.1.1.1`. Throughput is read from the kernel's
+own interface counters, not from the transfer tool.
 
 Three phases per run: idle, saturated with no shaping, and saturated with the
-rate held at 85% of what the link was just measured to carry, using HTB for
-the rate and FQ-CoDel for the queue.
+rate held below what the link was just measured to carry, using HTB for the
+rate and FQ-CoDel for the queue.
 
-Round-trip time is reported at the 95th percentile. The worst moments are what
-break a call; the average hides them.
+Round-trip time is reported at the 95th percentile. The worst moments break a
+call; the average hides them.
 
 The laboratory agent is **not involved**. This is plain `tc` on the host's own
 interface; nothing under `lab/` is touched.
 
 ---
 
-## Upload is where the damage is
+## Saturating both directions is what hurts
 
-The first attempt saturated the **download** and barely moved anything: over
-three runs the 95th percentile rose by a median of about 9 ms. A video call
-does not notice 9 ms. The link is asymmetric — roughly 180 Mbps down against
-15–30 Mbps up — and the downstream direction turned out to be well managed
-already.
+Three load patterns were tried, and they differ by more than an order of
+magnitude:
 
-Saturating the **upload** was a different matter, adding roughly six times the
-delay. The slower, more crudely buffered direction is where a call is actually
-lost, and on this connection that is upstream. The script therefore defaults
-to `DIRECTION=upload`.
+| Load | added delay (p95) | runs |
+|---|---|---|
+| Download only | +8.9 ms | 3 |
+| Upload only | +56.2 ms | 8 |
+| **Both at once** | **+179 to +185 ms** | 2 |
 
-Both results are given below, because the download result is the more
-surprising one and omitting it would misrepresent the link.
+The link is asymmetric - roughly 180 Mbps down against 15-30 Mbps up - and
+the downstream direction is already well managed, so loading it alone does
+almost nothing. Loading the upload alone is six times worse.
+
+Loading both together is worse than either, and worse than their sum. A
+saturated uplink delays the acknowledgements the downlink depends on, so each
+direction degrades the other. This is why the standard bufferbloat benchmark
+loads both at once, and why testing one at a time understated the problem.
 
 ---
 
-## Results: upload saturated, 8 runs
+## Results: both directions saturated
 
-Medians over 8 runs:
+Shaped to 70% of the rate measured moments earlier, in each direction:
 
-| | p95 RTT | added delay | throughput |
-|---|---|---|---|
-| Idle | 69.3 ms | — | — |
-| Upload, no shaping | **125.5 ms** | **+56.2 ms** | 14.3 Mbps |
-| Upload, shaped | **68.9 ms** | **-0.4 ms** | 10.7 Mbps |
+| | idle p95 | saturated | shaped | up (Mbps) | down (Mbps) |
+|---|---|---|---|---|---|
+| Run A | 101.0 ms | **286.0 ms** | **76.2 ms** | 15.6 to 9.2 | 51.8 to 31.9 |
+| Run B | 82.0 ms | **261.0 ms** | **76.8 ms** | 14.4 to 8.8 | 38.2 to 24.7 |
 
-Shaping returned the 95th percentile to its idle value while the upload
-continued at about three quarters of its unshaped rate.
+Saturation added about 180 ms to the 95th percentile. Shaping removed all of
+it, finishing slightly **below** the idle figure in both runs - FQ-CoDel
+manages the queue better than the interface's default discipline does, so the
+shaped state is not merely as good as idle but marginally better.
 
-Every run, so the spread is visible rather than hidden behind a median:
+Throughput cost: roughly 40% in each direction.
 
-| Run | idle p95 | no shaping | shaped | shaped better? |
+## Results: upload only, and what the safety margin is worth
+
+The shaped rate is a percentage of a capacity probe taken seconds earlier. How
+conservative that percentage is turns out to matter.
+
+| | shaped to 85% | shaped to 70% |
+|---|---|---|
+| Runs | 8 | 6 |
+| Idle p95 (median) | 69.3 ms | 90.7 ms |
+| Saturated p95 (median) | 125.5 ms | 133.0 ms |
+| Shaped p95 (median) | 68.9 ms | **64.8 ms** |
+| Runs where shaping helped | **7 of 8** | **6 of 6** |
+| Throughput while shaped | 10.7 Mbps | 9.2 Mbps |
+
+At 85%, one run in eight was **worse** when shaped - 137.0 ms against 92.4 ms
+unshaped. On a mobile link the available rate moves underneath the probe:
+shape to 85% of a rate that has since collapsed and the shaper is no longer
+below the bottleneck, so it adds a queue instead of removing one.
+
+At 70% that did not happen in six runs, at a cost of about 14% more
+throughput. The margin buys reliability and is paid for in capacity.
+
+**This is the case for an adaptive capacity estimator, measured.** A fixed
+percentage must either be wasteful or occasionally wrong, because it cannot
+know the rate has changed. Estimating capacity continuously is the only way
+out, and that is what QoSense's estimator does - though it was not used here.
+
+Every upload run at 85%, so the spread is visible rather than hidden:
+
+| Run | idle p95 | saturated | shaped | helped? |
 |---|---|---|---|---|
 | 1 | 48.0 ms | 114.0 ms | 69.4 ms | yes |
 | 2 | 47.4 ms | 92.4 ms | **137.0 ms** | **no** |
@@ -73,77 +110,66 @@ Every run, so the spread is visible rather than hidden behind a median:
 | 7 | 70.1 ms | 148.0 ms | 95.8 ms | yes |
 | 8 | 74.8 ms | 134.0 ms | 79.7 ms | yes |
 
-**Seven runs of eight improved. Run 2 was worse when shaped**, by a wide
-margin. The likely cause is that the shaped rate is derived from a probe taken
-just beforehand, and on a mobile link the available rate moves underneath it:
-shape to 85% of a rate that has since collapsed and the shaper is no longer
-below the bottleneck, so it adds a queue instead of removing one. That failure
-mode is precisely what an adaptive capacity estimator exists to prevent, and
-this fixed-rate script has none. It is reported rather than dropped.
-
-The link also degraded during the session — upload fell from about 30 Mbps in
-the first three runs to about 13 Mbps in the last five, and idle round-trip
-time rose from roughly 48 ms to roughly 75 ms. The effect held across both
-conditions.
-
-## Results: download saturated, 3 runs
-
-| | p95 RTT | added delay | throughput |
-|---|---|---|---|
-| Idle | 48.5 ms | — | — |
-| Download, no shaping | 59.0 ms | +8.9 ms | 168.9 Mbps |
-| Download, shaped | 50.1 ms | +1.4 ms | 64.0 Mbps |
-
-The delay improvement is real but small. The throughput cost is not: 62%,
-far worse than the 85% target the shaper was given.
-
-That cost is an artefact of the environment. These runs were made inside WSL2,
-where inbound shaping redirects every packet through an intermediate device in
-software, and above roughly 60–70 Mbps that redirection becomes the
-bottleneck. Outbound shaping needs no such redirect, which is why the upload
-figures do not show the same loss. `sch_cake`, which would do this work in one
-qdisc instead of two, is absent from the WSL2 kernel. A gateway on hardware
-intended for the job would not pay this. We have not measured that, so we do
-not claim it.
+The link degraded during that session - upload fell from about 30 Mbps to
+about 13 Mbps and idle round-trip time rose from roughly 48 ms to 75 ms. The
+effect held across both conditions.
 
 ---
 
-## A video call was not disrupted
+## No application-level harm was observed, in any configuration
 
-A second device on a video call, sharing the same connection, was unaffected
-throughout — including the upload runs that added 56 ms to the 95th
-percentile. The call was watched in every phase and never degraded.
+A second phone held a video call and a third streamed video, both sharing the
+connection, while the tests ran. They were watched in every phase of every
+configuration, including the bidirectional runs that reached **286 ms**.
 
-That is consistent with the numbers. A loaded 95th percentile of 125 ms is
-still within what a modern conferencing application hides with adaptive jitter
-buffering and forward error correction; visible disruption needs several
-hundred milliseconds, appreciable loss, or a worse-buffered link. The
-laboratory's emulated link reaches 311 ms precisely because it is built to be
-that bad.
+**Neither was visibly affected at any point.** The call did not freeze,
+pixelate or break up, and the stream did not stall or drop quality.
+
+This is consistent with the numbers rather than in spite of them. 261-286 ms
+round-trip is roughly 130-143 ms one way, and ITU-T G.114 puts the threshold
+for acceptable interactive voice at 150 ms one way. The delay never crossed
+the point at which a person notices, and modern conferencing codecs absorb
+what is left with adaptive jitter buffering and forward error correction.
+
+Breaking such a call visibly needs several hundred milliseconds more, or
+appreciable packet loss. The emulated laboratory link reaches **311 ms of
+added delay** - not 311 ms in total - precisely because it is built to be that
+badly behaved. A well-provisioned 5G connection is not.
 
 **No claim is made here that QoSense rescued a call on real hardware.** What
-was measured is the delay, and the delay is what is reported.
+was measured is delay, and delay is what is reported. The honest summary is
+that the problem is real and measurable on a real link, the remedy works, and
+on this particular link neither was severe enough for a user to notice.
+
+---
 
 ## What this is not
 
 - It is **one machine shaping its own traffic**, not QoSense acting as a
-  gateway for a household. A device that does not cooperate can still spoil
-  the link for everyone else on it.
+  gateway for a household. The other devices shared the link but were never
+  routed through the shaper, so they were never protected by it - only spared
+  load the test machine stopped generating.
 - It uses the **fixed** mechanism, equivalent to the `FIXED_SHAPING` baseline.
   The adaptive controller, the capacity estimator and both models are not
-  exercised — and run 2 shows what their absence costs.
-- The improvement is smaller than the laboratory's (+292.75 ms to +0.07 ms),
-  which emulates a deliberately badly buffered link.
-- One connection, one device, one session. Enough to show the effect is real
-  outside the simulator; not enough to characterise it.
+  exercised - and the 85% failure shows what their absence costs.
+- Inbound shaping under WSL2 redirects every packet through an intermediate
+  device in software, which becomes the bottleneck above roughly 60-70 Mbps.
+  The download-only figures showed a 62% throughput loss for that reason.
+  Outbound shaping needs no such redirect. A gateway on hardware intended for
+  the job would not pay this; we have not measured that, so we do not claim
+  it. `sch_cake`, which would replace both qdiscs with one, is absent from the
+  WSL2 kernel.
+- One connection, one device shaped, two sessions. Enough to show the effect
+  is real outside the simulator; not enough to characterise it.
 
 ---
 
 ## Reproducing it
 
 ```bash
-sudo ./hw/real_link_test.sh                  # upload, the default
+sudo ./hw/real_link_test.sh                        # upload, the default
 DIRECTION=download sudo ./hw/real_link_test.sh
+SHAPED_PERCENT=70 sudo ./hw/real_link_test.sh      # the wider margin
 ```
 
 `hw/demo_live.sh` is the same thing paced for recording, with pauses between
