@@ -75,22 +75,25 @@ five runs is close to **1 GB**. Check your allowance before starting, and lower
 
 ---
 
-## Capturing the part that matters
+## A video call did not break, and that is worth recording too
 
-The script measures the laptop. The stronger evidence is on **Phone B**, the
-device that is not downloading anything and still suffers.
+The obvious demonstration is a second device on a video call that falls apart
+when the link is saturated and recovers when it is shaped. **We tried it and
+the call did not break.** It was unaffected throughout, in both directions,
+including the upload runs that added 56 ms to the 95th percentile.
 
-Record this, in one continuous video if you can:
+That is not a failure of the measurement. 125 ms of round-trip time is still
+inside what a modern conferencing application absorbs: adaptive jitter buffers
+and forward error correction are built precisely to hide this much. Breaking
+one visibly needs several hundred milliseconds, heavy loss, or a far more
+crudely buffered link than this one.
 
-1. Start a video call on Phone B. Let it settle — it should be clear.
-2. Start the unshaped download on the laptop. **The call breaks up.**
-3. Apply shaping. **The call recovers while the download continues.**
+So the evidence here is the **measured delay**, not an anecdote about a call.
+Do not claim a call was rescued. If it is ever reproduced on a worse link, the
+observation can be added then, with the conditions it needed.
 
-A judge watching a call come back is more persuasive than any table. Keep the
-laptop's terminal in frame so the two are visibly connected.
-
-For numbers from Phone B, run a continuous ping to the same target from a
-terminal app and screenshot it in each of the three states.
+If you do attempt it, keep the terminal in frame beside the device so the two
+are visibly connected, and report what actually happened either way.
 
 ---
 

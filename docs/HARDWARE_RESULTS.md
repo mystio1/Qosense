@@ -108,6 +108,22 @@ not claim it.
 
 ---
 
+## A video call was not disrupted
+
+A second device on a video call, sharing the same connection, was unaffected
+throughout — including the upload runs that added 56 ms to the 95th
+percentile. The call was watched in every phase and never degraded.
+
+That is consistent with the numbers. A loaded 95th percentile of 125 ms is
+still within what a modern conferencing application hides with adaptive jitter
+buffering and forward error correction; visible disruption needs several
+hundred milliseconds, appreciable loss, or a worse-buffered link. The
+laboratory's emulated link reaches 311 ms precisely because it is built to be
+that bad.
+
+**No claim is made here that QoSense rescued a call on real hardware.** What
+was measured is the delay, and the delay is what is reported.
+
 ## What this is not
 
 - It is **one machine shaping its own traffic**, not QoSense acting as a
