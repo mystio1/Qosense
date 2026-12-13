@@ -145,20 +145,6 @@ met because neither the files nor the family are renamed.
   `lab/agent/packet_traces/README.md`. Replayed in the laboratory only; not
   used for training.
 
-## Development-time skills (`.claude/skills/`)
-
-Two skills from [anthropics/skills](https://github.com/anthropics/skills),
-copied in unchanged and used only while developing the interface; they are not
-part of the shipped application and nothing in `frontend/` or `backend/`
-imports them.
-
-| Skill | Licence |
-|---|---|
-| `frontend-design` | Apache-2.0 |
-| `webapp-testing` | Apache-2.0 |
-
-The full licence text is kept beside each one in its own `LICENSE.txt`.
-
 ## Regenerating this list
 
 All transitive dependencies, with licences, can be listed with:

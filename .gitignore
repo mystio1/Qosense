@@ -38,3 +38,7 @@ backend/recordings/
 /*.mp4
 /*.pdf
 /*.png
+
+# Local development tools and raw batch-run console logs
+.claude/
+backend/evaluation/results/**/*.log
