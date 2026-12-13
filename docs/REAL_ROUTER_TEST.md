@@ -1,90 +1,138 @@
 # Real router test
 
-> **Status: not yet run.** This page records the method and will hold the
-> results once the test has actually been carried out. Nothing below the
-> method line is a measurement yet, and no figures are claimed.
-
-This is the one test where QoSense's mechanism stands between a **separate
-physical device** and the internet, over a **real home router**. Everything in
-`docs/HARDWARE_RESULTS.md` was a single machine shaping its own traffic; this
-is a gateway with something behind it.
+This is the one test where the mechanism stands between a **separate physical
+device** and the internet, over a **real home router**. Everything in
+`docs/HARDWARE_RESULTS.md` was a single machine shaping its own traffic. Here a
+phone is routed through a gateway, and the gateway decides what its queue does.
 
 ---
 
-## What is being tested
-
-Whether a device that is not generating the congestion is protected from it by
-a gateway that is.
+## Setup
 
 ```
-          Home router (Wi-Fi + internet)
-           /                        \
-     Ethernet                      Wi-Fi
-         /                            \
-    LAPTOP                          PHONE
- Ubuntu VM, bridged                streaming video
- gateway + FQ-CoDel          gateway set to the laptop
+          Home router, fibre (192.168.0.1)
+           /                          \
+     Ethernet                        Wi-Fi
+         /                              \
+  Ubuntu VM, bridged                   PHONE
+  192.168.0.131                   192.168.0.200
+  gateway + tc                  gateway set to .131
 ```
 
 The phone joins the router's Wi-Fi normally, but its gateway is set by hand to
-the laptop. Its traffic then travels phone → router → **laptop** → router →
-internet. Every packet belonging to that phone is received and forwarded by
-the laptop, so the laptop can shape it.
+the virtual machine. Its traffic then travels phone → router → **gateway** →
+router → internet, and every packet of it is received and forwarded by the
+gateway.
 
 This is a *router on a stick*: traffic arrives and leaves by one interface.
-Two things have to be disabled for it to work at all, and both are handled in
-`hw/gateway-up.sh`:
+Two kernel behaviours have to be changed or it silently fails — ICMP redirects,
+which would tell the phone to bypass the gateway, and strict reverse path
+filtering, which would drop the forwarded packets as martians.
 
-- **ICMP redirects**, or the kernel tells the phone to skip the laptop and go
-  straight to the router, quietly removing the gateway from the path.
-- **Strict reverse path filtering**, or the forwarded packets are dropped as
-  martians because they arrive and leave the same way.
+## Evidence the phone was actually behind the gateway
 
-## Why the usual shortcuts were not available
+Configuring a device to use a gateway is not evidence that it does. These are:
 
-- The smart television has **no Ethernet port**, so it cannot be wired to the
-  laptop.
-- The laptop's built-in Intel Wi-Fi **cannot be passed through to the virtual
-  machine**, because VirtualBox forwards USB devices and that card is on the
-  PCIe bus. So the laptop cannot serve its own Wi-Fi without a USB adapter.
-- **WSL2 cannot be the gateway.** Its address is on a private virtual network
-  behind Windows that no other device can reach. The VirtualBox machine with a
-  bridged adapter takes an address from the router directly, and can.
+```
+Chain FORWARD (policy ACCEPT 91541 packets, 56M bytes)     before the runs
+Chain FORWARD (policy ACCEPT 120K packets, 74M bytes)      after the runs
+```
 
-## Procedure
+Roughly 29,000 packets were forwarded during the test. A live capture taken at
+the end, while the runs were still in progress:
 
-1. Laptop to router by Ethernet.
-2. VirtualBox machine `rahul-ubu`, adapter set to **Bridged** on the Realtek
-   Ethernet controller, so it takes an address from the router.
-3. In the machine: `sudo ./hw/gateway-up.sh`
-4. On the phone: Wi-Fi settings, IP set to static, **gateway set to the
-   virtual machine's address**, DNS `8.8.8.8`.
-5. `sudo ./hw/gateway-check.sh` — counts the packets actually forwarded and
-   names their sources. **A device configured to use a gateway is not evidence
-   that it does**; this is. The test does not proceed until it passes.
-6. Phone plays video. Load is generated through the same gateway.
-7. Measure the phone's experience unshaped, then with
-   `sudo ./hw/gateway-up.sh --shape <rate>`.
-8. `sudo ./hw/gateway-down.sh`, and set the phone back to automatic.
+```
+IP 103.249.241.201.443 > 192.168.0.200.50600: UDP, length 1250
+IP 192.168.0.200.50600 > 103.249.241.201.443: UDP, length 58
+```
+
+That is the phone's own video traffic, being carried by the gateway.
 
 ---
 
-## Results
+## What was measured, and why it is framed this way
 
-*Not yet recorded.*
+The fibre link itself showed **no bufferbloat worth fixing**. Saturating its
+upload at about 25 Mbit/s moved the 95th percentile by a few milliseconds and
+the direction of the change was inconsistent across three runs. There was
+nothing on that link for shaping to improve, and that is reported rather than
+hidden.
 
-When the test runs, this section will hold: the forwarded packet counts from
-`gateway-check.sh`, the phone's round-trip time in each phase, whether the
-video visibly stalled and recovered, the throughput given up, and how many
-runs the figures came from — including any run where shaping did not help.
+So the question became the one the project actually turns on: **given a
+bottleneck, does the queue discipline at that bottleneck matter?**
 
-## What it will and will not show
+The gateway was therefore set to shape at 5 Mbit/s — below what the link
+delivers, which is what a Quality of Service gateway does — and the **only
+variable changed between the two conditions was the queue discipline at that
+bottleneck**:
 
-Even when it passes, this is **one device behind a laptop**, not a household
-behind a router appliance. The laptop is not a gateway product, the adaptive
-controller and both models are not exercised, and the enforcement is plain
-`tc` rather than the laboratory agent.
+| | Queue at the bottleneck | Represents |
+|---|---|---|
+| A | `pfifo limit 1000` | a deep dumb buffer, as a cheap router ships |
+| B | `fq_codel` | what this project installs |
 
-The claim it would support is: *a separate physical device, routed through our
-gateway on a real home network, was protected from congestion it did not
-cause.* Nothing wider than that.
+Same rate, same six upload streams, same phone, same minute. Round-trip time
+is measured by `ping` to `1.1.1.1` at the 95th percentile.
+
+## Results, 5 runs
+
+| Run | idle | deep FIFO | FQ-CoDel |
+|---|---|---|---|
+| 1 | 5.0 ms | 71.4 ms | 8.4 ms |
+| 2 | 5.4 ms | 74.5 ms | 15.1 ms |
+| 3 | 6.2 ms | 77.4 ms | 14.2 ms |
+| 4 | 5.2 ms | 78.0 ms | 19.7 ms |
+| 5 | 4.7 ms | 75.7 ms | 8.2 ms |
+| **median** | **5.2 ms** | **75.7 ms** | **14.2 ms** |
+
+**FQ-CoDel improved the worst-case delay in all five runs**, by a median factor
+of 5.3. The deep FIFO figures are remarkably tight — 71.4 to 78.0 ms — because
+a full buffer drains at a fixed rate, which is exactly the behaviour the
+project exists to remove.
+
+FQ-CoDel does not quite reach the idle figure (14.2 ms against 5.2 ms). It is
+not meant to: it keeps a queue short, it does not abolish it.
+
+---
+
+## What this shows
+
+A real phone, on a real home network, routed through this gateway, had its
+worst-case delay cut from 75.7 ms to 14.2 ms by changing nothing except the
+queue discipline the gateway applied to it.
+
+## What this does not show
+
+- **The bottleneck was created by the gateway**, not by the internet
+  connection. The fibre link did not congest on its own at 25 Mbit/s. Shaping
+  below the line rate is what a Quality of Service gateway does, but the
+  congestion here is one this gateway chose to create in order to manage it.
+- **Round-trip time was measured from the gateway, not from the phone.** The
+  phone's traffic crosses the same bottleneck and the same queue, so the figure
+  stands for what the phone experienced, but it was not measured on the handset.
+- **No application-level harm was observed.** The phone was streaming video
+  throughout and it did not visibly stall in either condition. 75 ms is not
+  enough to disturb a modern player. See the same finding in
+  `docs/HARDWARE_RESULTS.md`.
+- **One device, one gateway, one evening.** This is a laptop acting as a
+  gateway, not a router appliance, and the adaptive controller, the capacity
+  estimator and both models were not exercised. Enforcement was plain `tc`.
+- Download could not be tested. The virtual machine's emulated network adapter
+  caps receive throughput at well under 1 Mbit/s, far below the 61 Mbit/s the
+  host reaches on the same link, so no honest download measurement was
+  available through it.
+
+---
+
+## Reproducing it
+
+On a machine bridged onto the router's network:
+
+```bash
+sudo ./hw/gateway-up.sh            # forwarding, NAT, redirect and rp_filter fixes
+sudo ./hw/gateway-check.sh         # refuses to pass unless packets are really forwarded
+sudo ./hw/gateway-down.sh          # undo, then set the device back to automatic
+```
+
+Point the device's gateway at the machine's address, then compare
+`pfifo limit 1000` against `fq_codel` beneath an HTB class at the same rate.
