@@ -30,3 +30,11 @@ backend/evaluation/results/demo_*.json
 
 # Every LIVE run is recorded here; curated replays are committed under backend/replays/
 backend/recordings/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Loose media at the repo root (originals live in references/ and frontend/public/)
+/*.mp4
+/*.pdf
+/*.png
