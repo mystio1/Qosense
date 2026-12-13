@@ -240,6 +240,22 @@ FQ-CoDel improved the worst case in all five runs. When both directions were
 saturated on a real cellular link, shaping removed **180 ms of added delay**,
 finishing slightly below the idle figure.
 
+### The gateway forwarding real traffic
+
+A phone's traffic routed through the Ubuntu gateway — verified with iptables
+FORWARD counters and live packet captures showing real HTTPS and QUIC traffic
+flowing through the machine.
+
+![Gateway forwarding proof](hw/proof/01-gateway-forwarding.png)
+
+### Queue discipline comparison on a real link
+
+Same HTB rate limit, two queue disciplines: a deep FIFO (the default) vs
+FQ-CoDel. Five runs at a 5 Mbps bottleneck — FQ-CoDel cut round-trip time from
+75.7 ms to 14.2 ms in every run.
+
+![Queue comparison results](hw/proof/02-queue-comparison-results.png)
+
 Full transcript and proof screenshots: **[hw/proof/](hw/proof/)** and
 **[docs/REAL_ROUTER_TEST.md](docs/REAL_ROUTER_TEST.md)**.
 
