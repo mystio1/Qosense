@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 760" width="1180" height="760" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>QoSense measured results: extra delay and voice call quality</title>
+  <desc>Median extra delay for calls and games, and estimated voice Mean Opinion Score, without QoS and with QoSense Mode 3, across the three case-study scenarios. Ten real laboratory runs per cell.</desc>
+  <style>
+    .ttl  { font-size:19px; font-weight:600; fill:#111111; }
+    .sub  { font-size:12.5px; fill:#626260; }
+    .pnl  { font-size:15px; font-weight:600; fill:#111111; }
+    .pnls { font-size:11.5px; fill:#626260; }
+    .scn  { font-size:13px; font-weight:600; fill:#111111; }
+    .arm  { font-size:11.5px; fill:#626260; }
+    .val  { font-size:12.5px; font-weight:600; fill:#111111; }
+    .valA { font-size:12.5px; font-weight:600; fill:#c23f00; }
+    .ax   { font-size:11px; fill:#9c9fa5; }
+    .grid { stroke:#d3cec6; stroke-width:1; }
+    .axis { stroke:#9c9fa5; stroke-width:1; }
+  </style>
+
+  <rect width="1180" height="760" fill="#f5f1ec"/>
+  <text class="ttl" x="32" y="40">Measured on a real Linux testbed, 10 runs per bar</text>
+  <text class="sub" x="32" y="62">Real network namespaces, real tc shaping, every change read back from the kernel. Values are medians across runs. The broadband link itself is emulated with netem and is hidden from the controller.</text>
+
+  <!-- ================= Panel A: added delay ================= -->
+  <text class="pnl"  x="32" y="108">Extra delay for calls and games</text>
+  <text class="pnls" x="32" y="128">Probe round-trip time above the idle baseline. Lower is better.</text>
+
+  <!-- gridlines 0..450 ms, scale 1.75 px/ms from x=300 -->
+  <line class="axis" x1="300" y1="150" x2="300" y2="446"/>
+  <line class="grid" x1="475"  y1="150" x2="475"  y2="446"/>
+  <line class="grid" x1="650"  y1="150" x2="650"  y2="446"/>
+  <line class="grid" x1="825"  y1="150" x2="825"  y2="446"/>
+  <line class="grid" x1="1000" y1="150" x2="1000" y2="446"/>
+  <text class="ax" x="300"  y="464" text-anchor="middle">0</text>
+  <text class="ax" x="475"  y="464" text-anchor="middle">100</text>
+  <text class="ax" x="650"  y="464" text-anchor="middle">200</text>
+  <text class="ax" x="825"  y="464" text-anchor="middle">300</text>
+  <text class="ax" x="1000" y="464" text-anchor="middle">400 ms</text>
+
+  <!-- Scenario 1: disc image download during a work call -->
+  <text class="scn" x="32" y="172">A big download during a work call</text>
+  <text class="arm" x="290" y="196" text-anchor="end">No QoS</text>
+  <rect x="300" y="182" width="494" height="20" fill="#111111"/>
+  <text class="val" x="804" y="197">282.2 ms</text>
+  <text class="arm" x="290" y="224" text-anchor="end">QoSense</text>
+  <rect x="300" y="210" width="3" height="20" fill="#ff5600"/>
+  <text class="valA" x="313" y="225">1.4 ms</text>
+
+  <!-- Scenario 2: bottleneck drop -->
+  <text class="scn" x="32" y="268">The line drops from 100 to 20 Mbps</text>
+  <text class="arm" x="290" y="292" text-anchor="end">No QoS</text>
+  <rect x="300" y="278" width="762" height="20" fill="#111111"/>
+  <text class="val" x="1072" y="293">435.6 ms</text>
+  <text class="arm" x="290" y="320" text-anchor="end">QoSense</text>
+  <rect x="300" y="306" width="3" height="20" fill="#ff5600"/>
+  <text class="valA" x="313" y="321">1.2 ms</text>
+
+  <!-- Scenario 3: three streams plus gaming -->
+  <text class="scn" x="32" y="364">Three TVs streaming while someone games</text>
+  <text class="arm" x="290" y="388" text-anchor="end">No QoS</text>
+  <rect x="300" y="374" width="141" height="20" fill="#111111"/>
+  <text class="val" x="451" y="389">80.4 ms</text>
+  <text class="arm" x="290" y="416" text-anchor="end">QoSense</text>
+  <rect x="300" y="402" width="3" height="20" fill="#ff5600"/>
+  <text class="valA" x="313" y="417">0.5 ms</text>
+
+  <!-- ================= Panel B: voice MOS ================= -->
+  <text class="pnl"  x="32" y="530">Estimated voice call quality (Mean Opinion Score)</text>
+  <text class="pnls" x="32" y="550">ITU-T G.107 E-model, computed from the measured delay, jitter and loss. 1 is unusable, 4.3 and above is very good. Higher is better.</text>
+
+  <line class="axis" x1="300" y1="572" x2="300" y2="712"/>
+  <line class="grid" x1="475"  y1="572" x2="475"  y2="712"/>
+  <line class="grid" x1="650"  y1="572" x2="650"  y2="712"/>
+  <line class="grid" x1="825"  y1="572" x2="825"  y2="712"/>
+  <line class="grid" x1="1000" y1="572" x2="1000" y2="712"/>
+  <text class="ax" x="300"  y="730" text-anchor="middle">1</text>
+  <text class="ax" x="475"  y="730" text-anchor="middle">2</text>
+  <text class="ax" x="650"  y="730" text-anchor="middle">3</text>
+  <text class="ax" x="825"  y="730" text-anchor="middle">4</text>
+  <text class="ax" x="1000" y="730" text-anchor="middle">5</text>
+
+  <text class="arm" x="290" y="592" text-anchor="end">Download, no QoS</text>
+  <rect x="300" y="580" width="322" height="18" fill="#111111"/>
+  <text class="val" x="632" y="594">2.84</text>
+  <text class="arm" x="290" y="618" text-anchor="end">Download, QoSense</text>
+  <rect x="300" y="606" width="595" height="18" fill="#ff5600"/>
+  <text class="valA" x="905" y="620">4.40</text>
+
+  <text class="arm" x="290" y="662" text-anchor="end">Speed drop, no QoS</text>
+  <rect x="300" y="650" width="7" height="18" fill="#111111"/>
+  <text class="val" x="317" y="664">1.04</text>
+  <text class="arm" x="290" y="688" text-anchor="end">Speed drop, QoSense</text>
+  <rect x="300" y="676" width="593" height="18" fill="#ff5600"/>
+  <text class="valA" x="903" y="690">4.39</text>
+</svg>

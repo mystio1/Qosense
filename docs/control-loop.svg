@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 524" width="1180" height="524" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <title>The QoSense control loop</title>
+  <desc>One pass of the control loop: observe flows and link, classify, estimate capacity, choose a policy, check it against the Safety Guard, apply it to the Linux kernel and read it back, then verify the result and roll back if it degraded.</desc>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#111111"/>
+    </marker>
+    <marker id="arAcc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff5600"/>
+    </marker>
+    <marker id="arStop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c41c1c"/>
+    </marker>
+    <style>
+      .b    { fill:#ffffff; stroke:#d3cec6; stroke-width:1.2; }
+      .bAcc { fill:#ffffff; stroke:#ff5600; stroke-width:1.6; }
+      .t    { font-weight:600; fill:#111111; font-size:14px; }
+      .s    { fill:#626260; font-size:11.5px; }
+      .step { fill:#9c9fa5; font-size:11px; font-weight:600; letter-spacing:.8px; }
+      .fl   { stroke:#111111; stroke-width:1.6; fill:none; marker-end:url(#ar); }
+      .flA  { stroke:#ff5600; stroke-width:1.8; fill:none; marker-end:url(#arAcc); }
+      .flR  { stroke:#c41c1c; stroke-width:1.6; fill:none; stroke-dasharray:6 4; marker-end:url(#arStop); }
+      .lbl  { font-size:11px; fill:#626260; }
+      .lblR { font-size:11px; fill:#c41c1c; font-weight:600; }
+      .lblG { font-size:11px; fill:#0a7d33; font-weight:600; }
+    </style>
+  </defs>
+
+  <rect width="1180" height="524" fill="#f5f1ec"/>
+  <text x="32" y="42" font-size="19" font-weight="600" fill="#111111">The control loop, once every second</text>
+  <text x="32" y="64" class="s">Nothing is reported as applied until the Linux kernel has been read back and the result measured. A change that made things worse is undone.</text>
+
+  <!-- Row 1: observe -> classify -> capacity -> policy -->
+  <rect class="b" x="32" y="96" width="196" height="92" rx="8"/>
+  <text class="step" x="48" y="120">1 · OBSERVE</text>
+  <text class="t"    x="48" y="142">M1 flow observer</text>
+  <text class="s"    x="48" y="162">2 s windows: packet size,</text>
+  <text class="s"    x="48" y="178">gaps, rates. No payload.</text>
+
+  <rect class="b" x="268" y="96" width="196" height="92" rx="8"/>
+  <text class="step" x="284" y="120">2 · CLASSIFY</text>
+  <text class="t"    x="284" y="142">M2 classifier</text>
+  <text class="s"    x="284" y="162">Model 1 (LightGBM), or</text>
+  <text class="s"    x="284" y="178">rules. Unsure → UNKNOWN.</text>
+
+  <rect class="b" x="504" y="96" width="196" height="92" rx="8"/>
+  <text class="step" x="520" y="120">3 · ESTIMATE</text>
+  <text class="t"    x="520" y="142">M3A capacity</text>
+  <text class="s"    x="520" y="162">Delay-driven. The link rate</text>
+  <text class="s"    x="520" y="178">is never revealed to it.</text>
+
+  <rect class="b" x="740" y="96" width="196" height="92" rx="8"/>
+  <text class="step" x="756" y="120">4 · DECIDE</text>
+  <text class="t"    x="756" y="142">M4 policy engine</text>
+  <text class="s"    x="756" y="162">Five named candidates,</text>
+  <text class="s"    x="756" y="178">scored. Minimum hold 4 s.</text>
+
+  <path class="fl" d="M228 142 L262 142"/>
+  <path class="fl" d="M464 142 L498 142"/>
+  <path class="fl" d="M700 142 L734 142"/>
+
+  <!-- M3B advisory feeding the policy engine -->
+  <rect x="504" y="214" width="196" height="64" rx="8" fill="#ffffff" stroke="#9c9fa5" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text class="step" x="520" y="236">ADVISORY</text>
+  <text class="s"    x="520" y="255">M3B Model 2 congestion risk:</text>
+  <text class="s"    x="520" y="271">built and measured, not shipped.</text>
+  <path class="fl" d="M700 246 L820 246 L820 192"/>
+
+  <!-- Down to safety guard -->
+  <path class="fl" d="M936 142 L1072 142 L1072 330 L944 330"/>
+
+  <!-- Row 2 (right to left): safety guard -> enforce -> verify -->
+  <rect class="bAcc" x="740" y="286" width="204" height="92" rx="8"/>
+  <text class="step" x="756" y="310">5 · SAFETY GUARD</text>
+  <text class="t"    x="756" y="332">Hard limits win</text>
+  <text class="s"    x="756" y="352">Floors fit, bulk never starved,</text>
+  <text class="s"    x="756" y="368">bounded change, rollback ready.</text>
+
+  <rect class="bAcc" x="424" y="286" width="248" height="92" rx="8"/>
+  <text class="step" x="440" y="310">6 · APPLY  (privileged agent)</text>
+  <text class="t"    x="440" y="332">M5 enforcement</text>
+  <text class="s"    x="440" y="352">Snapshot → apply tc → read the kernel</text>
+  <text class="s"    x="440" y="368">back. APPLIED only if it matches.</text>
+
+  <rect class="bAcc" x="112" y="286" width="248" height="92" rx="8"/>
+  <text class="step" x="128" y="310">7 · VERIFY</text>
+  <text class="t"    x="128" y="332">M6 verification</text>
+  <text class="s"    x="128" y="352">Compare the delay before and after</text>
+  <text class="s"    x="128" y="368">the change, on measurements.</text>
+
+  <path class="flA" d="M740 332 L678 332"/>
+  <text class="lblG" x="686" y="324">accepted</text>
+  <path class="flA" d="M424 332 L366 332"/>
+
+  <!-- Rejected branch -->
+  <path class="flR" d="M842 378 L842 436"/>
+  <text class="lblR" x="852" y="404">rejected</text>
+  <rect class="b" x="700" y="436" width="284" height="56" rx="8"/>
+  <text class="t" x="716" y="460">Keep the state that is already safe</text>
+  <text class="s" x="716" y="478">The proposal is logged with its reason.</text>
+
+  <!-- Degraded branch -->
+  <path class="flR" d="M236 378 L236 436"/>
+  <text class="lblR" x="246" y="404">degraded</text>
+  <rect class="b" x="112" y="436" width="284" height="56" rx="8"/>
+  <text class="t" x="128" y="460">Roll back to the snapshot</text>
+  <text class="s" x="128" y="478">Verified against the kernel again.</text>
+
+  <!-- Loop back to observe -->
+  <path class="fl" d="M112 332 L64 332 L64 196"/>
+  <text class="lbl" x="18" y="268">next tick</text>
+
+  <!-- Watchdog -->
+  <rect x="424" y="436" width="248" height="56" rx="8" fill="#ffffff" stroke="#ff5600" stroke-width="1.6"/>
+  <text class="t" x="440" y="460">Independent watchdog</text>
+  <text class="s" x="440" y="478">Controller silent 3 s → known-safe profile.</text>
+</svg>
