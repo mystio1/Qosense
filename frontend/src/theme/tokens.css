@@ -97,14 +97,14 @@
 
 [data-theme='dark'] {
   --canvas: #15120f;
-  --surface: #1c1917;
-  --surface-2: #262220;
-  --hairline: #3a3530;
-  --hairline-soft: #2b2724;
+  --surface: #1e1b18;
+  --surface-2: #2a2622;
+  --hairline: #443e38;
+  --hairline-soft: #332e29;
   --ink: #f5f1ec;
-  --ink-muted: #b8b2a8;
-  --ink-subtle: #8f8980;
-  --ink-tertiary: #6b665f;
+  --ink-muted: #c8c2b8;
+  --ink-subtle: #a09a90;
+  --ink-tertiary: #7d776e;
   --on-ink: #15120f;
   --accent: #ff7a33;
   --accent-ink: #ff8a4d;
