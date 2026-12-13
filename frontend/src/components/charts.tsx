@@ -1,7 +1,7 @@
 /**
  * Charts.
  *
- * One charting library is used throughout, as `CLAUDE.md` requires. Every
+ * One charting library is used throughout. Every
  * series is fed from the metrics snapshots in the store, so a chart cannot
  * disagree with the scene or the panels beside it.
  *

@@ -74,7 +74,7 @@ Measured numbers are not repeated here; they live in `docs/RESULTS.md`, which is
 
 | Check | Status | Evidence |
 |---|---|---|
-| IPv4 and IPv6 | Done (7 Dec 2026) | Dual-stack lab; IPv6 traffic is classed, shaped and counted; `dual_stack_call` LIVE batch shows the same delay as IPv4 (`PROJECT_STATUS.md` 4.4 item 8). Flent `rrul46` still planned |
+| IPv4 and IPv6 | Done (7 Dec 2026) | Dual-stack lab; IPv6 traffic is classed, shaped and counted; `dual_stack_call` LIVE batch shows the same delay as IPv4 (`docs/IMPLEMENTATION_STATUS.md`, "IPv6 / dual-stack"). Flent `rrul46` still planned |
 | No decryption | Done | Flow metadata only; see the privacy test |
 | Rollback | Done | Section A |
 | Confidence shown, and the user can correct a class | Done | Live Traffic page; a corrected flow shows a "Corrected" badge |
@@ -84,7 +84,7 @@ Measured numbers are not repeated here; they live in `docs/RESULTS.md`, which is
 | No secrets in the repository | Partly done | No real secrets. The local development token appears in local commands only; check again before the repository goes public |
 | Architecture diagram | Done | `docs/architecture.svg` |
 | Setup guide with exact versions | Partly done | Lockfiles pin every version; the README gives the steps. A short "versions used" table is still to add |
-| Known limitations listed | Done | `PROJECT_STATUS.md` section 4.5; `docs/IMPLEMENTATION_STATUS.md` |
+| Known limitations listed | Done | `docs/IMPLEMENTATION_STATUS.md`, "Known limitations and risks" |
 
 ## G. Submission readiness
 

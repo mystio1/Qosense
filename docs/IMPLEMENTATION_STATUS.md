@@ -292,7 +292,7 @@ Training and the Mode 4 measurement follow in the next section.
 
 ## Research and audit brief additions, 5 December 2026 · IN_PROGRESS
 
-The list of 25 items and their reasons is in `ROUND_MAPPING.md`; status per item is in `PROJECT_STATUS.md` section 4.4. Built so far:
+The list of 25 items and their reasons is in `ROUND_MAPPING.md`; status per item is in `docs/AUDIT_REPORT.md`. Built so far:
 
 - **Fixed-shaping baseline (`FIXED_SHAPING`).**
   - What it does: every flow shares one FQ-CoDel queue at 95% of the plan rate (`fixed_shaping_fraction`). It is installed once, through the same agent validation and kernel read-back as every other profile, and never changes. It does not classify, estimate capacity or verify.
@@ -579,8 +579,7 @@ comes from the same server responses as before.
   specified in `docs/UI_SPEC.md` section 1. It replaces Deep Teal & Bronze,
   because the dark operations-centre look read as a generic
   artificial-intelligence dashboard and carried dense tables less legibly.
-  `CLAUDE.md` and the original build-pack documents still name the old
-  direction; they record the brief as it was given.
+  The original brief named the old direction.
 - **One colour table.** `frontend/src/theme/palette.ts` is the only place a
   colour is defined; `theme/tokens.css` mirrors it for the stylesheet. No
   component file and no stylesheet rule contains a hexadecimal colour, and a

@@ -400,10 +400,10 @@ CLAIMS: list[tuple[str, str, str, str]] = [
     ),
     (
         "Links: GitHub and live demo \"to be added\"",
-        "Partly",
-        "A private team repository exists. No public demo yet: deployment waits until the "
-        "project is complete.",
-        "`PROJECT_STATUS.md`",
+        "Implemented",
+        "A team repository exists on GitHub, and the live demo is deployed at "
+        "https://tata-s4.onrender.com.",
+        "`README.md`",
     ),
 ]
 

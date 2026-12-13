@@ -55,7 +55,7 @@ Status: **Implemented** as described; **Changed**: delivered differently from th
 | Experiment runner + logs; one command per scenario: `./demo.sh iso_during_call`; auto report | **Implemented** | `./demo.sh <scenario>` runs Modes 1, 2 and 3 on the laboratory and prints measured medians; the full comparison and its report are generated from result files. | `demo.sh`, `backend/evaluation/` |
 | Round 1 plan: working lab, rule baseline, LightGBM, real Linux enforcement, before/after report, dashboard | **Implemented** | All six are in place. | `docs/IMPLEMENTATION_STATUS.md` |
 | Prototype on an Ubuntu VM, isolated lab, emulated link | **Implemented** | Ubuntu 24.04 under the Windows Subsystem for Linux version 2 (a lightweight virtual machine), network namespaces, `netem` link. | `lab/README.md` |
-| Links: GitHub and live demo "to be added" | **Partly** | A private team repository exists. No public demo yet: deployment waits until the project is complete. | `PROJECT_STATUS.md` |
+| Links: GitHub and live demo "to be added" | **Implemented** | A team repository exists on GitHub, and the live demo is deployed at https://tata-s4.onrender.com. | `README.md` |
 
 ## Canonical values (read from the code)
 

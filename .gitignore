@@ -42,3 +42,7 @@ backend/recordings/
 # Local development tools and raw batch-run console logs
 .claude/
 backend/evaluation/results/**/*.log
+
+# Local AI-assistant instructions (kept on the developer machine only)
+/CLAUDE.md
+/START_HERE.md
