@@ -85,7 +85,7 @@ generated from the result files rather than typed in.
 
 ## Architecture
 
-![QoSense architecture](docs/architecture.svg)
+![QoSense architecture](docs/architecture.png)
 
 The browser is untrusted and the API is not a privileged shell. All privileged
 Linux networking lives behind a separate agent that accepts only authenticated,
@@ -94,7 +94,7 @@ allow-listed, typed operations — never a shell command, an interface name or a
 
 ## The control loop
 
-![The QoSense control loop](docs/control-loop.svg)
+![The QoSense control loop](docs/control-loop.png)
 
 Two design decisions worth calling out:
 
