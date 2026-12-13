@@ -410,7 +410,7 @@ whole-application smoke test that walks every page.
 ## Next phases
 
 Phases 2 to 7 are described in `docs/IMPLEMENTATION_PLAN.md`, and the Round 1
-and Round 2 split is in `docs/ROUND_BOUNDARY.md`. In short:
+and Round 2 split is in `ROUND_MAPPING.md`. In short:
 
 1. **Phase 2** — Ubuntu namespace laboratory, real measurements. **Done.**
 2. **Phase 3** — real traffic control enforcement, snapshot, read-back,
