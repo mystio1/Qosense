@@ -1,0 +1,46 @@
+# router-queue-comparison
+when     : 2026-12-13 11:12:55 UTC
+host     : rahul
+kernel   : Linux 6.8.0-147-generic
+command  : bash /tmp/rec.sh
+
+## addresses
+enp0s3           UP             192.168.0.114/24 metric 100 
+
+## routes
+default via 192.168.0.1 dev enp0s3 proto dhcp src 192.168.0.114 metric 100 
+192.168.0.0/24 dev enp0s3 proto kernel scope link src 192.168.0.114 metric 100 
+192.168.0.1 dev enp0s3 proto dhcp scope link src 192.168.0.114 metric 100 
+
+## queueing disciplines
+enp0s3: qdisc fq_codel 0: root refcnt 2 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+
+## forwarding
+ip_forward     = 1
+send_redirects = 0
+
+## output of: bash /tmp/rec.sh
+----------------------------------------------------------------
+phone behind this gateway, FORWARD chain:
+Chain FORWARD (policy ACCEPT 129K packets, 79M bytes)
+phone traffic, live:
+
+
+bottleneck 5 Mbit/s; only the leaf qdisc differs between conditions
+  [run 1] qdisc now: qdisc pfifo 10: parent 1:10 limit 1000p
+  [run 1] qdisc now: qdisc fq_codel 10: parent 1:10 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+RUN 1 | idle=6.0ms | pfifo=67.8ms | fq_codel=8.5ms
+  [run 2] qdisc now: qdisc pfifo 10: parent 1:10 limit 1000p
+Terminated
+  [run 2] qdisc now: qdisc fq_codel 10: parent 1:10 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+RUN 2 | idle=18.8ms | pfifo=65.0ms | fq_codel=17.1ms
+  [run 3] qdisc now: qdisc pfifo 10: parent 1:10 limit 1000p
+Terminated
+  [run 3] qdisc now: qdisc fq_codel 10: parent 1:10 limit 10240p flows 1024 quantum 1514 target 5ms interval 100ms memory_limit 32Mb ecn drop_batch 64 
+Terminated
+RUN 3 | idle=6.3ms | pfifo=77.5ms | fq_codel=12.0ms
+
+FORWARD chain after:
+Chain FORWARD (policy ACCEPT 129K packets, 79M bytes)
+----------------------------------------------------------------
+exit status: 0
