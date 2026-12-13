@@ -1,6 +1,6 @@
 # QoSense API and Real-Time Event Contract
 
-This document defines a suggested first contract. Keep schemas typed and versioned. Claude Code may refine details during implementation, but frontend/backend names and semantics must remain consistent.
+This document defines a suggested first contract. Keep schemas typed and versioned. Details may be refined during implementation, but frontend/backend names and semantics must remain consistent.
 
 ## 1. API conventions
 
